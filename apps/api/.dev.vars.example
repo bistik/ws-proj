@@ -1,0 +1,19 @@
+# Copy this file to `.dev.vars` and fill in the values.
+
+# Session signing secret. Generate one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# Optional. Public URL of this API. When absent, the request origin is used.
+# BETTER_AUTH_URL=http://localhost:8787
+
+# Marks this as non-production. Enables the Better Auth OpenAPI docs in dev.
+# See wrangler.jsonc: the deployed worker uses ENVIRONMENT=production.
+ENVIRONMENT=development
+
+# Optional. Comma-separated list of frontend origins.
+# BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000
+
+# Google OAuth credentials: https://console.cloud.google.com/apis/credentials
+# Authorized redirect URI: https://<your-api-domain>/api/auth/callback/google
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

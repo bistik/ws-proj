@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Packages allowed to run install scripts (set by "pnpm approve-builds").
+# pnpm reads this setting only from the workspace root.
+allowBuilds:
+  esbuild: true
+  workerd: true

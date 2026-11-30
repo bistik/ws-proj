@@ -1,0 +1,46 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { openAPI } from "better-auth/plugins";
+import { drizzle } from "drizzle-orm/d1";
+import type { Bindings } from "./bindings";
+import * as schema from "./db/schema";
+
+/**
+ * Creates a Better Auth instance.
+ * Call it per request because Workers bindings are only available at runtime.
+ */
+export function createAuth(env: Bindings, baseURL: string) {
+  const db = drizzle(env.DB, { schema });
+
+  // Add Google only when both credentials are present.
+  const socialProviders =
+    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      ? {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+          },
+        }
+      : {};
+
+  return betterAuth({
+    baseURL,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS
+      ? env.BETTER_AUTH_TRUSTED_ORIGINS.split(",")
+          .map((origin) => origin.trim())
+          .filter(Boolean)
+      : undefined,
+    database: drizzleAdapter(db, {
+      provider: "sqlite",
+      schema,
+    }),
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: true,
+    },
+    socialProviders,
+    // OpenAPI docs are enabled only outside production.
+    plugins: env.ENVIRONMENT === "production" ? [] : [openAPI()],
+  });
+}

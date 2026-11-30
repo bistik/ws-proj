@@ -1,0 +1,17 @@
+{
+  "name": "ws-proj",
+  "version": "1.0.0",
+  "description": "Worksheet project monorepo",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0",
+  "type": "module"
+}
