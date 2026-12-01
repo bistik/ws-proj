@@ -25,16 +25,17 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "dev_ws",
-      "database_id": "24823d6e-2c0c-4d77-9b61-8e3ce0e47f68",
+      "database_name": "ws_prod",
+      "database_id": "ea478f40-c443-4181-b3da-fc5046cfb2f1",
       "migrations_dir": "drizzle",
     },
   ],
+  "routes": [{ "pattern": "api.icecreambat.com", "custom_domain": true }],
   // "ai": {
   //   "binding": "AI"
   // },
-  // "observability": {
-  //   "enabled": true,
-  //   "head_sampling_rate": 1
-  // }
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
 }
