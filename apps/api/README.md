@@ -51,14 +51,25 @@ Better Auth serves all endpoints under `/api/auth`. Main endpoints:
 | GET | `/api/auth/get-session` | Read the current session |
 | POST | `/api/auth/sign-out` | End the session |
 
+## OpenAPI docs (local only)
+
+The OpenAPI plugin is enabled when `ENVIRONMENT` is not `production`.
+Local dev sets `ENVIRONMENT=development` in `.dev.vars`, so the docs are available locally. They are not deployed to production.
+
+Start the dev server, then open:
+
+<http://localhost:8787/api/auth/reference>
+
+This page uses Scalar. It lists all auth endpoints, and you can test them from the page.
+
 ## Production
 
 Set the secrets before you deploy:
 
 ```txt
-npx wrangler secret put BETTER_AUTH_SECRET
-npx wrangler secret put GOOGLE_CLIENT_ID
-npx wrangler secret put GOOGLE_CLIENT_SECRET
+pnpm exec wrangler secret put BETTER_AUTH_SECRET
+pnpm exec wrangler secret put GOOGLE_CLIENT_ID
+pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
 ```
 
 Set `BETTER_AUTH_URL` to the public URL of the API. Example: `https://api.example.com`.
@@ -72,5 +83,7 @@ Example: `http://localhost:3000,https://app.example.com`.
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev` | Start the local dev server |
-| `pnpm deploy` | Deploy to Cloudflare Workers |
+| `pnpm run deploy` | Deploy to Cloudflare Workers |
 | `pnpm cf-typegen` | Generate types from the Worker configuration |
+
+Note: always type `pnpm run deploy`. The command `pnpm deploy` (without `run`) is a built-in pnpm command. It does not run the deploy script.

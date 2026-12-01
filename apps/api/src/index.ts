@@ -27,14 +27,7 @@ app.on(["POST", "GET"], "/api/auth/**", (c) => {
   return auth.handler(c.req.raw);
 });
 
-app.get("/", async (c) => {
-  try {
-    let { results } = await c.env.DB.prepare("SELECT * FROM settings").run();
-    return c.json(results);
-  } catch (e) {
-    console.error(e);
-    return c.json({ err: "Failed to query D1" }, 500);
-  }
-});
+// Test endpoint only. Remove later.
+app.get("/", (c) => c.json({ message: "Hello world" }));
 
 export default app;
