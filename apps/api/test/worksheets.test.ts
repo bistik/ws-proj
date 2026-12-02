@@ -89,6 +89,9 @@ describe("worksheets", () => {
     for (const [method, path, body] of requests) {
       const res = await app.request(jsonRequest(path, method, body), undefined, env);
       expect(res.status, `${method} ${path}`).toBe(401);
+      // Every error body is JSON, so a client can always parse it.
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
     }
   });
 
@@ -134,6 +137,36 @@ describe("worksheets", () => {
     );
 
     expect(res.status).toBe(400);
+  });
+
+  test("rejects a create request with a title longer than 255 characters", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "x".repeat(256),
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("accepts a create request with a title of 255 characters", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "x".repeat(255),
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Worksheet>();
+    expect(body.title).toHaveLength(255);
   });
 
   test("lists only the worksheets of the authenticated user", async () => {
@@ -186,6 +219,9 @@ describe("worksheets", () => {
     );
 
     expect(res.status).toBe(404);
+    // Every error body is JSON, so a client can always parse it.
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ error: "Worksheet not found" });
   });
 
   test("paginates the list with a default limit of 10", async () => {

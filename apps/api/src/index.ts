@@ -15,15 +15,17 @@ const app = new Hono<{ Bindings: Bindings }>();
 
 // Global error handler
 app.onError((err, c) => {
-  // Always log the error to the console
-  console.error(`[Error] ${c.req.method} ${c.req.url}:`, err);
-
-  // Handle expected HTTPExceptions cleanly
+  // Expected HTTPExceptions are normal traffic, not defects. Log only
+  // status 500 and above. A 401 or 404 must not fill the logs.
   if (err instanceof HTTPException) {
+    if (err.status >= 500) {
+      console.error(`[Error] ${c.req.method} ${c.req.url}:`, err);
+    }
     return err.getResponse();
   }
 
-  // Return a generic 500 response for unexpected errors
+  // Unexpected error. Log it and hide the details from the client.
+  console.error(`[Error] ${c.req.method} ${c.req.url}:`, err);
   return c.json({ error: "Internal Server Error" }, 500);
 });
 

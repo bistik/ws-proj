@@ -21,12 +21,15 @@ export const IdParamsSchema = z.object({
 });
 
 // Title in a request body for create and update. Whitespace only fails.
+// The length limit protects the D1 statement size. A longer title fails
+// validation with 400, not with a database error.
 export const TitleInputSchema = z
   .object({
     title: z
       .string()
       .trim()
       .min(1)
+      .max(255)
       .openapi({ example: "My worksheet" }),
   })
   .openapi("TitleInput");
@@ -72,6 +75,13 @@ export const WorksheetListSchema = z
     total: z.number().int().min(0),
   })
   .openapi("WorksheetList");
+
+// JSON error body. Every 401 and 404 response uses this shape.
+export const ErrorSchema = z
+  .object({
+    error: z.string().openapi({ example: "Worksheet not found" }),
+  })
+  .openapi("Error");
 
 // Type of one worksheet row in a JSON response.
 export type WorksheetJson = z.infer<typeof WorksheetSchema>;

@@ -203,4 +203,26 @@ describe("documentation", () => {
     const html = await res.text();
     expect(html).toContain("/api/openapi.json");
   });
+
+  test("GET /api/openapi.json returns 404 in production", async () => {
+    const productionEnv = { ...env, ENVIRONMENT: "production" };
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      productionEnv,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("GET /api/docs returns 404 in production", async () => {
+    const productionEnv = { ...env, ENVIRONMENT: "production" };
+    const res = await app.request(
+      jsonRequest("/api/docs", "GET"),
+      undefined,
+      productionEnv,
+    );
+
+    expect(res.status).toBe(404);
+  });
 });

@@ -14,7 +14,6 @@
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import { drizzle } from "drizzle-orm/d1";
-import { HTTPException } from "hono/http-exception";
 import { buildAuth } from "../../auth";
 import type { Bindings } from "../../bindings";
 import {
@@ -22,12 +21,14 @@ import {
   listActiveWorksheets,
   type WorksheetRow,
 } from "../../db/worksheet/get-worksheet";
+import { httpError } from "../../http-error";
 import {
   insertWorksheet,
   softDeleteWorksheet,
   updateWorksheetTitle,
 } from "../../db/worksheet/mutate-worksheet";
 import {
+  ErrorSchema,
   IdParamsSchema,
   ListQuerySchema,
   TitleInputSchema,
@@ -50,7 +51,7 @@ worksheets.use("*", async (c, next) => {
   const auth = buildAuth(c.env, c.req.url);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) {
-    throw new HTTPException(401, { message: "Unauthorized" });
+    throw httpError(401, "Unauthorized");
   }
   c.set("userId", session.user.id);
   await next();
@@ -65,7 +66,8 @@ const security: Array<Record<string, string[]>> = [
 ];
 
 // Throw 404. Used when a worksheet is missing, soft-deleted, or foreign.
-const notFound = () => new HTTPException(404, { message: "Worksheet not found" });
+// The error body is JSON, like every error of this API.
+const notFound = () => httpError(404, "Worksheet not found");
 
 // Convert one worksheet row to JSON. Do not expose deleted_at. It is an
 // internal column for the soft delete.
@@ -91,7 +93,10 @@ const listRoute = createRoute({
       description: "One page of active worksheets.",
       content: { "application/json": { schema: WorksheetListSchema } },
     },
-    401: { description: "No authenticated session." },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
   },
 });
 
@@ -127,8 +132,14 @@ const createWorksheetRoute = createRoute({
       description: "The worksheet was created.",
       content: { "application/json": { schema: WorksheetSchema } },
     },
-    400: { description: "The title is missing, empty, or not a string." },
-    401: { description: "No authenticated session." },
+    400: {
+      description:
+        "The title is missing, empty, or longer than 255 characters.",
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
   },
 });
 
@@ -155,10 +166,14 @@ const getRoute = createRoute({
       description: "The worksheet.",
       content: { "application/json": { schema: WorksheetSchema } },
     },
-    401: { description: "No authenticated session." },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
     404: {
       description:
         "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
@@ -191,11 +206,18 @@ const patchRoute = createRoute({
       description: "The worksheet after the update.",
       content: { "application/json": { schema: WorksheetSchema } },
     },
-    400: { description: "The title is missing, empty, or not a string." },
-    401: { description: "No authenticated session." },
+    400: {
+      description:
+        "The title is missing, empty, or longer than 255 characters.",
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
     404: {
       description:
         "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
@@ -225,10 +247,14 @@ const deleteRoute = createRoute({
   request: { params: IdParamsSchema },
   responses: {
     204: { description: "The worksheet was deleted. The body is empty." },
-    401: { description: "No authenticated session." },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
     404: {
       description:
         "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
