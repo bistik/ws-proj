@@ -5,7 +5,8 @@
  * the zod-openapi routes. The page at /api/docs renders the spec with
  * Scalar. It is enabled outside production only, like the Better Auth
  * openAPI plugin. The Scalar script loads from a CDN, so the page needs
- * an internet connection.
+ * an internet connection. See the CDN section of the Scalar package:
+ * https://github.com/scalar/scalar/tree/main/packages/api-reference
  */
 
 import { Hono } from "hono";
@@ -28,7 +29,7 @@ docsRoutes.get("/api/docs", (c) => {
   </head>
   <body>
     <script id="api-reference" data-url="/api/openapi.json"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
   </body>
 </html>`,
   );
