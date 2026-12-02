@@ -1,10 +1,14 @@
-# Runs the API tests on every pull request.
-# The tests run inside the local Workers runtime (workerd). No Cloudflare
-# account or network access is needed.
+# Runs the API tests on pull requests that change the API, the workflow
+# file, or the lockfile. The tests run inside the local Workers runtime
+# (workerd). No Cloudflare account or network access is needed.
 name: API Tests
 
 on:
   pull_request:
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-tests.yml"
+      - "pnpm-lock.yaml"
 
 jobs:
   test:
