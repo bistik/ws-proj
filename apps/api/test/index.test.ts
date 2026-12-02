@@ -169,4 +169,60 @@ describe("documentation", () => {
 
     expect(res.status).toBe(200);
   });
+
+  test("GET /api/openapi.json serves the worksheets spec", async () => {
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+
+    const spec = await res.json<{
+      openapi: string;
+      paths: Record<string, unknown>;
+      components: { securitySchemes: Record<string, unknown> };
+    }>();
+    expect(spec.openapi).toBe("3.1.0");
+    expect(Object.keys(spec.paths)).toEqual([
+      "/api/v1/worksheets",
+      "/api/v1/worksheets/{id}",
+    ]);
+    expect(Object.keys(spec.components.securitySchemes)).toEqual(
+      expect.arrayContaining(["bearerAuth", "cookieAuth"]),
+    );
+  });
+
+  test("GET /api/docs serves the docs page outside production", async () => {
+    const res = await app.request(jsonRequest("/api/docs", "GET"), undefined, env);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    const html = await res.text();
+    expect(html).toContain("/api/openapi.json");
+  });
+
+  test("GET /api/openapi.json returns 404 in production", async () => {
+    const productionEnv = { ...env, ENVIRONMENT: "production" };
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      productionEnv,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("GET /api/docs returns 404 in production", async () => {
+    const productionEnv = { ...env, ENVIRONMENT: "production" };
+    const res = await app.request(
+      jsonRequest("/api/docs", "GET"),
+      undefined,
+      productionEnv,
+    );
+
+    expect(res.status).toBe(404);
+  });
 });
