@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { createAuth } from "./auth";
 import type { Bindings } from "./bindings";
 import { worksheet } from "./db/schema";
+import { openApiDocument } from "./openapi";
 
 type WorksheetsVariables = {
   // Id of the authenticated user. Set by the middleware below.
@@ -42,6 +43,31 @@ app.on(["POST", "GET"], "/api/auth/**", (c) => {
 
 // Test endpoint only. Remove later.
 app.get("/", (c) => c.json({ message: "Hello world" }));
+
+// OpenAPI spec for the worksheets API.
+app.get("/api/openapi.json", (c) => c.json(openApiDocument));
+
+// Interactive docs page. Enabled outside production only, like the Better
+// Auth openAPI plugin. Scalar reads the spec from /api/openapi.json.
+app.get("/api/docs", (c) => {
+  if (c.env.ENVIRONMENT === "production") {
+    throw new HTTPException(404, { message: "Not Found" });
+  }
+  return c.html(
+    `<!doctype html>
+<html>
+  <head>
+    <title>Worksheets API docs</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body>
+    <script id="api-reference" data-url="/api/openapi.json"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/js"></script>
+  </body>
+</html>`,
+  );
+});
 
 // Worksheet routes. Every route requires an authenticated user.
 const worksheets = new Hono<{
