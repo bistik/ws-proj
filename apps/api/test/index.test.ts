@@ -1,0 +1,172 @@
+import { env } from "cloudflare:test";
+import { describe, expect, test } from "vitest";
+import app from "../src/index";
+
+/**
+ * API tests. They follow the Hono testing guide:
+ * https://hono.dev/docs/guides/testing
+ *
+ * Each request goes directly to the Hono app. The Cloudflare Vitest plugin
+ * supplies the Workers bindings, including a simulated D1 database.
+ */
+
+// Trusted origin declared in vitest.config.ts.
+const ORIGIN = "http://localhost:3000";
+// Base URL declared in vitest.config.ts.
+const BASE_URL = "http://localhost:8787";
+
+// Build a JSON request with a trusted Origin header.
+function jsonRequest(path: string, method: string, body?: unknown) {
+  return new Request(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: ORIGIN,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// Extract the Set-Cookie headers as one Cookie header value.
+function cookieHeader(res: Response) {
+  return res.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";")[0])
+    .join("; ");
+}
+
+describe("root", () => {
+  test("GET / returns the hello world message", async () => {
+    const res = await app.request(`${BASE_URL}/`, undefined, env);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ message: "Hello world" });
+  });
+
+  test("GET on an unknown route returns 404", async () => {
+    const res = await app.request(`${BASE_URL}/no-such-route`, undefined, env);
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("auth flow", () => {
+  // Unique per run. This keeps the tests independent of stored data.
+  const email = `test-${crypto.randomUUID()}@example.com`;
+  const password = "password123";
+  const name = "Test User";
+
+  // Filled by the sign-up and sign-in tests.
+  let sessionCookie = "";
+  let bearerToken = "";
+
+  test("GET /api/auth/ok reports a healthy database", async () => {
+    const res = await app.request(
+      jsonRequest("/api/auth/ok", "GET"),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+  });
+
+  test("sign-up creates a user and sets a session cookie", async () => {
+    const res = await app.request(
+      jsonRequest("/api/auth/sign-up/email", "POST", { name, email, password }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+
+    const body = await res.json<{
+      user: { id: string; email: string };
+      token: string;
+    }>();
+    expect(body.user.id).toBeTruthy();
+    expect(body.user.email).toBe(email);
+    expect(body.token).toBeTruthy();
+
+    sessionCookie = cookieHeader(res);
+    expect(sessionCookie).toContain("better-auth.session_token");
+  });
+
+  test("sign-in rejects a wrong password", async () => {
+    const res = await app.request(
+      jsonRequest("/api/auth/sign-in/email", "POST", {
+        email,
+        password: "wrong-password",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(401);
+  });
+
+  test("sign-in returns the user and a bearer token", async () => {
+    const res = await app.request(
+      jsonRequest("/api/auth/sign-in/email", "POST", { email, password }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+
+    const body = await res.json<{ user: { email: string }; token: string }>();
+    expect(body.user.email).toBe(email);
+    expect(body.token).toBeTruthy();
+
+    bearerToken = body.token;
+    sessionCookie = cookieHeader(res);
+    expect(sessionCookie).toContain("better-auth.session_token");
+  });
+
+  test("get-session accepts the session cookie", async () => {
+    const res = await app.request(
+      new Request(`${BASE_URL}/api/auth/get-session`, {
+        headers: { Cookie: sessionCookie, Origin: ORIGIN },
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+
+    const body = await res.json<{
+      session: { userId: string };
+      user: { email: string };
+    }>();
+    expect(body.user.email).toBe(email);
+    expect(body.session.userId).toBeTruthy();
+  });
+
+  test("get-session accepts the bearer token", async () => {
+    const res = await app.request(
+      new Request(`${BASE_URL}/api/auth/get-session`, {
+        headers: { Authorization: `Bearer ${bearerToken}`, Origin: ORIGIN },
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+
+    const body = await res.json<{ user: { email: string } }>();
+    expect(body.user.email).toBe(email);
+  });
+});
+
+describe("documentation", () => {
+  test("OpenAPI docs are enabled outside production", async () => {
+    // ENVIRONMENT is "test" in vitest.config.ts, not "production".
+    const res = await app.request(
+      jsonRequest("/api/auth/reference", "GET"),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+  });
+});
