@@ -1,0 +1,118 @@
+---
+name: Issue TDD
+description: Analyze a GitHub issue, create a feature or bugfix branch, and write failing tests for it (TDD red phase). Use when the user gives an issue number and asks for tests or TDD.
+---
+
+# Issue TDD (red phase)
+
+The user gives you an issue number with this skill. Analyze the issue, create a
+branch, and write failing tests. Then stop.
+
+Scope rules:
+
+- Do not implement the feature.
+- Do not fix the bug.
+- Do not change files under `src/`, `drizzle/`, or `wrangler.jsonc`.
+- Do not commit, push, or open a pull request.
+
+## Workflow
+
+Do the steps in order.
+
+### 1. Get the issue number
+
+1. Read the number from the user prompt. Examples: `12`, `#12`, `issue 12`.
+2. If the prompt has no number, ask the user. Do not guess.
+
+### 2. Read the issue
+
+1. Run this command from the repository root:
+
+   ```txt
+   gh issue view <number> --comments
+   ```
+
+2. Record the title, the body, and the comments.
+3. Decide the issue type:
+   - Bug: the issue reports wrong behavior of code that exists.
+   - Feature: all other issues.
+
+### 3. Create the branch
+
+1. Build a short title from the issue title. Use kebab-case. Use at most four
+   words.
+2. Build the branch name:
+   - Bug: `bugfix/issue-<number>-<short-title>`
+   - Feature: `feat/issue-<number>-<short-title>`
+
+   Example: issue 12 "Add bearer token support" gives
+   `feat/issue-12-bearer-token`.
+
+3. If the current branch is the issue branch, continue on it.
+4. Otherwise check `git status`. If the work tree is not clean, stop and ask
+   the user.
+5. Switch to `main`. Create the issue branch from it. Switch to the issue
+   branch.
+
+### 4. Study the code
+
+1. Find the app that the issue affects. The monorepo contains `apps/api` and
+   `apps/admin`.
+2. Read the files that relate to the issue.
+3. For `apps/api`, also read these files:
+   - `test/index.test.ts` — the test patterns.
+   - `src/index.ts` — the routes.
+   - `src/db/schema.ts` — the tables. Read it when the issue needs stored
+     data.
+
+### 5. Plan the tests
+
+1. Turn each acceptance criterion into one or more test cases.
+2. For a bug, write one test that reproduces the wrong behavior from the
+   issue.
+3. Keep the list for the final report.
+
+### 6. Write the tests
+
+1. For `apps/api`, create `test/<topic>.test.ts`. Choose a short topic name
+   from the feature. Do not add tests to `test/index.test.ts`.
+2. If the affected app has no test runner, stop. Agree with the user on the
+   test approach first.
+3. Follow the patterns in `apps/api/test/index.test.ts`:
+   - Import `env` from `cloudflare:test`.
+   - Call the app with `app.request(...)`.
+   - Send the `Origin` header. Use `http://localhost:3000`.
+   - Copy the `jsonRequest` and `cookieHeader` helpers when you need them.
+4. Write clear test names. Start each name with a verb.
+5. Give each test one clear purpose.
+
+### 7. Verify the red phase
+
+1. Run the suite from the affected app directory:
+
+   ```txt
+   pnpm test
+   ```
+
+2. Check the results:
+   - Each new test must fail.
+   - Each failure must show the missing feature. Examples: status 404, a
+     wrong response body, `no such table`.
+   - A failure from a test mistake is not valid. Examples: syntax error, bad
+     import, wrong helper use. Fix the test. Run the suite again.
+   - Each old test must still pass. If an old test fails, stop and report.
+3. If the issue needs a new table, the error `no such table` is a valid red
+   failure. `pnpm db:generate` belongs to the green phase.
+
+### 8. Report and stop
+
+Give the user this report:
+
+1. The issue number and title.
+2. The branch name.
+3. The test file and each test name.
+4. The failure message of each new test.
+5. The next step: the user writes the feature, or asks the agent to "make it
+   green".
+
+The red phase is complete. Wait for the user.
