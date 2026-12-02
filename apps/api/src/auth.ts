@@ -5,6 +5,13 @@ import { drizzle } from "drizzle-orm/d1";
 import type { Bindings } from "./bindings";
 import * as schema from "./db/schema";
 
+// Build a Better Auth instance for a request. Use the configured URL.
+// If it is absent, use the request origin.
+export function buildAuth(env: Bindings, url: string) {
+  const baseURL = env.BETTER_AUTH_URL ?? new URL(url).origin;
+  return createAuth(env, baseURL);
+}
+
 /**
  * Creates a Better Auth instance.
  * Call it per request because Workers bindings are only available at runtime.

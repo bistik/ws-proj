@@ -1,0 +1,74 @@
+/**
+ * Zod schemas for the worksheets API.
+ *
+ * The request schemas validate the input of every route. The response
+ * schemas describe the output in the generated OpenAPI document.
+ *
+ * Invalid query values no longer fall back to a default. They fail
+ * validation with 400. Missing values use the schema default.
+ */
+
+import { z } from "@hono/zod-openapi";
+
+// Path parameter for one worksheet.
+export const IdParamsSchema = z.object({
+  id: z
+    .string()
+    .openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+});
+
+// Title in a request body for create and update. Whitespace only fails.
+export const TitleInputSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .openapi({ example: "My worksheet" }),
+  })
+  .openapi("TitleInput");
+
+// Query parameters of the list endpoint.
+export const ListQuerySchema = z.object({
+  page: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(1)
+    .openapi({ example: 1, description: "Page number. Starts at 1." }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(10)
+    .openapi({ example: 10, description: "Rows per page. 1 to 100." }),
+  order: z
+    .enum(["asc", "desc"])
+    .default("desc")
+    .openapi({ example: "desc", description: "Sort order by creation date." }),
+});
+
+// One worksheet in a JSON response. deleted_at is internal. It is not here.
+export const WorksheetSchema = z
+  .object({
+    id: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+    title: z.string().openapi({ example: "My worksheet" }),
+    userId: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    createdAt: z.string().openapi({ format: "date-time" }),
+    updatedAt: z.string().openapi({ format: "date-time" }),
+  })
+  .openapi("Worksheet");
+
+// Body of the list response.
+export const WorksheetListSchema = z
+  .object({
+    worksheets: z.array(WorksheetSchema),
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(100),
+    total: z.number().int().min(0),
+  })
+  .openapi("WorksheetList");
+
+// Type of one worksheet row in a JSON response.
+export type WorksheetJson = z.infer<typeof WorksheetSchema>;

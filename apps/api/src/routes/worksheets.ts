@@ -1,0 +1,243 @@
+/**
+ * REST endpoints for worksheets.
+ *
+ * Every route requires a Better Auth session. Send the session cookie or
+ * an Authorization bearer token. A worksheet of another user is hidden
+ * with 404. A delete is a soft delete.
+ *
+ * Each route is a zod-openapi route. The zod schemas validate the input
+ * and generate the OpenAPI document served at /api/openapi.json.
+ */
+
+import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import { drizzle } from "drizzle-orm/d1";
+import { HTTPException } from "hono/http-exception";
+import { buildAuth } from "../auth";
+import type { Bindings } from "../bindings";
+import {
+  findActiveWorksheet,
+  listActiveWorksheets,
+  type WorksheetRow,
+} from "../db/worksheet/get-worksheet";
+import {
+  insertWorksheet,
+  softDeleteWorksheet,
+  updateWorksheetTitle,
+} from "../db/worksheet/mutate-worksheet";
+import {
+  IdParamsSchema,
+  ListQuerySchema,
+  TitleInputSchema,
+  WorksheetListSchema,
+  WorksheetSchema,
+} from "../schemas/worksheet";
+
+type Env = {
+  Bindings: Bindings;
+  Variables: {
+    // Id of the authenticated user. Set by the middleware below.
+    userId: string;
+  };
+};
+
+const worksheets = new OpenAPIHono<Env>();
+
+// Reject a request without a session. Otherwise store the user id.
+worksheets.use("*", async (c, next) => {
+  const auth = buildAuth(c.env, c.req.url);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    throw new HTTPException(401, { message: "Unauthorized" });
+  }
+  c.set("userId", session.user.id);
+  await next();
+});
+
+// Both security schemes below are defined in src/routes/index.ts. One
+// entry in the array means one allowed scheme. A request must satisfy
+// bearerAuth or cookieAuth.
+const security: Array<Record<string, string[]>> = [
+  { bearerAuth: [] },
+  { cookieAuth: [] },
+];
+
+// Throw 404. Used when a worksheet is missing, soft-deleted, or foreign.
+const notFound = () => new HTTPException(404, { message: "Worksheet not found" });
+
+// Convert one worksheet row to JSON. Do not expose deleted_at. It is an
+// internal column for the soft delete.
+function toWorksheetJson(row: WorksheetRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    userId: row.userId,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+const listRoute = createRoute({
+  method: "get",
+  path: "/",
+  tags: ["worksheets"],
+  summary: "List the worksheets of the authenticated user",
+  security,
+  request: { query: ListQuerySchema },
+  responses: {
+    200: {
+      description: "One page of active worksheets.",
+      content: { "application/json": { schema: WorksheetListSchema } },
+    },
+    401: { description: "No authenticated session." },
+  },
+});
+
+worksheets.openapi(listRoute, async (c) => {
+  const { page, limit, order } = c.req.valid("query");
+  const db = drizzle(c.env.DB);
+  const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
+    page,
+    limit,
+    order,
+  });
+  return c.json(
+    { worksheets: rows.map(toWorksheetJson), page, limit, total },
+    200,
+  );
+});
+
+const createWorksheetRoute = createRoute({
+  method: "post",
+  path: "/",
+  tags: ["worksheets"],
+  summary: "Create a worksheet",
+  description: "The authenticated user becomes the owner.",
+  security,
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: TitleInputSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "The worksheet was created.",
+      content: { "application/json": { schema: WorksheetSchema } },
+    },
+    400: { description: "The title is missing, empty, or not a string." },
+    401: { description: "No authenticated session." },
+  },
+});
+
+worksheets.openapi(createWorksheetRoute, async (c) => {
+  const { title } = c.req.valid("json");
+  const db = drizzle(c.env.DB);
+  const row = await insertWorksheet(db, {
+    id: crypto.randomUUID(),
+    title,
+    userId: c.get("userId"),
+  });
+  return c.json(toWorksheetJson(row), 201);
+});
+
+const getRoute = createRoute({
+  method: "get",
+  path: "/{id}",
+  tags: ["worksheets"],
+  summary: "Return one worksheet",
+  security,
+  request: { params: IdParamsSchema },
+  responses: {
+    200: {
+      description: "The worksheet.",
+      content: { "application/json": { schema: WorksheetSchema } },
+    },
+    401: { description: "No authenticated session." },
+    404: {
+      description:
+        "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+    },
+  },
+});
+
+worksheets.openapi(getRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const db = drizzle(c.env.DB);
+  const row = await findActiveWorksheet(db, id, c.get("userId"));
+  if (!row) {
+    throw notFound();
+  }
+  return c.json(toWorksheetJson(row), 200);
+});
+
+const patchRoute = createRoute({
+  method: "patch",
+  path: "/{id}",
+  tags: ["worksheets"],
+  summary: "Update the title of one worksheet",
+  security,
+  request: {
+    params: IdParamsSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: TitleInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "The worksheet after the update.",
+      content: { "application/json": { schema: WorksheetSchema } },
+    },
+    400: { description: "The title is missing, empty, or not a string." },
+    401: { description: "No authenticated session." },
+    404: {
+      description:
+        "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+    },
+  },
+});
+
+worksheets.openapi(patchRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const { title } = c.req.valid("json");
+  const db = drizzle(c.env.DB);
+  const row = await updateWorksheetTitle(db, {
+    id,
+    userId: c.get("userId"),
+    title,
+  });
+  if (!row) {
+    throw notFound();
+  }
+  return c.json(toWorksheetJson(row), 200);
+});
+
+const deleteRoute = createRoute({
+  method: "delete",
+  path: "/{id}",
+  tags: ["worksheets"],
+  summary: "Soft delete one worksheet",
+  description: "Sets deleted_at. The worksheet disappears from all responses.",
+  security,
+  request: { params: IdParamsSchema },
+  responses: {
+    204: { description: "The worksheet was deleted. The body is empty." },
+    401: { description: "No authenticated session." },
+    404: {
+      description:
+        "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+    },
+  },
+});
+
+worksheets.openapi(deleteRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const db = drizzle(c.env.DB);
+  const row = await softDeleteWorksheet(db, { id, userId: c.get("userId") });
+  if (!row) {
+    throw notFound();
+  }
+  return c.body(null, 204);
+});
+
+export default worksheets;

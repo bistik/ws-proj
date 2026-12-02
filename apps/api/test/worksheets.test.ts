@@ -218,6 +218,23 @@ describe("worksheets", () => {
     expect(secondBody.total).toBe(12);
   });
 
+  test("rejects an invalid query value with 400", async () => {
+    const user = await signUp();
+    await createWorksheet(user.token, "My worksheet");
+
+    const cases = [
+      "/api/worksheets?page=abc",
+      "/api/worksheets?page=0",
+      "/api/worksheets?limit=500",
+      "/api/worksheets?order=foo",
+    ];
+
+    for (const path of cases) {
+      const res = await app.request(authRequest(path, "GET", user.token), undefined, env);
+      expect(res.status, path).toBe(400);
+    }
+  });
+
   test("orders the list by creation date", async () => {
     const user = await signUp();
     await createWorksheet(user.token, "First");
