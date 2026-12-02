@@ -76,6 +76,7 @@ Set `BETTER_AUTH_URL` to the public URL of the API. Example: `https://api.exampl
 Add this redirect URI in the Google console: `https://api.example.com/api/auth/callback/google`.
 
 When the frontend runs on another domain, set `BETTER_AUTH_TRUSTED_ORIGINS`.
+The production value lives in `wrangler.jsonc` (`vars`). Set the local value in `.dev.vars`.
 Example: `http://localhost:3000,https://app.example.com`.
 
 ## Useful commands
