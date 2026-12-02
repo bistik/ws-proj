@@ -5,10 +5,6 @@ name: API Tests
 
 on:
   pull_request:
-    paths:
-      - "apps/api/**"
-      - ".github/workflows/api-tests.yml"
-      - "pnpm-lock.yaml"
 
 jobs:
   test:
