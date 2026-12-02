@@ -10,18 +10,17 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Bindings } from "../bindings";
 import authRoutes from "./auth";
 import docsRoutes from "./docs";
-import worksheetsRoutes from "./worksheets";
+import v1Routes from "./v1";
 
 const routes = new OpenAPIHono<{ Bindings: Bindings }>();
 
 // Better Auth handler. It serves all endpoints under /api/auth.
 routes.route("/", authRoutes);
 
-// Worksheets REST endpoints. Mounted at /api/worksheets. The OpenAPI
-// document shows the full paths, with this mount prefix.
-routes.route("/api/worksheets", worksheetsRoutes);
+// Version 1 of the API. Served under /api/v1.
+routes.route("/api/v1", v1Routes);
 
-// Security schemes referenced by the routes in src/routes/worksheets.ts.
+// Security schemes referenced by the routes in src/routes/v1.
 routes.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
   type: "http",
   scheme: "bearer",
@@ -34,19 +33,20 @@ routes.openAPIRegistry.registerComponent("securitySchemes", "cookieAuth", {
   description: "Session cookie set by the sign-in response.",
 });
 
-// OpenAPI document of the worksheets endpoints. Generated from the
+// OpenAPI document of the version 1 endpoints. Generated from the
 // zod-openapi routes. It contains no auth endpoint. Better Auth serves
 // its own spec at /api/auth/reference outside production.
 routes.doc31("/api/openapi.json", {
   openapi: "3.1.0",
   info: {
     title: "Worksheets API",
-    version: "0.1.0",
+    version: "1.0.0",
     description:
-      "REST API for worksheets. Every endpoint requires a Better Auth " +
-      "session. Send the session cookie or an Authorization bearer " +
-      "token. A worksheet of another user is hidden with 404. A delete " +
-      "is a soft delete: the worksheet disappears from all responses.",
+      "Version 1 of the worksheets REST API. Every endpoint requires a " +
+      "Better Auth session. Send the session cookie or an Authorization " +
+      "bearer token. A worksheet of another user is hidden with 404. A " +
+      "delete is a soft delete: the worksheet disappears from all " +
+      "responses.",
   },
   servers: [{ url: "/" }],
   tags: [{ name: "worksheets", description: "Worksheets of the user." }],

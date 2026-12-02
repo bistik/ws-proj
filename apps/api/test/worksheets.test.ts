@@ -68,22 +68,22 @@ async function signUp() {
 // Create one worksheet for the given user.
 async function createWorksheet(token: string, title: string) {
   const res = await app.request(
-    authRequest("/api/worksheets", "POST", token, { title }),
+    authRequest("/api/v1/worksheets", "POST", token, { title }),
     undefined,
     env,
   );
-  expect(res.status, "POST /api/worksheets must create the worksheet").toBe(201);
+  expect(res.status, "POST /api/v1/worksheets must create the worksheet").toBe(201);
   return res.json<Worksheet>();
 }
 
 describe("worksheets", () => {
   test("rejects unauthenticated requests with 401", async () => {
     const requests: Array<[string, string, unknown]> = [
-      ["GET", "/api/worksheets", undefined],
-      ["GET", "/api/worksheets/some-id", undefined],
-      ["POST", "/api/worksheets", { title: "No auth" }],
-      ["PATCH", "/api/worksheets/some-id", { title: "No auth" }],
-      ["DELETE", "/api/worksheets/some-id", undefined],
+      ["GET", "/api/v1/worksheets", undefined],
+      ["GET", "/api/v1/worksheets/some-id", undefined],
+      ["POST", "/api/v1/worksheets", { title: "No auth" }],
+      ["PATCH", "/api/v1/worksheets/some-id", { title: "No auth" }],
+      ["DELETE", "/api/v1/worksheets/some-id", undefined],
     ];
 
     for (const [method, path, body] of requests) {
@@ -96,7 +96,7 @@ describe("worksheets", () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/worksheets", "POST", user.token, {
+      authRequest("/api/v1/worksheets", "POST", user.token, {
         title: "My worksheet",
       }),
       undefined,
@@ -116,7 +116,7 @@ describe("worksheets", () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/worksheets", "POST", user.token, {}),
+      authRequest("/api/v1/worksheets", "POST", user.token, {}),
       undefined,
       env,
     );
@@ -128,7 +128,7 @@ describe("worksheets", () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/worksheets", "POST", user.token, { title: "" }),
+      authRequest("/api/v1/worksheets", "POST", user.token, { title: "" }),
       undefined,
       env,
     );
@@ -144,7 +144,7 @@ describe("worksheets", () => {
     await createWorksheet(bob.token, "Bob 1");
 
     const res = await app.request(
-      authRequest("/api/worksheets", "GET", alice.token),
+      authRequest("/api/v1/worksheets", "GET", alice.token),
       undefined,
       env,
     );
@@ -162,7 +162,7 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(user.token, "My worksheet");
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "GET", user.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "GET", user.token),
       undefined,
       env,
     );
@@ -180,7 +180,7 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(alice.token, "Alice worksheet");
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "GET", bob.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "GET", bob.token),
       undefined,
       env,
     );
@@ -195,7 +195,7 @@ describe("worksheets", () => {
     }
 
     const first = await app.request(
-      authRequest("/api/worksheets", "GET", user.token),
+      authRequest("/api/v1/worksheets", "GET", user.token),
       undefined,
       env,
     );
@@ -207,7 +207,7 @@ describe("worksheets", () => {
     expect(firstBody.total).toBe(12);
 
     const second = await app.request(
-      authRequest("/api/worksheets?page=2", "GET", user.token),
+      authRequest("/api/v1/worksheets?page=2", "GET", user.token),
       undefined,
       env,
     );
@@ -223,10 +223,10 @@ describe("worksheets", () => {
     await createWorksheet(user.token, "My worksheet");
 
     const cases = [
-      "/api/worksheets?page=abc",
-      "/api/worksheets?page=0",
-      "/api/worksheets?limit=500",
-      "/api/worksheets?order=foo",
+      "/api/v1/worksheets?page=abc",
+      "/api/v1/worksheets?page=0",
+      "/api/v1/worksheets?limit=500",
+      "/api/v1/worksheets?order=foo",
     ];
 
     for (const path of cases) {
@@ -242,7 +242,7 @@ describe("worksheets", () => {
     await createWorksheet(user.token, "Third");
 
     const asc = await app.request(
-      authRequest("/api/worksheets?order=asc", "GET", user.token),
+      authRequest("/api/v1/worksheets?order=asc", "GET", user.token),
       undefined,
       env,
     );
@@ -255,7 +255,7 @@ describe("worksheets", () => {
     ]);
 
     const desc = await app.request(
-      authRequest("/api/worksheets?order=desc", "GET", user.token),
+      authRequest("/api/v1/worksheets?order=desc", "GET", user.token),
       undefined,
       env,
     );
@@ -273,7 +273,7 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(user.token, "Old title");
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "PATCH", user.token, {
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
         title: "New title",
       }),
       undefined,
@@ -292,7 +292,7 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(alice.token, "Alice worksheet");
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "PATCH", bob.token, {
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", bob.token, {
         title: "Bob title",
       }),
       undefined,
@@ -307,7 +307,7 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(user.token, "To delete");
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", user.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "DELETE", user.token),
       undefined,
       env,
     );
@@ -321,7 +321,7 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(alice.token, "Alice worksheet");
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", bob.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "DELETE", bob.token),
       undefined,
       env,
     );
@@ -335,14 +335,14 @@ describe("worksheets", () => {
     const remove = await createWorksheet(user.token, "Remove");
 
     const deleteRes = await app.request(
-      authRequest(`/api/worksheets/${remove.id}`, "DELETE", user.token),
+      authRequest(`/api/v1/worksheets/${remove.id}`, "DELETE", user.token),
       undefined,
       env,
     );
     expect(deleteRes.status).toBe(204);
 
     const res = await app.request(
-      authRequest("/api/worksheets", "GET", user.token),
+      authRequest("/api/v1/worksheets", "GET", user.token),
       undefined,
       env,
     );
@@ -358,14 +358,14 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(user.token, "To delete");
 
     const deleteRes = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", user.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "DELETE", user.token),
       undefined,
       env,
     );
     expect(deleteRes.status).toBe(204);
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "GET", user.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "GET", user.token),
       undefined,
       env,
     );
@@ -378,14 +378,14 @@ describe("worksheets", () => {
     const worksheet = await createWorksheet(user.token, "To delete");
 
     const deleteRes = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", user.token),
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "DELETE", user.token),
       undefined,
       env,
     );
     expect(deleteRes.status).toBe(204);
 
     const res = await app.request(
-      authRequest(`/api/worksheets/${worksheet.id}`, "PATCH", user.token, {
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
         title: "Updated title",
       }),
       undefined,

@@ -1,11 +1,14 @@
 /**
- * Zod schemas for the worksheets API.
+ * Zod schemas for version 1 of the worksheets API.
  *
  * The request schemas validate the input of every route. The response
  * schemas describe the output in the generated OpenAPI document.
  *
  * Invalid query values no longer fall back to a default. They fail
  * validation with 400. Missing values use the schema default.
+ *
+ * Version 2 gets its own folder, src/schemas/v2. It can copy or extend
+ * these schemas without changing version 1.
  */
 
 import { z } from "@hono/zod-openapi";

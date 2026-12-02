@@ -1,5 +1,8 @@
 /**
- * REST endpoints for worksheets.
+ * Version 1 of the worksheets REST endpoints.
+ *
+ * This app is mounted at /api/v1/worksheets by src/routes/v1/index.ts.
+ * The OpenAPI document shows the full path, with the mount prefixes.
  *
  * Every route requires a Better Auth session. Send the session cookie or
  * an Authorization bearer token. A worksheet of another user is hidden
@@ -12,25 +15,25 @@
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import { drizzle } from "drizzle-orm/d1";
 import { HTTPException } from "hono/http-exception";
-import { buildAuth } from "../auth";
-import type { Bindings } from "../bindings";
+import { buildAuth } from "../../auth";
+import type { Bindings } from "../../bindings";
 import {
   findActiveWorksheet,
   listActiveWorksheets,
   type WorksheetRow,
-} from "../db/worksheet/get-worksheet";
+} from "../../db/worksheet/get-worksheet";
 import {
   insertWorksheet,
   softDeleteWorksheet,
   updateWorksheetTitle,
-} from "../db/worksheet/mutate-worksheet";
+} from "../../db/worksheet/mutate-worksheet";
 import {
   IdParamsSchema,
   ListQuerySchema,
   TitleInputSchema,
   WorksheetListSchema,
   WorksheetSchema,
-} from "../schemas/worksheet";
+} from "../../schemas/v1/worksheet";
 
 type Env = {
   Bindings: Bindings;

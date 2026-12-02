@@ -187,8 +187,8 @@ describe("documentation", () => {
     }>();
     expect(spec.openapi).toBe("3.1.0");
     expect(Object.keys(spec.paths)).toEqual([
-      "/api/worksheets",
-      "/api/worksheets/{id}",
+      "/api/v1/worksheets",
+      "/api/v1/worksheets/{id}",
     ]);
     expect(Object.keys(spec.components.securitySchemes)).toEqual(
       expect.arrayContaining(["bearerAuth", "cookieAuth"]),
