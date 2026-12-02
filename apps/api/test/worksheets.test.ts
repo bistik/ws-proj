@@ -108,6 +108,8 @@ describe("worksheets", () => {
     expect(body.id).toBeTruthy();
     expect(body.title).toBe("My worksheet");
     expect(body.userId).toBe(user.userId);
+    // deleted_at is an internal column. The API must not expose it.
+    expect(body).not.toHaveProperty("deletedAt");
   });
 
   test("rejects a create request without a title", async () => {
@@ -267,7 +269,7 @@ describe("worksheets", () => {
     expect(body.title).toBe("New title");
   });
 
-  test("rejects an update from a different user", async () => {
+  test("hides an update of a worksheet from a different user with 404", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const worksheet = await createWorksheet(alice.token, "Alice worksheet");
@@ -280,7 +282,7 @@ describe("worksheets", () => {
       env,
     );
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("deletes an owned worksheet and returns 204", async () => {
@@ -296,7 +298,7 @@ describe("worksheets", () => {
     expect(res.status).toBe(204);
   });
 
-  test("rejects a delete from a different user", async () => {
+  test("hides a delete of a worksheet from a different user with 404", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const worksheet = await createWorksheet(alice.token, "Alice worksheet");
@@ -307,7 +309,7 @@ describe("worksheets", () => {
       env,
     );
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("hides a soft-deleted worksheet from the list", async () => {

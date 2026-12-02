@@ -27,11 +27,16 @@ app.onError((err, c) => {
   return c.json({ error: "Internal Server Error" }, 500);
 });
 
+// Build the Better Auth instance for a request. Use the configured URL.
+// If it is absent, use the request origin.
+function buildAuth(env: Bindings, url: string) {
+  const baseURL = env.BETTER_AUTH_URL ?? new URL(url).origin;
+  return createAuth(env, baseURL);
+}
+
 // Better Auth handler. It serves all endpoints under /api/auth.
 app.on(["POST", "GET"], "/api/auth/**", (c) => {
-  // Use the configured URL. If it is absent, use the request origin.
-  const baseURL = c.env.BETTER_AUTH_URL ?? new URL(c.req.url).origin;
-  const auth = createAuth(c.env, baseURL);
+  const auth = buildAuth(c.env, c.req.url);
   return auth.handler(c.req.raw);
 });
 
@@ -46,8 +51,7 @@ const worksheets = new Hono<{
 
 // Reject a request without a session. Otherwise store the user id.
 worksheets.use("*", async (c, next) => {
-  const baseURL = c.env.BETTER_AUTH_URL ?? new URL(c.req.url).origin;
-  const auth = createAuth(c.env, baseURL);
+  const auth = buildAuth(c.env, c.req.url);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) {
     throw new HTTPException(401, { message: "Unauthorized" });
@@ -70,6 +74,20 @@ async function readTitle(c: Context): Promise<string | null> {
   return title;
 }
 
+type WorksheetRow = typeof worksheet.$inferSelect;
+
+// Convert a worksheet row to JSON. Do not expose deleted_at. It is an
+// internal column for the soft delete.
+function toWorksheetJson(row: WorksheetRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    userId: row.userId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 // Create a worksheet. The authenticated user becomes the owner.
 worksheets.post("/", async (c) => {
   const title = await readTitle(c);
@@ -83,7 +101,7 @@ worksheets.post("/", async (c) => {
     .values({ id: crypto.randomUUID(), title, userId: c.get("userId") })
     .returning();
 
-  return c.json(row, 201);
+  return c.json(toWorksheetJson(row), 201);
 });
 
 // List the active worksheets of the authenticated user.
@@ -121,7 +139,7 @@ worksheets.get("/", async (c) => {
   ]);
 
   return c.json({
-    worksheets: rows,
+    worksheets: rows.map(toWorksheetJson),
     page,
     limit,
     total: Number(countRow?.count ?? 0),
@@ -131,30 +149,24 @@ worksheets.get("/", async (c) => {
 // Return one active worksheet owned by the authenticated user.
 worksheets.get("/:id", async (c) => {
   const db = drizzle(c.env.DB);
+  const row = await findActive(db, c.req.param("id"), c.get("userId"));
+  return c.json(toWorksheetJson(row));
+});
+
+// Load one active worksheet by id for the given owner. Throw 404 when it
+// does not exist or belongs to a different user. The same rule applies to
+// every handler, so a caller cannot learn that a foreign worksheet exists.
+async function findActive(db: ReturnType<typeof drizzle>, id: string, userId: string) {
   const [row] = await db
     .select()
     .from(worksheet)
     .where(
       and(
-        eq(worksheet.id, c.req.param("id")),
-        eq(worksheet.userId, c.get("userId")),
+        eq(worksheet.id, id),
+        eq(worksheet.userId, userId),
         isNull(worksheet.deletedAt),
       ),
     )
-    .limit(1);
-
-  if (!row) {
-    throw new HTTPException(404, { message: "Worksheet not found" });
-  }
-  return c.json(row);
-});
-
-// Load one active worksheet by id. Throw 404 when it does not exist.
-async function findActive(db: ReturnType<typeof drizzle>, id: string) {
-  const [row] = await db
-    .select()
-    .from(worksheet)
-    .where(and(eq(worksheet.id, id), isNull(worksheet.deletedAt)))
     .limit(1);
   if (!row) {
     throw new HTTPException(404, { message: "Worksheet not found" });
@@ -164,39 +176,62 @@ async function findActive(db: ReturnType<typeof drizzle>, id: string) {
 
 // Update the title. Only the owner can update.
 worksheets.patch("/:id", async (c) => {
+  const userId = c.get("userId");
+  const id = c.req.param("id");
   const db = drizzle(c.env.DB);
-  const row = await findActive(db, c.req.param("id"));
-  if (row.userId !== c.get("userId")) {
-    throw new HTTPException(403, { message: "Forbidden" });
-  }
+  await findActive(db, id, userId);
 
   const title = await readTitle(c);
   if (title === null) {
     return c.json({ error: "title is required and must not be empty" }, 400);
   }
 
+  // Filter by owner and deleted_at again. Another request may delete or
+  // change the row between findActive and this UPDATE.
   const [updated] = await db
     .update(worksheet)
     .set({ title, updatedAt: new Date() })
-    .where(eq(worksheet.id, row.id))
+    .where(
+      and(
+        eq(worksheet.id, id),
+        eq(worksheet.userId, userId),
+        isNull(worksheet.deletedAt),
+      ),
+    )
     .returning();
 
-  return c.json(updated);
+  // The row disappeared or was deleted while this request ran.
+  if (!updated) {
+    throw new HTTPException(404, { message: "Worksheet not found" });
+  }
+  return c.json(toWorksheetJson(updated));
 });
 
 // Soft delete. Only the owner can delete.
 worksheets.delete("/:id", async (c) => {
+  const userId = c.get("userId");
+  const id = c.req.param("id");
   const db = drizzle(c.env.DB);
-  const row = await findActive(db, c.req.param("id"));
-  if (row.userId !== c.get("userId")) {
-    throw new HTTPException(403, { message: "Forbidden" });
-  }
+  await findActive(db, id, userId);
 
-  await db
+  // Filter by owner and deleted_at again. Another request may delete or
+  // change the row between findActive and this UPDATE.
+  const [updated] = await db
     .update(worksheet)
     .set({ deletedAt: new Date() })
-    .where(eq(worksheet.id, row.id));
+    .where(
+      and(
+        eq(worksheet.id, id),
+        eq(worksheet.userId, userId),
+        isNull(worksheet.deletedAt),
+      ),
+    )
+    .returning();
 
+  // The row disappeared or was deleted while this request ran.
+  if (!updated) {
+    throw new HTTPException(404, { message: "Worksheet not found" });
+  }
   return c.body(null, 204);
 });
 
