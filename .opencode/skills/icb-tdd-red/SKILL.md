@@ -1,9 +1,9 @@
 ---
-name: icb-issue-tdd
+name: icb-tdd-red
 description: Analyze a GitHub issue, create a feature or bugfix branch, and write failing tests for it (TDD red phase). Use when the user gives an issue number and asks for tests or TDD.
 ---
 
-# Issue TDD (red phase)
+# icb-tdd-red (red phase)
 
 The user gives you an issue number with this skill. Analyze the issue, create a
 branch, and write failing tests. Then stop.
@@ -112,7 +112,7 @@ Give the user this report:
 2. The branch name.
 3. The test file and each test name.
 4. The failure message of each new test.
-5. The next step: the user writes the feature, or asks the agent to "make it
-   green".
+5. The next step: the user writes the feature, or runs the skill
+   `icb-tdd-green`.
 
 The red phase is complete. Wait for the user.
