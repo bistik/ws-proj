@@ -8,6 +8,13 @@
       "when": 1796020793658,
       "tag": "0000_better_auth_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796206019096,
+      "tag": "0001_mysterious_purifiers",
+      "breakpoints": true
     }
   ]
 }
