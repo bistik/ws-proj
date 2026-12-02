@@ -1,5 +1,5 @@
 ---
-name: Issue TDD
+name: icb-issue-tdd
 description: Analyze a GitHub issue, create a feature or bugfix branch, and write failing tests for it (TDD red phase). Use when the user gives an issue number and asks for tests or TDD.
 ---
 
