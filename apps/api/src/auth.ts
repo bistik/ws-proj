@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { openAPI } from "better-auth/plugins";
+import { bearer, openAPI } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import type { Bindings } from "./bindings";
 import * as schema from "./db/schema";
@@ -40,7 +40,12 @@ export function createAuth(env: Bindings, baseURL: string) {
       autoSignIn: true,
     },
     socialProviders,
-    // OpenAPI docs are enabled only outside production.
-    plugins: env.ENVIRONMENT === "production" ? [] : [openAPI()],
+    // Bearer tokens serve clients that do not support cookies (mobile apps, scripts).
+    // Cookies stay the default for browsers.
+    plugins: [
+      bearer(),
+      // OpenAPI docs are enabled only outside production.
+      ...(env.ENVIRONMENT === "production" ? [] : [openAPI()]),
+    ],
   });
 }
