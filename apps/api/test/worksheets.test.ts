@@ -80,6 +80,7 @@ describe("worksheets", () => {
   test("rejects unauthenticated requests with 401", async () => {
     const requests: Array<[string, string, unknown]> = [
       ["GET", "/api/worksheets", undefined],
+      ["GET", "/api/worksheets/some-id", undefined],
       ["POST", "/api/worksheets", { title: "No auth" }],
       ["PATCH", "/api/worksheets/some-id", { title: "No auth" }],
       ["DELETE", "/api/worksheets/some-id", undefined],
@@ -152,6 +153,37 @@ describe("worksheets", () => {
     expect(
       body.worksheets.every((worksheet) => worksheet.userId === alice.userId),
     ).toBe(true);
+  });
+
+  test("returns an owned worksheet by id", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.id).toBe(worksheet.id);
+    expect(body.title).toBe("My worksheet");
+    expect(body.userId).toBe(user.userId);
+  });
+
+  test("hides a worksheet from a different user with 404", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "GET", bob.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
   });
 
   test("paginates the list with a default limit of 10", async () => {
@@ -300,6 +332,26 @@ describe("worksheets", () => {
     const body = await res.json<{ worksheets: Worksheet[] }>();
     expect(body.worksheets).toHaveLength(1);
     expect(body.worksheets[0].id).toBe(keep.id);
+  });
+
+  test("hides a soft-deleted worksheet from the view", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "To delete");
+
+    const deleteRes = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
   });
 
   test("rejects an update of a soft-deleted worksheet", async () => {
