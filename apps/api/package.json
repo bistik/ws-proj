@@ -7,7 +7,9 @@
     "cf-typegen": "wrangler types --env-interface CloudflareBindings",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply ws_prod --local",
-    "db:migrate:remote": "wrangler d1 migrations apply ws_prod --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply ws_prod --remote",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "better-auth": "^1.7.28",
@@ -15,7 +17,9 @@
     "hono": "^4.13.16"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
     "drizzle-kit": "^0.31.11",
+    "vitest": "^5.1.2",
     "wrangler": "^4.110.0"
   }
 }

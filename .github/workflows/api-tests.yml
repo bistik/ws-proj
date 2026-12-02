@@ -1,0 +1,35 @@
+# Runs the API tests on pull requests that change the API, the workflow
+# file, or the lockfile. The tests run inside the local Workers runtime
+# (workerd). No Cloudflare account or network access is needed.
+name: API Tests
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-tests.yml"
+      - "pnpm-lock.yaml"
+
+jobs:
+  test:
+    name: Vitest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Reads the pnpm version from the packageManager field in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the API tests
+        run: pnpm --filter api test
