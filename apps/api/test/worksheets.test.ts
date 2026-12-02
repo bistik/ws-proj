@@ -1,0 +1,326 @@
+import { env } from "cloudflare:test";
+import { describe, expect, test } from "vitest";
+import app from "../src/index";
+
+// Trusted origin declared in vitest.config.ts.
+const ORIGIN = "http://localhost:3000";
+// Base URL declared in vitest.config.ts.
+const BASE_URL = "http://localhost:8787";
+
+// Shape of a worksheet in the API responses.
+type Worksheet = {
+  id: string;
+  title: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// Shape of the list response.
+type ListResponse = {
+  worksheets: Worksheet[];
+  page: number;
+  limit: number;
+  total: number;
+};
+
+// Build a JSON request with a trusted Origin header.
+function jsonRequest(path: string, method: string, body?: unknown) {
+  return new Request(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: ORIGIN,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// Build an authenticated JSON request with a bearer token.
+function authRequest(path: string, method: string, token: string, body?: unknown) {
+  return new Request(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: ORIGIN,
+      Authorization: `Bearer ${token}`,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// Sign up a new user. Return the bearer token and the user id.
+async function signUp() {
+  const email = `test-${crypto.randomUUID()}@example.com`;
+  const res = await app.request(
+    jsonRequest("/api/auth/sign-up/email", "POST", {
+      name: "Test User",
+      email,
+      password: "password123",
+    }),
+    undefined,
+    env,
+  );
+  const body = await res.json<{ token: string; user: { id: string } }>();
+  return { token: body.token, userId: body.user.id };
+}
+
+// Create one worksheet for the given user.
+async function createWorksheet(token: string, title: string) {
+  const res = await app.request(
+    authRequest("/api/worksheets", "POST", token, { title }),
+    undefined,
+    env,
+  );
+  expect(res.status, "POST /api/worksheets must create the worksheet").toBe(201);
+  return res.json<Worksheet>();
+}
+
+describe("worksheets", () => {
+  test("rejects unauthenticated requests with 401", async () => {
+    const requests: Array<[string, string, unknown]> = [
+      ["GET", "/api/worksheets", undefined],
+      ["POST", "/api/worksheets", { title: "No auth" }],
+      ["PATCH", "/api/worksheets/some-id", { title: "No auth" }],
+      ["DELETE", "/api/worksheets/some-id", undefined],
+    ];
+
+    for (const [method, path, body] of requests) {
+      const res = await app.request(jsonRequest(path, method, body), undefined, env);
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
+  });
+
+  test("creates a worksheet for the authenticated user", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/worksheets", "POST", user.token, {
+        title: "My worksheet",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Worksheet>();
+    expect(body.id).toBeTruthy();
+    expect(body.title).toBe("My worksheet");
+    expect(body.userId).toBe(user.userId);
+  });
+
+  test("rejects a create request without a title", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/worksheets", "POST", user.token, {}),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects a create request with an empty title", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/worksheets", "POST", user.token, { title: "" }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("lists only the worksheets of the authenticated user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    await createWorksheet(alice.token, "Alice 1");
+    await createWorksheet(alice.token, "Alice 2");
+    await createWorksheet(bob.token, "Bob 1");
+
+    const res = await app.request(
+      authRequest("/api/worksheets", "GET", alice.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ worksheets: Worksheet[] }>();
+    expect(body.worksheets).toHaveLength(2);
+    expect(
+      body.worksheets.every((worksheet) => worksheet.userId === alice.userId),
+    ).toBe(true);
+  });
+
+  test("paginates the list with a default limit of 10", async () => {
+    const user = await signUp();
+    for (let i = 1; i <= 12; i++) {
+      await createWorksheet(user.token, `Worksheet ${i}`);
+    }
+
+    const first = await app.request(
+      authRequest("/api/worksheets", "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(first.status).toBe(200);
+    const firstBody = await first.json<ListResponse>();
+    expect(firstBody.worksheets).toHaveLength(10);
+    expect(firstBody.page).toBe(1);
+    expect(firstBody.limit).toBe(10);
+    expect(firstBody.total).toBe(12);
+
+    const second = await app.request(
+      authRequest("/api/worksheets?page=2", "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(second.status).toBe(200);
+    const secondBody = await second.json<ListResponse>();
+    expect(secondBody.worksheets).toHaveLength(2);
+    expect(secondBody.page).toBe(2);
+    expect(secondBody.total).toBe(12);
+  });
+
+  test("orders the list by creation date", async () => {
+    const user = await signUp();
+    await createWorksheet(user.token, "First");
+    await createWorksheet(user.token, "Second");
+    await createWorksheet(user.token, "Third");
+
+    const asc = await app.request(
+      authRequest("/api/worksheets?order=asc", "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(asc.status).toBe(200);
+    const ascBody = await asc.json<ListResponse>();
+    expect(ascBody.worksheets.map((worksheet) => worksheet.title)).toEqual([
+      "First",
+      "Second",
+      "Third",
+    ]);
+
+    const desc = await app.request(
+      authRequest("/api/worksheets?order=desc", "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(desc.status).toBe(200);
+    const descBody = await desc.json<ListResponse>();
+    expect(descBody.worksheets.map((worksheet) => worksheet.title)).toEqual([
+      "Third",
+      "Second",
+      "First",
+    ]);
+  });
+
+  test("updates the title of an owned worksheet", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Old title");
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        title: "New title",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.id).toBe(worksheet.id);
+    expect(body.title).toBe("New title");
+  });
+
+  test("rejects an update from a different user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "PATCH", bob.token, {
+        title: "Bob title",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(403);
+  });
+
+  test("deletes an owned worksheet and returns 204", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "To delete");
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(204);
+  });
+
+  test("rejects a delete from a different user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", bob.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(403);
+  });
+
+  test("hides a soft-deleted worksheet from the list", async () => {
+    const user = await signUp();
+    const keep = await createWorksheet(user.token, "Keep");
+    const remove = await createWorksheet(user.token, "Remove");
+
+    const deleteRes = await app.request(
+      authRequest(`/api/worksheets/${remove.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest("/api/worksheets", "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ worksheets: Worksheet[] }>();
+    expect(body.worksheets).toHaveLength(1);
+    expect(body.worksheets[0].id).toBe(keep.id);
+  });
+
+  test("rejects an update of a soft-deleted worksheet", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "To delete");
+
+    const deleteRes = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        title: "Updated title",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+});
