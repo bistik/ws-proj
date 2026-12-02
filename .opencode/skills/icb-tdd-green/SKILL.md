@@ -1,0 +1,166 @@
+---
+name: icb-tdd-green
+description: Implement the code that makes the failing red-phase tests pass, then commit, push, and open a pull request (TDD green phase). Use after the icb-tdd-red skill, when the user asks to "make it green" or to implement an issue.
+---
+
+# icb-tdd-green (green phase)
+
+The red phase (skill `icb-tdd-red`) created failing tests for an issue. You now
+write the code until each test passes. Then you commit, push, and open a pull
+request.
+
+Scope rules:
+
+- Write the minimum code that makes the tests pass.
+- Do not change, delete, or weaken a test.
+- If a test seems wrong, stop and ask the user.
+
+## Workflow
+
+Do the steps in order.
+
+### 1. Find the work
+
+1. Read the issue number from the user prompt.
+2. If the prompt has no number, read the branch name. Formats:
+   `feat/issue-<number>-<short-title>` and
+   `bugfix/issue-<number>-<short-title>`.
+3. If both fail, ask the user. Do not guess.
+
+### 2. Confirm the red phase
+
+1. Run the suite from the affected app directory:
+
+   ```txt
+   pnpm test
+   ```
+
+2. Record each failing test.
+3. If each test passes, stop and report. The green phase has no work.
+
+### 3. Read the issue
+
+1. Run this command from the repository root:
+
+   ```txt
+   gh issue view <number> --comments
+   ```
+
+2. Read the test file from the red phase. The tests tell you what to build.
+
+### 4. Implement
+
+1. Write the minimum code that makes one test pass.
+2. Run the suite after each change.
+3. For `apps/api`, follow the project structure:
+   - Add routes in `src/index.ts`.
+   - Add tables in `src/db/schema.ts` when a test fails with `no such table`.
+   - Run `pnpm db:generate` after a schema change. The test setup applies the
+     new migration automatically.
+
+### 5. Verify the green phase
+
+1. Run the full suite from the affected app directory:
+
+   ```txt
+   pnpm test
+   ```
+
+2. Each test must pass. Old and new.
+3. If a test still fails, continue with step 4.
+4. You may refactor the new code. Run the suite after each refactor.
+
+### 6. Commit
+
+1. Commit all changes on the issue branch.
+2. Follow the repository commit style:
+   - Feature: `Add <short title> (#<number>)`
+   - Bug fix: `Fix <short title> (#<number>)`
+3. Keep the summary short. Use at most ten words, without the issue
+   reference.
+
+### 7. Push and open the pull request
+
+1. Push the branch to `origin`.
+2. Open the pull request:
+
+   ```txt
+   gh pr create --base main --title "<title>" --body "<body>"
+   ```
+
+3. The title repeats the commit summary without `(#<number>)`.
+4. The body contains a short change summary, the test names, and
+   `Closes #<number>`.
+
+### 8. Attach a screenshot for UI changes
+
+Skip this step when the change has no visible UI.
+
+1. Detect a UI change: the change affects `apps/admin`, or it changes any
+   visible page, dialog, or component.
+2. Start the dev server of the affected app. `apps/admin` runs with
+   `pnpm dev` on port 3000. Start the API too (`apps/api`, `pnpm dev`, port
+   8787) when the page needs it.
+3. Install a headless browser:
+
+   ```txt
+   pnpm dlx playwright install chromium
+   ```
+
+4. Take a screenshot of the page that shows the change. Save it under
+   `/tmp/opencode`:
+
+   ```txt
+   pnpm dlx playwright screenshot --viewport-size=1280,800 \
+     --wait-for-timeout=2000 "<url>" /tmp/opencode/screenshot-<number>.png
+   ```
+
+5. If sign-in blocks the page, create a test account through the sign-up API
+   and load the session with Playwright storage state. If this fails, stop and
+   ask the user.
+6. Upload the screenshot to GitHub:
+
+   ```txt
+   curl -sS -X POST \
+     -H "Accept: application/vnd.github+json" \
+     -H "Authorization: Bearer $(gh auth token)" \
+     -H "Content-Type: image/png" \
+     --data-binary @/tmp/opencode/screenshot-<number>.png \
+     https://github.com/user-attachments/assets
+   ```
+
+   The response JSON contains `browser_download_url`.
+
+7. Add the image to the pull request body:
+
+   ```txt
+   ![issue <number>](<browser_download_url>)
+   ```
+
+   Update the body with the REST API. Do not use `gh pr edit`:
+
+   ```txt
+   gh api repos/bistik/ws-proj/pulls/<pr-number> -X PATCH -f body="<new body>"
+   ```
+
+8. Verify the image. The command must print 200:
+
+   ```txt
+   curl -sS -o /dev/null -w "%{http_code}" -L \
+     -H "Authorization: Bearer $(gh auth token)" "<browser_download_url>"
+   ```
+
+9. If the status is not 200, upload again. If it fails again, remove the image
+   link from the body and tell the user.
+
+### 9. Report and stop
+
+Give the user this report:
+
+1. The issue number and title.
+2. The commit hash.
+3. The pull request URL.
+4. The test result: all tests pass.
+5. The screenshot URL. State when the change has no visible UI.
+
+The green phase is complete. Wait for the user.
