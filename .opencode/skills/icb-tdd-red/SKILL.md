@@ -13,7 +13,7 @@ Scope rules:
 - Do not implement the feature.
 - Do not fix the bug.
 - Do not change files under `src/`, `drizzle/`, or `wrangler.jsonc`.
-- Do not commit, push, or open a pull request.
+- Do not push or open a pull request. Local commits are allowed.
 
 ## Workflow
 
@@ -104,15 +104,28 @@ Do the steps in order.
 3. If the issue needs a new table, the error `no such table` is a valid red
    failure. `pnpm db:generate` belongs to the green phase.
 
-### 8. Report and stop
+### 8. Commit the red phase
+
+1. Commit only the test file on the issue branch.
+2. Follow the repository commit style:
+
+   ```txt
+   Add failing tests for <short title> (#<number>)
+   ```
+
+3. Keep the summary short. Use at most ten words, without the issue
+   reference.
+
+### 9. Report and stop
 
 Give the user this report:
 
 1. The issue number and title.
 2. The branch name.
-3. The test file and each test name.
-4. The failure message of each new test.
-5. The next step: the user writes the feature, or runs the skill
-   `icb-tdd-green`.
+3. The commit hash.
+4. The test file and each test name.
+5. The failure message of each new test.
+6. The next step: the user runs the skill `icb-tdd-green` or writes the
+   feature.
 
 The red phase is complete. Wait for the user.
