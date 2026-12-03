@@ -1,0 +1,447 @@
+/**
+ * Version 1 of the questions REST endpoints.
+ *
+ * This app is mounted at /api/v1 by src/routes/v1/index.ts. The
+ * endpoints are sub-resources of the worksheets:
+ *   POST   /worksheets/{worksheetId}/questions
+ *   GET    /worksheets/{worksheetId}/questions
+ *   GET    /worksheets/{worksheetId}/questions/{id}
+ *   PATCH  /worksheets/{worksheetId}/questions/{id}
+ *   DELETE /worksheets/{worksheetId}/questions/{id}
+ *
+ * Every route requires a Better Auth session. Send the session cookie or
+ * an Authorization bearer token. The session middleware of
+ * src/routes/v1/session.ts authenticates the request before a handler
+ * runs.
+ *
+ * The list and view endpoints have two views. The worksheet owner gets
+ * the owner view with the answers: the is_correct flags of the options
+ * and the expected answers of the answer slots. Every other
+ * authenticated user gets the student view without the answers. The
+ * mutation endpoints are restricted to the worksheet owner. A question
+ * of another user's worksheet answers with 404. A delete is a soft
+ * delete.
+ *
+ * Each route is a zod-openapi route. The zod schemas validate the input
+ * and generate the OpenAPI document served at /api/openapi.json.
+ */
+
+import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import type { Db } from "../../db/db";
+import {
+  findActiveWorksheet,
+  findActiveWorksheetById,
+} from "../../db/worksheet/get-worksheet";
+import {
+  countActiveQuestions,
+  findActiveQuestion,
+  listActiveQuestions,
+  listQuestionAnswerSlots,
+  listQuestionOptions,
+  type QuestionAnswerSlotRow,
+  type QuestionOptionRow,
+  type QuestionRow,
+} from "../../db/question/get-question";
+import { httpError } from "../../http-error";
+import {
+  insertQuestion,
+  softDeleteQuestion,
+  updateQuestion,
+} from "../../db/question/mutate-question";
+import {
+  CreateQuestionInputSchema,
+  QuestionIdParamsSchema,
+  QuestionListSchema,
+  QuestionSchema,
+  type QuestionJson,
+  type QuestionType,
+  UpdateQuestionInputSchema,
+  WorksheetIdParamsSchema,
+} from "../../schemas/v1/question";
+import { ErrorSchema } from "../../schemas/v1/worksheet";
+import type { Env } from "./session";
+
+// The maximum number of active questions per worksheet. The number may
+// change later.
+const MAX_QUESTIONS_PER_WORKSHEET = 50;
+
+const questions = new OpenAPIHono<Env>();
+
+// Both security schemes below are defined in src/routes/index.ts. One
+// entry in the array means one allowed scheme. A request must satisfy
+// bearerAuth or cookieAuth.
+const security: Array<Record<string, string[]>> = [
+  { bearerAuth: [] },
+  { cookieAuth: [] },
+];
+
+// Throw 404. Used when a worksheet is missing, soft-deleted, or foreign.
+// Every question endpoint uses this error for the same worksheet
+// condition, so the body stays the same across the endpoints.
+const worksheetNotFound = () => httpError(404, "Worksheet not found");
+
+// Throw 404. Used when a question is missing, soft-deleted, or outside
+// the given worksheet.
+const questionNotFound = () => httpError(404, "Question not found");
+
+// Which fields a response contains. The owner view contains the
+// answers. The student view hides them.
+type View = "owner" | "student";
+
+// Convert one question with its options and answer slots to JSON. Do not
+// expose deleted_at. It is an internal column for the soft delete. The
+// database column question_type is plain text. The create endpoint
+// validates the value, so the cast to QuestionType is safe.
+function toQuestionJson(
+  row: QuestionRow,
+  options: QuestionOptionRow[],
+  answerSlots: QuestionAnswerSlotRow[],
+  view: View,
+): QuestionJson {
+  return {
+    id: row.id,
+    worksheetId: row.worksheetId,
+    position: row.position,
+    questionType: row.questionType as QuestionType,
+    promptText: row.promptText,
+    promptImageUrl: row.promptImageUrl,
+    points: row.points,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    options: options.map((option) => ({
+      id: option.id,
+      label: option.label,
+      position: option.position,
+      ...(view === "owner" ? { isCorrect: option.isCorrect } : {}),
+    })),
+    answerSlots: answerSlots.map((slot) => ({
+      id: slot.id,
+      slotIndex: slot.slotIndex,
+      slotLabel: slot.slotLabel,
+      ...(view === "owner" ? { expectedAnswer: slot.expectedAnswer } : {}),
+    })),
+  };
+}
+
+// Load the options and answer slots of one question and build the JSON
+// response for the given view.
+async function loadQuestionJson(db: Db, row: QuestionRow, view: View) {
+  const [options, answerSlots] = await Promise.all([
+    listQuestionOptions(db, row.id),
+    listQuestionAnswerSlots(db, row.id),
+  ]);
+  return toQuestionJson(row, options, answerSlots, view);
+}
+
+// Throw 400. Used when the worksheet already holds the maximum number
+// of questions.
+const tooManyQuestions = () =>
+  httpError(
+    400,
+    `A worksheet can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} questions`,
+  );
+
+const listQuestionsRoute = createRoute({
+  method: "get",
+  path: "/worksheets/{worksheetId}/questions",
+  tags: ["questions"],
+  summary: "List all questions of one worksheet",
+  description:
+    "No pagination. The questions are ordered by position. The " +
+    "worksheet owner gets the owner view with the answers. Every other " +
+    "authenticated user gets the student view without them.",
+  security,
+  request: { params: WorksheetIdParamsSchema },
+  responses: {
+    200: {
+      description: "All active questions of the worksheet.",
+      content: { "application/json": { schema: QuestionListSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown or soft-deleted.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(listQuestionsRoute, async (c) => {
+  const { worksheetId } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  const worksheetRow = await findActiveWorksheetById(db, worksheetId);
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  const view: View = worksheetRow.userId === c.get("userId") ? "owner" : "student";
+  const rows = await listActiveQuestions(db, worksheetId);
+  const items = await Promise.all(
+    rows.map((row) => loadQuestionJson(db, row, view)),
+  );
+
+  return c.json({ questions: items }, 200);
+});
+
+const createQuestionRoute = createRoute({
+  method: "post",
+  path: "/worksheets/{worksheetId}/questions",
+  tags: ["questions"],
+  summary: "Create one question in an owned worksheet",
+  description:
+    "Only the worksheet owner may create questions. Choice questions " +
+    "require options. Text questions require answer slots. A worksheet " +
+    `can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} active questions. ` +
+    "The response is the owner view with the answers.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: CreateQuestionInputSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "The question was created.",
+      content: { "application/json": { schema: QuestionSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation: a missing field, an invalid question " +
+        "type, a choice question without options, a text question without " +
+        "answer slots, more than 20 options, more than 20 answer slots, " +
+        "or the worksheet already holds 50 questions.",
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(createQuestionRoute, async (c) => {
+  const input = c.req.valid("json");
+  const { worksheetId } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  // Only the owner may create questions. The worksheet must be active.
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    c.get("userId"),
+  );
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  // Limit the number of active questions per worksheet.
+  const count = await countActiveQuestions(db, worksheetId);
+  if (count >= MAX_QUESTIONS_PER_WORKSHEET) {
+    throw tooManyQuestions();
+  }
+
+  const row = await insertQuestion(db, {
+    id: crypto.randomUUID(),
+    worksheetId,
+    position: input.position,
+    questionType: input.questionType,
+    promptText: input.promptText ?? null,
+    promptImageUrl: input.promptImageUrl ?? null,
+    points: input.points,
+    options: (input.options ?? []).map((option) => ({
+      id: crypto.randomUUID(),
+      ...option,
+    })),
+    answerSlots: (input.answerSlots ?? []).map((slot) => ({
+      id: crypto.randomUUID(),
+      slotIndex: slot.slotIndex,
+      slotLabel: slot.slotLabel ?? null,
+      expectedAnswer: slot.expectedAnswer ?? null,
+    })),
+  });
+
+  // The creator is the worksheet owner, so the response uses the owner
+  // view with the answers.
+  return c.json(await loadQuestionJson(db, row, "owner"), 201);
+});
+
+const getQuestionRoute = createRoute({
+  method: "get",
+  path: "/worksheets/{worksheetId}/questions/{id}",
+  tags: ["questions"],
+  summary: "Return one question",
+  description:
+    "The worksheet owner gets the owner view with the answers. Every " +
+    "other authenticated user gets the student view without them.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+  },
+  responses: {
+    200: {
+      description: "The question.",
+      content: { "application/json": { schema: QuestionSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown or soft-deleted. " +
+        "Question not found. The question is unknown, soft-deleted, or " +
+        "outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(getQuestionRoute, async (c) => {
+  const { worksheetId, id } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  const worksheetRow = await findActiveWorksheetById(db, worksheetId);
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  const row = await findActiveQuestion(db, worksheetId, id);
+  if (!row) {
+    throw questionNotFound();
+  }
+
+  const view: View = worksheetRow.userId === c.get("userId") ? "owner" : "student";
+  return c.json(await loadQuestionJson(db, row, view), 200);
+});
+
+const patchQuestionRoute = createRoute({
+  method: "patch",
+  path: "/worksheets/{worksheetId}/questions/{id}",
+  tags: ["questions"],
+  summary: "Update one question of an owned worksheet",
+  description:
+    "Only the worksheet owner may update questions. The scalar fields " +
+    "change. Options and answer slots stay unchanged. The response is " +
+    "the owner view with the answers.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+    body: {
+      required: true,
+      content: { "application/json": { schema: UpdateQuestionInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "The question after the update.",
+      content: { "application/json": { schema: QuestionSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation: a negative position, a negative " +
+        "points value, or an invalid field type.",
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(patchQuestionRoute, async (c) => {
+  const input = c.req.valid("json");
+  const { worksheetId, id } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  // Only the owner may update questions. The worksheet must be active.
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    c.get("userId"),
+  );
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  const row = await updateQuestion(db, { id, worksheetId, ...input });
+  if (!row) {
+    throw questionNotFound();
+  }
+
+  return c.json(await loadQuestionJson(db, row, "owner"), 200);
+});
+
+const deleteQuestionRoute = createRoute({
+  method: "delete",
+  path: "/worksheets/{worksheetId}/questions/{id}",
+  tags: ["questions"],
+  summary: "Soft delete one question of an owned worksheet",
+  description:
+    "Only the worksheet owner may delete questions. Sets deleted_at. " +
+    "The question disappears from all responses.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+  },
+  responses: {
+    204: { description: "The question was deleted. The body is empty." },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(deleteQuestionRoute, async (c) => {
+  const { worksheetId, id } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  // Only the owner may delete questions. The worksheet must be active.
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    c.get("userId"),
+  );
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  const row = await softDeleteQuestion(db, { id, worksheetId });
+  if (!row) {
+    throw questionNotFound();
+  }
+
+  return c.body(null, 204);
+});
+
+export default questions;

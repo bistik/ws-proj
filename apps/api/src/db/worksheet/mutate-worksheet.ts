@@ -9,7 +9,8 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { worksheet } from "../schema";
-import type { Db, WorksheetRow } from "./get-worksheet";
+import type { Db } from "../db";
+import type { WorksheetRow } from "./get-worksheet";
 
 export type InsertWorksheetInput = {
   id: string;

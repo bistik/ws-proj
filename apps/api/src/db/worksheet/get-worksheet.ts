@@ -6,11 +6,8 @@
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
 import { worksheet } from "../schema";
-
-// D1-backed Drizzle instance. Handlers create one per request.
-export type Db = ReturnType<typeof drizzle>;
+import type { Db } from "../db";
 
 // One row of the worksheet table.
 export type WorksheetRow = typeof worksheet.$inferSelect;
@@ -32,6 +29,21 @@ export async function findActiveWorksheet(
         isNull(worksheet.deletedAt),
       ),
     )
+    .limit(1);
+  return row;
+}
+
+// Load one active worksheet by id, for any owner. Return undefined when
+// it does not exist or is soft-deleted. Used by the question read
+// endpoints: a worksheet is readable by every authenticated user.
+export async function findActiveWorksheetById(
+  db: Db,
+  id: string,
+): Promise<WorksheetRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(worksheet)
+    .where(and(eq(worksheet.id, id), isNull(worksheet.deletedAt)))
     .limit(1);
   return row;
 }

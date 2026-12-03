@@ -15,6 +15,13 @@
       "when": 1796206019096,
       "tag": "0001_add_worksheet_table",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796288177247,
+      "tag": "0002_faithful_stingray",
+      "breakpoints": true
     }
   ]
 }
