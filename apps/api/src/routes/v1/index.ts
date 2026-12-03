@@ -30,8 +30,8 @@ v1Routes.use("/worksheets/*", requireSession);
 v1Routes.route("/worksheets", worksheetsRoutes);
 
 // Questions REST endpoints. Served at /api/v1/worksheets/{worksheetId}/
-// questions. They are plain Hono routes, so the OpenAPI document at
-// /api/openapi.json keeps the worksheets paths only.
+// questions. They are zod-openapi routes, so the OpenAPI document at
+// /api/openapi.json shows them beside the worksheets paths.
 v1Routes.route("/", questionsRoutes);
 
 export default v1Routes;
