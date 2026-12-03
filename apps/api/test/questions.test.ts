@@ -153,6 +153,38 @@ describe("questions", () => {
     }
   });
 
+  test("answers an unknown path under /api/v1 with 404 without a session", async () => {
+    const res = await app.request(
+      jsonRequest("/api/v1/no-such-path", "GET"),
+      undefined,
+      env,
+    );
+
+    // The session middleware covers the worksheets paths only. An
+    // unknown path matches no route and no middleware, so the response
+    // is 404, not 401.
+    expect(res.status).toBe(404);
+  });
+
+  test("returns the same worksheet 404 body as the list for one question", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest(
+        "/api/v1/worksheets/no-such-worksheet/questions/some-id",
+        "GET",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    // The single view answers the same worksheet condition with the
+    // same body as the list endpoint.
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Worksheet not found" });
+  });
+
   test("creates a short text question with answer slots", async () => {
     const user = await signUp();
     const worksheet = await createWorksheet(user.token, "My worksheet");

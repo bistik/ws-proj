@@ -1,10 +1,10 @@
 /**
  * The shared Drizzle instance of this API.
  *
- * Every route creates one instance per request in its middleware and
- * stores it in the Hono context. The db functions of this folder take
- * the instance as their first argument. All modules import the Db type
- * from this file, not from a domain module.
+ * The session middleware of the version 1 API creates one instance per
+ * request and stores it in the Hono context. The db functions of this
+ * folder take the instance as their first argument. All modules import
+ * the Db type from this file, not from a domain module.
  */
 
 import { drizzle } from "drizzle-orm/d1";

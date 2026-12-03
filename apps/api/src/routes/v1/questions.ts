@@ -10,7 +10,9 @@
  *   DELETE /worksheets/{worksheetId}/questions/{id}
  *
  * Every route requires a Better Auth session. Send the session cookie or
- * an Authorization bearer token.
+ * an Authorization bearer token. The session middleware of
+ * src/routes/v1/session.ts authenticates the request before a handler
+ * runs.
  *
  * The list and view endpoints have two views. The worksheet owner gets
  * the owner view with the answers: the is_correct flags of the options
@@ -27,9 +29,7 @@
 
 import { Hono, type Context } from "hono";
 import type { ZodType } from "zod";
-import { buildAuth } from "../../auth";
-import type { Bindings } from "../../bindings";
-import { createDb, type Db } from "../../db/db";
+import type { Db } from "../../db/db";
 import {
   findActiveWorksheet,
   findActiveWorksheetById,
@@ -54,16 +54,7 @@ import {
   CreateQuestionInputSchema,
   UpdateQuestionInputSchema,
 } from "../../schemas/v1/question";
-
-type Env = {
-  Bindings: Bindings;
-  Variables: {
-    // Id of the authenticated user. Set by the middleware below.
-    userId: string;
-    // Drizzle instance of this request. Set by the middleware below.
-    db: Db;
-  };
-};
+import type { Env } from "./session";
 
 // The maximum number of active questions per worksheet. The number may
 // change later.
@@ -71,24 +62,12 @@ const MAX_QUESTIONS_PER_WORKSHEET = 50;
 
 const questions = new Hono<Env>();
 
-// Reject a request without a session. Otherwise store the user id and
-// create the Drizzle instance of this request. Every handler reads it
-// with c.get("db"), so no handler builds its own instance.
-questions.use("*", async (c, next) => {
-  const auth = buildAuth(c.env, c.req.url);
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) {
-    throw httpError(401, "Unauthorized");
-  }
-  c.set("userId", session.user.id);
-  c.set("db", createDb(c.env.DB));
-  await next();
-});
-
 // Throw 400. Used when the request body fails schema validation.
 const badRequest = () => httpError(400, "Invalid request body");
 
 // Throw 404. Used when a worksheet is missing, soft-deleted, or foreign.
+// Every question endpoint uses this error for the same worksheet
+// condition, so the body stays the same across the endpoints.
 const worksheetNotFound = () => httpError(404, "Worksheet not found");
 
 // Throw 404. Used when a question is missing, soft-deleted, or outside
@@ -235,7 +214,7 @@ questions.get("/worksheets/:worksheetId/questions/:id", async (c) => {
 
   const worksheetRow = await findActiveWorksheetById(db, worksheetId);
   if (!worksheetRow) {
-    throw questionNotFound();
+    throw worksheetNotFound();
   }
 
   const row = await findActiveQuestion(db, worksheetId, id);
@@ -262,7 +241,7 @@ questions.patch("/worksheets/:worksheetId/questions/:id", async (c) => {
     c.get("userId"),
   );
   if (!worksheetRow) {
-    throw questionNotFound();
+    throw worksheetNotFound();
   }
 
   const row = await updateQuestion(db, { id, worksheetId, ...input });
@@ -286,7 +265,7 @@ questions.delete("/worksheets/:worksheetId/questions/:id", async (c) => {
     c.get("userId"),
   );
   if (!worksheetRow) {
-    throw questionNotFound();
+    throw worksheetNotFound();
   }
 
   const row = await softDeleteQuestion(db, { id, worksheetId });

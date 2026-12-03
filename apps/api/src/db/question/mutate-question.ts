@@ -7,10 +7,13 @@
  * these functions.
  *
  * Options and answer slots have no own endpoints. They are written only
- * at question creation. The rows are immutable.
+ * at question creation. The rows are immutable. The insert of a
+ * question writes all three tables in one D1 batch, so the rows commit
+ * together or not at all.
  */
 
 import { and, eq, isNull } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import { questionAnswerSlots, questionOptions, questions } from "../schema";
 import type { QuestionRow } from "./get-question";
@@ -41,13 +44,15 @@ export type InsertQuestionInput = {
   answerSlots: InsertAnswerSlotInput[];
 };
 
-// Insert one question with its options and answer slots. Return the
-// stored question row.
+// Insert one question with its options and answer slots in one D1
+// batch. D1 runs a batch as one implicit transaction, so the three
+// writes commit together or not at all. A question never stays in the
+// database without its options or answer slots.
 export async function insertQuestion(
   db: Db,
   input: InsertQuestionInput,
 ): Promise<QuestionRow> {
-  const [row] = await db
+  const insertQuestionRow = db
     .insert(questions)
     .values({
       id: input.id,
@@ -60,31 +65,43 @@ export async function insertQuestion(
     })
     .returning();
 
+  // The statements of the batch. The first one always runs. The two
+  // others run only when the question has rows for them.
+  const statements: [typeof insertQuestionRow, ...BatchItem<"sqlite">[]] = [
+    insertQuestionRow,
+  ];
+
   // One bulk INSERT, not one INSERT per row. drizzle-orm writes all
   // rows in one statement with one value tuple per row. One option
   // binds 5 parameters. D1 allows at most 100 bound parameters per
   // statement, so the create schema limits the options to 20 rows
   // (see src/schemas/v1/question.ts).
   if (input.options.length > 0) {
-    await db.insert(questionOptions).values(
-      input.options.map((option) => ({
-        questionId: input.id,
-        ...option,
-      })),
+    statements.push(
+      db.insert(questionOptions).values(
+        input.options.map((option) => ({
+          questionId: input.id,
+          ...option,
+        })),
+      ),
     );
   }
 
   // One bulk INSERT. One answer slot binds 5 parameters. Like the
   // options, the create schema limits the answer slots to 20 rows.
   if (input.answerSlots.length > 0) {
-    await db.insert(questionAnswerSlots).values(
-      input.answerSlots.map((slot) => ({
-        questionId: input.id,
-        ...slot,
-      })),
+    statements.push(
+      db.insert(questionAnswerSlots).values(
+        input.answerSlots.map((slot) => ({
+          questionId: input.id,
+          ...slot,
+        })),
+      ),
     );
   }
 
+  const [questionRows] = await db.batch(statements);
+  const [row] = questionRows;
   return row;
 }
 
