@@ -61,4 +61,36 @@ pnpm install
 | `pnpm --filter <app> build` | Build one app |
 | `pnpm --filter <app> deploy` | Deploy one app to Cloudflare Workers |
 
+## OpenCode skills
+
+The directory `.opencode/skills/` contains skills for issue-driven TDD work:
+
+| Skill | Purpose |
+| --- | --- |
+| `icb-tdd-red` | Analyze a GitHub issue, create a branch, write failing tests |
+| `icb-tdd-green` | Make the failing tests pass, commit, push, open a pull request |
+
+### Account configuration
+
+The skills verify two accounts before they act:
+
+- `commitAccount`: the author of each git commit.
+- `pullRequestAccount`: the GitHub account for all pull request work.
+
+Create `.opencode/skills/config.json` to set them:
+
+```json
+{
+  "commitAccount": "<account>",
+  "pullRequestAccount": "<account>"
+}
+```
+
+Both keys are optional:
+
+- Without `commitAccount`, the skills use the repository git identity.
+- Without `pullRequestAccount`, the skills use the active `gh` account.
+
+The file is local configuration. `.gitignore` excludes it from the repository.
+
 Read `apps/api/README.md` and `apps/admin/README.md` for app-specific details.
