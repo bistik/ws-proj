@@ -15,6 +15,15 @@ Scope rules:
 - Do not change files under `src/`, `drizzle/`, or `wrangler.jsonc`.
 - Do not push or open a pull request. Local commits are allowed.
 
+Account rules:
+
+- The file `.opencode/skills/config.json` is optional local configuration.
+  It is not part of the repository. Read `commitAccount` from it when
+  the file exists.
+- Author each commit as `commitAccount`. Without the key, the repository
+  git identity is the commit author.
+- Do not add a `Co-authored-by:` line to a commit message.
+
 ## Workflow
 
 Do the steps in order.
@@ -106,14 +115,29 @@ Do the steps in order.
 
 ### 8. Commit the red phase
 
-1. Commit only the test file on the issue branch.
-2. Follow the repository commit style:
+1. Read the commit account from `.opencode/skills/config.json` when the
+   file exists. The key is `commitAccount`.
+2. Check the git identity before the first commit:
+
+   ```txt
+   git config user.name
+   git config user.email
+   ```
+
+   The commit author must match the commit account. Without a config
+   file, the git identity must be set. If the check fails, stop and ask
+   the user.
+
+3. Commit only the test file on the issue branch.
+4. Follow the repository commit style:
 
    ```txt
    Add failing tests for <short title> (#<number>)
    ```
 
-3. Keep the summary short. Use at most ten words, without the issue
+5. Do not add a `Co-authored-by:` line or any other trailer to the commit
+   message.
+6. Keep the summary short. Use at most ten words, without the issue
    reference.
 
 ### 9. Report and stop

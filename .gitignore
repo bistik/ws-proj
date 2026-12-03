@@ -37,3 +37,6 @@ Thumbs.db
 # Editors
 .idea/
 *.swp
+
+# OpenCode local configuration
+.opencode/skills/config.json

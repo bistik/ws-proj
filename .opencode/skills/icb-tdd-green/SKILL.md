@@ -15,6 +15,18 @@ Scope rules:
 - Do not change, delete, or weaken a test.
 - If a test seems wrong, stop and ask the user.
 
+Account rules:
+
+- The file `.opencode/skills/config.json` is optional local configuration.
+  It is not part of the repository. Read `commitAccount` and
+  `pullRequestAccount` from it when the file exists.
+- Author each commit as `commitAccount`. Without the key, the repository
+  git identity is the commit author.
+- Do not add a `Co-authored-by:` line to a commit message.
+- Use the GitHub account `pullRequestAccount` for all pull request work.
+  Without the key, use the active `gh` account. This covers the pull
+  request create, the body edit, and the comments.
+
 ## Workflow
 
 Do the steps in order.
@@ -72,25 +84,57 @@ Do the steps in order.
 
 ### 6. Commit
 
-1. Commit all changes on the issue branch.
-2. Follow the repository commit style:
+1. Read the commit account from `.opencode/skills/config.json` when the
+   file exists. The key is `commitAccount`.
+2. Check the git identity before the commit:
+
+   ```txt
+   git config user.name
+   git config user.email
+   ```
+
+   The commit author must match the commit account. Without a config
+   file, the git identity must be set. If the check fails, stop and ask
+   the user.
+
+3. Commit all changes on the issue branch.
+4. Follow the repository commit style:
    - Feature: `Add <short title> (#<number>)`
    - Bug fix: `Fix <short title> (#<number>)`
-3. Keep the summary short. Use at most ten words, without the issue
+5. Do not add a `Co-authored-by:` line or any other trailer to the commit
+   message.
+6. Keep the summary short. Use at most ten words, without the issue
    reference.
 
 ### 7. Push and open the pull request
 
 1. Push the branch to `origin`.
-2. Open the pull request:
+2. Read the pull request account from `.opencode/skills/config.json`
+   when the file exists. The key is `pullRequestAccount`.
+3. Make sure `gh` uses the pull request account:
+
+   ```txt
+   gh auth status
+   ```
+
+   Without a config file, use the active `gh` account. If the active
+   account is not the pull request account, switch to it:
+
+   ```txt
+   gh auth switch --hostname github.com --user <pullRequestAccount>
+   ```
+
+4. Open the pull request:
 
    ```txt
    gh pr create --base main --title "<title>" --body "<body>"
    ```
 
-3. The title repeats the commit summary without `(#<number>)`.
-4. The body contains a short change summary, the test names, and
+5. The title repeats the commit summary without `(#<number>)`.
+6. The body contains a short change summary, the test names, and
    `Closes #<number>`.
+7. Post each pull request comment with the pull request account.
+   Do not switch to another account for this work.
 
 ### 8. Attach a screenshot for UI changes
 
@@ -140,8 +184,10 @@ Skip this step when the change has no visible UI.
    Update the body with the REST API. Do not use `gh pr edit`:
 
    ```txt
-   gh api repos/bistik/ws-proj/pulls/<pr-number> -X PATCH -f body="<new body>"
+   gh api repos/{owner}/{repo}/pulls/<pr-number> -X PATCH -f body="<new body>"
    ```
+
+   The `gh` tool fills `{owner}` and `{repo}` from the git remote.
 
 8. Verify the image. The command must print 200:
 
