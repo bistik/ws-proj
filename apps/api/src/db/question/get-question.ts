@@ -7,12 +7,12 @@
  */
 
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import type { Db } from "../db";
 import {
   questionAnswerSlots,
   questionOptions,
   questions,
 } from "../schema";
-import type { Db } from "../worksheet/get-worksheet";
 
 // One row of the questions table.
 export type QuestionRow = typeof questions.$inferSelect;

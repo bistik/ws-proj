@@ -11,8 +11,9 @@
  */
 
 import { and, eq, isNull } from "drizzle-orm";
+import type { Db } from "../db";
 import { questionAnswerSlots, questionOptions, questions } from "../schema";
-import type { Db, QuestionRow } from "./get-question";
+import type { QuestionRow } from "./get-question";
 
 export type InsertOptionInput = {
   id: string;
@@ -59,6 +60,11 @@ export async function insertQuestion(
     })
     .returning();
 
+  // One bulk INSERT, not one INSERT per row. drizzle-orm writes all
+  // rows in one statement with one value tuple per row. One option
+  // binds 5 parameters. D1 allows at most 100 bound parameters per
+  // statement, so the create schema limits the options to 20 rows
+  // (see src/schemas/v1/question.ts).
   if (input.options.length > 0) {
     await db.insert(questionOptions).values(
       input.options.map((option) => ({
@@ -68,6 +74,8 @@ export async function insertQuestion(
     );
   }
 
+  // One bulk INSERT. One answer slot binds 5 parameters. Like the
+  // options, the create schema limits the answer slots to 20 rows.
   if (input.answerSlots.length > 0) {
     await db.insert(questionAnswerSlots).values(
       input.answerSlots.map((slot) => ({

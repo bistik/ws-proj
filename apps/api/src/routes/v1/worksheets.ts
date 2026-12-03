@@ -13,9 +13,9 @@
  */
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
-import { drizzle } from "drizzle-orm/d1";
 import { buildAuth } from "../../auth";
 import type { Bindings } from "../../bindings";
+import { createDb, type Db } from "../../db/db";
 import {
   findActiveWorksheet,
   listActiveWorksheets,
@@ -41,12 +41,16 @@ type Env = {
   Variables: {
     // Id of the authenticated user. Set by the middleware below.
     userId: string;
+    // Drizzle instance of this request. Set by the middleware below.
+    db: Db;
   };
 };
 
 const worksheets = new OpenAPIHono<Env>();
 
-// Reject a request without a session. Otherwise store the user id.
+// Reject a request without a session. Otherwise store the user id and
+// create the Drizzle instance of this request. Every handler reads it
+// with c.get("db"), so no handler builds its own instance.
 worksheets.use("*", async (c, next) => {
   const auth = buildAuth(c.env, c.req.url);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -54,6 +58,7 @@ worksheets.use("*", async (c, next) => {
     throw httpError(401, "Unauthorized");
   }
   c.set("userId", session.user.id);
+  c.set("db", createDb(c.env.DB));
   await next();
 });
 
@@ -102,7 +107,7 @@ const listRoute = createRoute({
 
 worksheets.openapi(listRoute, async (c) => {
   const { page, limit, order } = c.req.valid("query");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
     page,
     limit,
@@ -145,7 +150,7 @@ const createWorksheetRoute = createRoute({
 
 worksheets.openapi(createWorksheetRoute, async (c) => {
   const { title } = c.req.valid("json");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await insertWorksheet(db, {
     id: crypto.randomUUID(),
     title,
@@ -180,7 +185,7 @@ const getRoute = createRoute({
 
 worksheets.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await findActiveWorksheet(db, id, c.get("userId"));
   if (!row) {
     throw notFound();
@@ -225,7 +230,7 @@ const patchRoute = createRoute({
 worksheets.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title } = c.req.valid("json");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await updateWorksheetTitle(db, {
     id,
     userId: c.get("userId"),
@@ -261,7 +266,7 @@ const deleteRoute = createRoute({
 
 worksheets.openapi(deleteRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await softDeleteWorksheet(db, { id, userId: c.get("userId") });
   if (!row) {
     throw notFound();

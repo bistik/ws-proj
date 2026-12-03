@@ -323,6 +323,110 @@ describe("questions", () => {
     expect(res.status).toBe(400);
   });
 
+  test("creates a multiple choice question with 20 options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    // 20 options bind 100 parameters in one bulk INSERT. 100 is the D1
+    // limit per statement, so 20 options is the largest allowed size.
+    const options = Array.from({ length: 20 }, (_, index) => ({
+      label: `Option ${index + 1}`,
+      position: index + 1,
+      isCorrect: index === 0,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multiple_choice",
+        points: 1,
+        options,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.options).toHaveLength(20);
+  });
+
+  test("rejects a create with more than 20 options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const options = Array.from({ length: 21 }, (_, index) => ({
+      label: `Option ${index + 1}`,
+      position: index + 1,
+      isCorrect: index === 0,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multiple_choice",
+        points: 1,
+        options,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("creates a multi text question with 20 answer slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    // 20 answer slots bind 100 parameters in one bulk INSERT. 100 is
+    // the D1 limit per statement, so 20 slots is the largest allowed size.
+    const answerSlots = Array.from({ length: 20 }, (_, index) => ({
+      slotIndex: index + 1,
+      slotLabel: `Label ${index + 1}`,
+      expectedAnswer: `Expected ${index + 1}`,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multi_text",
+        points: 1,
+        answerSlots,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.answerSlots).toHaveLength(20);
+  });
+
+  test("rejects a create with more than 20 answer slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const answerSlots = Array.from({ length: 21 }, (_, index) => ({
+      slotIndex: index + 1,
+      slotLabel: `Label ${index + 1}`,
+      expectedAnswer: `Expected ${index + 1}`,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multi_text",
+        points: 1,
+        answerSlots,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
   test("rejects a create for a missing worksheet with 404", async () => {
     const user = await signUp();
 

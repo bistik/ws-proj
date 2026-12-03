@@ -6,11 +6,8 @@
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
 import { worksheet } from "../schema";
-
-// D1-backed Drizzle instance. Handlers create one per request.
-export type Db = ReturnType<typeof drizzle>;
+import type { Db } from "../db";
 
 // One row of the worksheet table.
 export type WorksheetRow = typeof worksheet.$inferSelect;

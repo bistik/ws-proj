@@ -26,13 +26,13 @@
  */
 
 import { Hono, type Context } from "hono";
-import { drizzle } from "drizzle-orm/d1";
+import type { ZodType } from "zod";
 import { buildAuth } from "../../auth";
 import type { Bindings } from "../../bindings";
+import { createDb, type Db } from "../../db/db";
 import {
   findActiveWorksheet,
   findActiveWorksheetById,
-  type Db,
 } from "../../db/worksheet/get-worksheet";
 import {
   countActiveQuestions,
@@ -60,6 +60,8 @@ type Env = {
   Variables: {
     // Id of the authenticated user. Set by the middleware below.
     userId: string;
+    // Drizzle instance of this request. Set by the middleware below.
+    db: Db;
   };
 };
 
@@ -69,7 +71,9 @@ const MAX_QUESTIONS_PER_WORKSHEET = 50;
 
 const questions = new Hono<Env>();
 
-// Reject a request without a session. Otherwise store the user id.
+// Reject a request without a session. Otherwise store the user id and
+// create the Drizzle instance of this request. Every handler reads it
+// with c.get("db"), so no handler builds its own instance.
 questions.use("*", async (c, next) => {
   const auth = buildAuth(c.env, c.req.url);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -77,6 +81,7 @@ questions.use("*", async (c, next) => {
     throw httpError(401, "Unauthorized");
   }
   c.set("userId", session.user.id);
+  c.set("db", createDb(c.env.DB));
   await next();
 });
 
@@ -139,10 +144,7 @@ async function loadQuestionJson(db: Db, row: QuestionRow, view: View) {
 
 // Parse a JSON request body with a zod schema. Throw 400 when the body
 // is not valid JSON or fails the schema.
-async function parseBody<T>(
-  c: Context<Env>,
-  schema: { safeParse: (input: unknown) => { success: boolean; data: T } },
-): Promise<T> {
+async function parseBody<T>(c: Context<Env>, schema: ZodType<T>): Promise<T> {
   const body = await c.req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
@@ -155,7 +157,7 @@ async function parseBody<T>(
 questions.post("/worksheets/:worksheetId/questions", async (c) => {
   const input = await parseBody(c, CreateQuestionInputSchema);
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const worksheetId = c.req.param("worksheetId");
 
   // Only the owner may create questions. The worksheet must be active.
@@ -207,7 +209,7 @@ questions.post("/worksheets/:worksheetId/questions", async (c) => {
 // Every authenticated user may read the list. The owner gets the owner
 // view, every other user gets the student view.
 questions.get("/worksheets/:worksheetId/questions", async (c) => {
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const worksheetId = c.req.param("worksheetId");
 
   const worksheetRow = await findActiveWorksheetById(db, worksheetId);
@@ -227,7 +229,7 @@ questions.get("/worksheets/:worksheetId/questions", async (c) => {
 // Return one active question. Every authenticated user may read it. The
 // owner gets the owner view, every other user gets the student view.
 questions.get("/worksheets/:worksheetId/questions/:id", async (c) => {
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const worksheetId = c.req.param("worksheetId");
   const id = c.req.param("id");
 
@@ -249,7 +251,7 @@ questions.get("/worksheets/:worksheetId/questions/:id", async (c) => {
 questions.patch("/worksheets/:worksheetId/questions/:id", async (c) => {
   const input = await parseBody(c, UpdateQuestionInputSchema);
 
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const worksheetId = c.req.param("worksheetId");
   const id = c.req.param("id");
 
@@ -273,7 +275,7 @@ questions.patch("/worksheets/:worksheetId/questions/:id", async (c) => {
 
 // Soft delete one question. Only the worksheet owner may delete it.
 questions.delete("/worksheets/:worksheetId/questions/:id", async (c) => {
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const worksheetId = c.req.param("worksheetId");
   const id = c.req.param("id");
 

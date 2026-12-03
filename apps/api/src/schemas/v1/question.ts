@@ -8,6 +8,13 @@
  * Text questions (short_text, multi_text) require answer slots. A
  * single_choice question requires exactly one correct option. A
  * multiple_choice question requires at least one correct option.
+ *
+ * The create endpoint writes the options and the answer slots in one
+ * bulk INSERT per table. D1 allows at most 100 bound parameters per
+ * statement. One option or answer slot binds 5 parameters, so both
+ * arrays are limited to 20 rows. A larger request answers with 400.
+ * Without the limit, D1 would fail the insert with "too many SQL
+ * variables" and the client would get a 500.
  */
 
 import { z } from "@hono/zod-openapi";
@@ -45,8 +52,10 @@ export const CreateQuestionInputSchema = z
     promptText: z.string().nullable().optional(),
     promptImageUrl: z.string().nullable().optional(),
     points: z.number().int().min(0),
-    options: z.array(QuestionOptionInputSchema).optional(),
-    answerSlots: z.array(QuestionAnswerSlotInputSchema).optional(),
+    // max 20: one bulk INSERT binds 5 parameters per row, and D1 allows
+    // at most 100 bound parameters per statement.
+    options: z.array(QuestionOptionInputSchema).max(20).optional(),
+    answerSlots: z.array(QuestionAnswerSlotInputSchema).max(20).optional(),
   })
   .superRefine((value, ctx) => {
     const isChoice =
