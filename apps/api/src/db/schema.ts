@@ -109,6 +109,77 @@ export const worksheet = sqliteTable(
   ],
 );
 
+// A question belongs to one worksheet. A null deleted_at means the row is
+// active. question_type is one of: short_text, multi_text, single_choice,
+// multiple_choice.
+export const questions = sqliteTable(
+  "questions",
+  {
+    id: text("id").primaryKey(),
+    worksheetId: text("worksheet_id")
+      .notNull()
+      .references(() => worksheet.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    questionType: text("question_type").notNull(),
+    promptText: text("prompt_text"),
+    promptImageUrl: text("prompt_image_url"),
+    points: integer("points").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    index("questions_worksheet_id_position_idx").on(
+      table.worksheetId,
+      table.position,
+    ),
+  ],
+);
+
+// An option of a choice question. is_correct allows exactly one true row
+// for single_choice and one or more true rows for multiple_choice.
+export const questionOptions = sqliteTable(
+  "question_options",
+  {
+    id: text("id").primaryKey(),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    position: integer("position").notNull(),
+    isCorrect: integer("is_correct", { mode: "boolean" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [index("question_options_question_id_idx").on(table.questionId)],
+);
+
+// An answer slot of a text question. slot_index maps to one text field in
+// the UI. expected_answer is the grading reference.
+export const questionAnswerSlots = sqliteTable(
+  "question_answer_slots",
+  {
+    id: text("id").primaryKey(),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    slotIndex: integer("slot_index").notNull(),
+    slotLabel: text("slot_label"),
+    expectedAnswer: text("expected_answer"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    index("question_answer_slots_question_id_idx").on(table.questionId),
+  ],
+);
+
 export const verification = sqliteTable(
   "verification",
   {

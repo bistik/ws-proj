@@ -36,6 +36,21 @@ export async function findActiveWorksheet(
   return row;
 }
 
+// Load one active worksheet by id, for any owner. Return undefined when
+// it does not exist or is soft-deleted. Used by the question read
+// endpoints: a worksheet is readable by every authenticated user.
+export async function findActiveWorksheetById(
+  db: Db,
+  id: string,
+): Promise<WorksheetRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(worksheet)
+    .where(and(eq(worksheet.id, id), isNull(worksheet.deletedAt)))
+    .limit(1);
+  return row;
+}
+
 export type ListOptions = {
   page: number;
   limit: number;
