@@ -1,0 +1,208 @@
+/**
+ * Zod schemas for version 1 of the questions API.
+ *
+ * The zod-openapi routes validate the request bodies with these
+ * schemas before the handler runs. A failed validation answers with
+ * 400. The response schemas describe the output in the generated
+ * OpenAPI document.
+ *
+ * Choice questions (single_choice, multiple_choice) require options.
+ * Text questions (short_text, multi_text) require answer slots. A
+ * single_choice question requires exactly one correct option. A
+ * multiple_choice question requires at least one correct option.
+ *
+ * The create endpoint writes the options and the answer slots in one
+ * bulk INSERT per table. D1 allows at most 100 bound parameters per
+ * statement. One option or answer slot binds 5 parameters, so both
+ * arrays are limited to 20 rows. A larger request answers with 400.
+ * Without the limit, D1 would fail the insert with "too many SQL
+ * variables" and the client would get a 500.
+ */
+
+import { z } from "@hono/zod-openapi";
+
+// Allowed question types.
+export const QuestionTypeSchema = z.enum([
+  "short_text",
+  "multi_text",
+  "single_choice",
+  "multiple_choice",
+]);
+
+// Type of one question type value.
+export type QuestionType = z.infer<typeof QuestionTypeSchema>;
+
+// One option in a create request body.
+export const QuestionOptionInputSchema = z.object({
+  label: z.string().min(1),
+  position: z.number().int().min(1),
+  isCorrect: z.boolean(),
+});
+
+// One answer slot in a create request body.
+export const QuestionAnswerSlotInputSchema = z.object({
+  slotIndex: z.number().int().min(1),
+  slotLabel: z.string().nullable().optional(),
+  expectedAnswer: z.string().nullable().optional(),
+});
+
+// Request body of the create endpoint.
+export const CreateQuestionInputSchema = z
+  .object({
+    position: z.number().int().min(1).openapi({ example: 1 }),
+    questionType: QuestionTypeSchema.openapi({ example: "short_text" }),
+    promptText: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ example: "What is 2 + 2?" }),
+    promptImageUrl: z.string().nullable().optional(),
+    points: z.number().int().min(0).openapi({ example: 1 }),
+    // max 20: one bulk INSERT binds 5 parameters per row, and D1 allows
+    // at most 100 bound parameters per statement.
+    options: z.array(QuestionOptionInputSchema).max(20).optional(),
+    answerSlots: z.array(QuestionAnswerSlotInputSchema).max(20).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const isChoice =
+      value.questionType === "single_choice" ||
+      value.questionType === "multiple_choice";
+
+    if (isChoice) {
+      if (!value.options || value.options.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options"],
+          message: "Choice questions require at least one option.",
+        });
+        return;
+      }
+      const correctCount = value.options.filter(
+        (option) => option.isCorrect,
+      ).length;
+      if (value.questionType === "single_choice" && correctCount !== 1) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options"],
+          message: "single_choice questions require exactly one correct option.",
+        });
+      }
+      if (value.questionType === "multiple_choice" && correctCount < 1) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options"],
+          message:
+            "multiple_choice questions require at least one correct option.",
+        });
+      }
+      return;
+    }
+
+    if (!value.answerSlots || value.answerSlots.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["answerSlots"],
+        message: "Text questions require at least one answer slot.",
+      });
+    }
+  })
+  .openapi("CreateQuestionInput");
+
+// Type of one parsed create request body.
+export type CreateQuestionInput = z.infer<typeof CreateQuestionInputSchema>;
+
+// Request body of the update endpoint. Every field is optional. Options
+// and answer slots are not updatable.
+export const UpdateQuestionInputSchema = z
+  .object({
+    position: z.number().int().min(1).optional().openapi({ example: 2 }),
+    promptText: z.string().nullable().optional(),
+    promptImageUrl: z.string().nullable().optional(),
+    points: z.number().int().min(0).optional().openapi({ example: 5 }),
+  })
+  .openapi("UpdateQuestionInput");
+
+// Type of one parsed update request body.
+export type UpdateQuestionInput = z.infer<typeof UpdateQuestionInputSchema>;
+
+// Path parameter for the worksheet of a question.
+export const WorksheetIdParamsSchema = z.object({
+  worksheetId: z
+    .string()
+    .openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+});
+
+// Path parameter for one question.
+export const QuestionIdParamsSchema = z.object({
+  id: z
+    .string()
+    .openapi({ example: "c4d5e6f7-8a9b-4c3d-2e1f-0a9b8c7d6e5f" }),
+});
+
+// One option in a JSON response. isCorrect appears in the owner view
+// only. The student view omits the field.
+export const QuestionOptionSchema = z
+  .object({
+    id: z.string().openapi({ example: "0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0" }),
+    label: z.string().openapi({ example: "Option A" }),
+    position: z.number().int().min(1).openapi({ example: 1 }),
+    isCorrect: z
+      .boolean()
+      .optional()
+      .openapi({
+        example: true,
+        description: "Owner view only. The student view omits this field.",
+      }),
+  })
+  .openapi("QuestionOption");
+
+// One answer slot in a JSON response. expectedAnswer appears in the
+// owner view only. The student view omits the field.
+export const QuestionAnswerSlotSchema = z
+  .object({
+    id: z.string().openapi({ example: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" }),
+    slotIndex: z.number().int().min(1).openapi({ example: 1 }),
+    slotLabel: z.string().nullable().openapi({ example: "Answer" }),
+    expectedAnswer: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({
+        example: "4",
+        description: "Owner view only. The student view omits this field.",
+      }),
+  })
+  .openapi("QuestionAnswerSlot");
+
+// One question in a JSON response. deleted_at is internal. It is not
+// here. The owner view contains the answers of the options and the
+// answer slots. The student view omits them.
+export const QuestionSchema = z
+  .object({
+    id: z.string().openapi({ example: "c4d5e6f7-8a9b-4c3d-2e1f-0a9b8c7d6e5f" }),
+    worksheetId: z
+      .string()
+      .openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+    position: z.number().int().min(1).openapi({ example: 1 }),
+    questionType: QuestionTypeSchema.openapi({ example: "short_text" }),
+    promptText: z.string().nullable().openapi({ example: "What is 2 + 2?" }),
+    promptImageUrl: z.string().nullable().openapi({ example: null }),
+    points: z.number().int().min(0).openapi({ example: 1 }),
+    createdAt: z.string().openapi({ format: "date-time" }),
+    updatedAt: z.string().openapi({ format: "date-time" }),
+    options: z.array(QuestionOptionSchema),
+    answerSlots: z.array(QuestionAnswerSlotSchema),
+  })
+  .openapi("Question");
+
+// Body of the list response. The list returns all questions of one
+// worksheet, without pagination.
+export const QuestionListSchema = z
+  .object({
+    questions: z.array(QuestionSchema),
+  })
+  .openapi("QuestionList");
+
+// Type of one question in a JSON response.
+export type QuestionJson = z.infer<typeof QuestionSchema>;
+

@@ -170,7 +170,7 @@ describe("documentation", () => {
     expect(res.status).toBe(200);
   });
 
-  test("GET /api/openapi.json serves the worksheets spec", async () => {
+  test("GET /api/openapi.json serves the worksheets and questions spec", async () => {
     const res = await app.request(
       jsonRequest("/api/openapi.json", "GET"),
       undefined,
@@ -189,10 +189,38 @@ describe("documentation", () => {
     expect(Object.keys(spec.paths)).toEqual([
       "/api/v1/worksheets",
       "/api/v1/worksheets/{id}",
+      "/api/v1/worksheets/{worksheetId}/questions",
+      "/api/v1/worksheets/{worksheetId}/questions/{id}",
     ]);
     expect(Object.keys(spec.components.securitySchemes)).toEqual(
       expect.arrayContaining(["bearerAuth", "cookieAuth"]),
     );
+  });
+
+  test("the spec documents the question endpoint methods and views", async () => {
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+
+    const spec = await res.json<{
+      paths: Record<
+        string,
+        Record<string, { tags?: string[]; description?: string }>
+      >;
+    }>();
+    const collection = spec.paths["/api/v1/worksheets/{worksheetId}/questions"];
+    expect(Object.keys(collection)).toEqual(["get", "post"]);
+    expect(collection.get.tags).toEqual(["questions"]);
+    expect(collection.get.description).toContain("owner view");
+    expect(collection.post.description).toContain("owner view");
+
+    const item = spec.paths["/api/v1/worksheets/{worksheetId}/questions/{id}"];
+    expect(Object.keys(item)).toEqual(["get", "patch", "delete"]);
+    expect(item.get.tags).toEqual(["questions"]);
+    expect(item.get.description).toContain("student view");
   });
 
   test("GET /api/docs serves the docs page outside production", async () => {

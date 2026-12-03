@@ -6,16 +6,15 @@
  *
  * Every route requires a Better Auth session. Send the session cookie or
  * an Authorization bearer token. A worksheet of another user is hidden
- * with 404. A delete is a soft delete.
+ * with 404. A delete is a soft delete. The session middleware of
+ * src/routes/v1/session.ts authenticates the request before a handler
+ * runs.
  *
  * Each route is a zod-openapi route. The zod schemas validate the input
  * and generate the OpenAPI document served at /api/openapi.json.
  */
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
-import { drizzle } from "drizzle-orm/d1";
-import { buildAuth } from "../../auth";
-import type { Bindings } from "../../bindings";
 import {
   findActiveWorksheet,
   listActiveWorksheets,
@@ -27,6 +26,7 @@ import {
   softDeleteWorksheet,
   updateWorksheetTitle,
 } from "../../db/worksheet/mutate-worksheet";
+import type { Env } from "./session";
 import {
   ErrorSchema,
   IdParamsSchema,
@@ -36,26 +36,7 @@ import {
   WorksheetSchema,
 } from "../../schemas/v1/worksheet";
 
-type Env = {
-  Bindings: Bindings;
-  Variables: {
-    // Id of the authenticated user. Set by the middleware below.
-    userId: string;
-  };
-};
-
 const worksheets = new OpenAPIHono<Env>();
-
-// Reject a request without a session. Otherwise store the user id.
-worksheets.use("*", async (c, next) => {
-  const auth = buildAuth(c.env, c.req.url);
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) {
-    throw httpError(401, "Unauthorized");
-  }
-  c.set("userId", session.user.id);
-  await next();
-});
 
 // Both security schemes below are defined in src/routes/index.ts. One
 // entry in the array means one allowed scheme. A request must satisfy
@@ -102,7 +83,7 @@ const listRoute = createRoute({
 
 worksheets.openapi(listRoute, async (c) => {
   const { page, limit, order } = c.req.valid("query");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
     page,
     limit,
@@ -145,7 +126,7 @@ const createWorksheetRoute = createRoute({
 
 worksheets.openapi(createWorksheetRoute, async (c) => {
   const { title } = c.req.valid("json");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await insertWorksheet(db, {
     id: crypto.randomUUID(),
     title,
@@ -180,7 +161,7 @@ const getRoute = createRoute({
 
 worksheets.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await findActiveWorksheet(db, id, c.get("userId"));
   if (!row) {
     throw notFound();
@@ -225,7 +206,7 @@ const patchRoute = createRoute({
 worksheets.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title } = c.req.valid("json");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await updateWorksheetTitle(db, {
     id,
     userId: c.get("userId"),
@@ -261,7 +242,7 @@ const deleteRoute = createRoute({
 
 worksheets.openapi(deleteRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const db = drizzle(c.env.DB);
+  const db = c.get("db");
   const row = await softDeleteWorksheet(db, { id, userId: c.get("userId") });
   if (!row) {
     throw notFound();

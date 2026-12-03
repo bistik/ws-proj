@@ -1,0 +1,916 @@
+import { env } from "cloudflare:test";
+import { describe, expect, test } from "vitest";
+import app from "../src/index";
+
+/**
+ * Tests for the question endpoints of issue #9.
+ *
+ * The question endpoints are sub-resources of the worksheets:
+ *   POST   /api/v1/worksheets/{worksheetId}/questions
+ *   GET    /api/v1/worksheets/{worksheetId}/questions
+ *   GET    /api/v1/worksheets/{worksheetId}/questions/{id}
+ *   PATCH  /api/v1/worksheets/{worksheetId}/questions/{id}
+ *   DELETE /api/v1/worksheets/{worksheetId}/questions/{id}
+ *
+ * The list and view endpoints have two views. The worksheet owner gets
+ * the owner view with the answers. Every other authenticated user gets
+ * the student view without the answers. The answers are the correct
+ * flags of the options and the expected answers of the answer slots.
+ */
+
+// Trusted origin declared in vitest.config.ts.
+const ORIGIN = "http://localhost:3000";
+// Base URL declared in vitest.config.ts.
+const BASE_URL = "http://localhost:8787";
+
+// Shape of a question option in an owner view response.
+type QuestionOption = {
+  id: string;
+  label: string;
+  position: number;
+  isCorrect?: boolean;
+};
+
+// Shape of a question answer slot in an owner view response.
+type AnswerSlot = {
+  id: string;
+  slotIndex: number;
+  slotLabel: string | null;
+  expectedAnswer?: string | null;
+};
+
+// Shape of a question in a response.
+type Question = {
+  id: string;
+  worksheetId: string;
+  position: number;
+  questionType: string;
+  promptText: string | null;
+  promptImageUrl: string | null;
+  points: number;
+  options: QuestionOption[];
+  answerSlots: AnswerSlot[];
+};
+
+// Build a JSON request with a trusted Origin header.
+function jsonRequest(path: string, method: string, body?: unknown) {
+  return new Request(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: ORIGIN,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// Build an authenticated JSON request with a bearer token.
+function authRequest(path: string, method: string, token: string, body?: unknown) {
+  return new Request(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: ORIGIN,
+      Authorization: `Bearer ${token}`,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// Sign up a new user. Return the bearer token and the user id.
+async function signUp() {
+  const email = `test-${crypto.randomUUID()}@example.com`;
+  const res = await app.request(
+    jsonRequest("/api/auth/sign-up/email", "POST", {
+      name: "Test User",
+      email,
+      password: "password123",
+    }),
+    undefined,
+    env,
+  );
+  const body = await res.json<{ token: string; user: { id: string } }>();
+  return { token: body.token, userId: body.user.id };
+}
+
+// Create one worksheet for the given user.
+async function createWorksheet(token: string, title: string) {
+  const res = await app.request(
+    authRequest("/api/v1/worksheets", "POST", token, { title }),
+    undefined,
+    env,
+  );
+  expect(res.status, "POST /api/v1/worksheets must create the worksheet").toBe(201);
+  return res.json<{ id: string }>();
+}
+
+// Create one short text question. Return the response body.
+async function createQuestion(token: string, worksheetId: string, position: number) {
+  const res = await app.request(
+    authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
+      position,
+      questionType: "short_text",
+      promptText: `Prompt ${position}`,
+      points: 1,
+      answerSlots: [
+        {
+          slotIndex: 1,
+          slotLabel: "Answer",
+          expectedAnswer: `Expected ${position}`,
+        },
+      ],
+    }),
+    undefined,
+    env,
+  );
+  expect(
+    res.status,
+    "POST /api/v1/worksheets/{id}/questions must create the question",
+  ).toBe(201);
+  return res.json<Question>();
+}
+
+describe("questions", () => {
+  test("rejects unauthenticated requests with 401", async () => {
+    const requests: Array<[string, string, unknown]> = [
+      ["GET", "/api/v1/worksheets/some-id/questions", undefined],
+      ["GET", "/api/v1/worksheets/some-id/questions/some-id", undefined],
+      [
+        "POST",
+        "/api/v1/worksheets/some-id/questions",
+        { position: 1, questionType: "short_text", points: 1 },
+      ],
+      ["PATCH", "/api/v1/worksheets/some-id/questions/some-id", { points: 2 }],
+      ["DELETE", "/api/v1/worksheets/some-id/questions/some-id", undefined],
+    ];
+
+    for (const [method, path, body] of requests) {
+      const res = await app.request(jsonRequest(path, method, body), undefined, env);
+      expect(res.status, `${method} ${path}`).toBe(401);
+      // Every error body is JSON, so a client can always parse it.
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
+    }
+  });
+
+  test("answers an unknown path under /api/v1 with 404 without a session", async () => {
+    const res = await app.request(
+      jsonRequest("/api/v1/no-such-path", "GET"),
+      undefined,
+      env,
+    );
+
+    // The session middleware covers the worksheets paths only. An
+    // unknown path matches no route and no middleware, so the response
+    // is 404, not 401.
+    expect(res.status).toBe(404);
+  });
+
+  test("returns the same worksheet 404 body as the list for one question", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest(
+        "/api/v1/worksheets/no-such-worksheet/questions/some-id",
+        "GET",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    // The single view answers the same worksheet condition with the
+    // same body as the list endpoint.
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Worksheet not found" });
+  });
+
+  test("creates a short text question with answer slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "short_text",
+        promptText: "Name the capital of France",
+        points: 5,
+        answerSlots: [
+          {
+            slotIndex: 1,
+            slotLabel: "Answer",
+            expectedAnswer: "Paris",
+          },
+        ],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.id).toBeTruthy();
+    expect(body.worksheetId).toBe(worksheet.id);
+    expect(body.position).toBe(1);
+    expect(body.questionType).toBe("short_text");
+    expect(body.promptText).toBe("Name the capital of France");
+    expect(body.points).toBe(5);
+    expect(body.answerSlots).toHaveLength(1);
+    expect(body.answerSlots[0].slotIndex).toBe(1);
+    expect(body.answerSlots[0].slotLabel).toBe("Answer");
+    expect(body.answerSlots[0].expectedAnswer).toBe("Paris");
+    expect(body.options).toEqual([]);
+    // deleted_at is an internal column. The API must not expose it.
+    expect(body).not.toHaveProperty("deletedAt");
+  });
+
+  test("creates a single choice question with options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 2,
+        questionType: "single_choice",
+        promptText: "Pick the even number",
+        points: 3,
+        options: [
+          { label: "1", position: 1, isCorrect: false },
+          { label: "2", position: 2, isCorrect: true },
+          { label: "3", position: 3, isCorrect: false },
+        ],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.questionType).toBe("single_choice");
+    expect(body.options).toHaveLength(3);
+    expect(body.options[1].label).toBe("2");
+    expect(body.options[1].isCorrect).toBe(true);
+    expect(body.answerSlots).toEqual([]);
+  });
+
+  test("rejects a create without required fields", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const cases = [
+      { questionType: "short_text", points: 1, answerSlots: [{ slotIndex: 1 }] },
+      { position: 1, points: 1, answerSlots: [{ slotIndex: 1 }] },
+      {
+        position: 1,
+        questionType: "short_text",
+        answerSlots: [{ slotIndex: 1 }],
+      },
+    ];
+
+    for (const body of cases) {
+      const res = await app.request(
+        authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, body),
+        undefined,
+        env,
+      );
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  test("rejects a create with an invalid question type", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "essay",
+        points: 1,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects a choice question without options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const types = ["single_choice", "multiple_choice"];
+
+    for (const questionType of types) {
+      const res = await app.request(
+        authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+          position: 1,
+          questionType,
+          points: 1,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status, questionType).toBe(400);
+    }
+  });
+
+  test("rejects a text question without answer slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const types = ["short_text", "multi_text"];
+
+    for (const questionType of types) {
+      const res = await app.request(
+        authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+          position: 1,
+          questionType,
+          points: 1,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status, questionType).toBe(400);
+    }
+  });
+
+  test("rejects a single choice question without a correct option", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "single_choice",
+        points: 1,
+        options: [
+          { label: "1", position: 1, isCorrect: false },
+          { label: "2", position: 2, isCorrect: false },
+        ],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("creates a multiple choice question with 20 options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    // 20 options bind 100 parameters in one bulk INSERT. 100 is the D1
+    // limit per statement, so 20 options is the largest allowed size.
+    const options = Array.from({ length: 20 }, (_, index) => ({
+      label: `Option ${index + 1}`,
+      position: index + 1,
+      isCorrect: index === 0,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multiple_choice",
+        points: 1,
+        options,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.options).toHaveLength(20);
+  });
+
+  test("rejects a create with more than 20 options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const options = Array.from({ length: 21 }, (_, index) => ({
+      label: `Option ${index + 1}`,
+      position: index + 1,
+      isCorrect: index === 0,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multiple_choice",
+        points: 1,
+        options,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("creates a multi text question with 20 answer slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    // 20 answer slots bind 100 parameters in one bulk INSERT. 100 is
+    // the D1 limit per statement, so 20 slots is the largest allowed size.
+    const answerSlots = Array.from({ length: 20 }, (_, index) => ({
+      slotIndex: index + 1,
+      slotLabel: `Label ${index + 1}`,
+      expectedAnswer: `Expected ${index + 1}`,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multi_text",
+        points: 1,
+        answerSlots,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.answerSlots).toHaveLength(20);
+  });
+
+  test("rejects a create with more than 20 answer slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const answerSlots = Array.from({ length: 21 }, (_, index) => ({
+      slotIndex: index + 1,
+      slotLabel: `Label ${index + 1}`,
+      expectedAnswer: `Expected ${index + 1}`,
+    }));
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "multi_text",
+        points: 1,
+        answerSlots,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects a create for a missing worksheet with 404", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets/no-such-worksheet/questions", "POST", user.token, {
+        position: 1,
+        questionType: "short_text",
+        points: 1,
+        answerSlots: [{ slotIndex: 1 }],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+    // Every error body is JSON, so a client can always parse it.
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ error: "Worksheet not found" });
+  });
+
+  test("rejects a create for a worksheet of another user with 404", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", bob.token, {
+        position: 1,
+        questionType: "short_text",
+        points: 1,
+        answerSlots: [{ slotIndex: 1 }],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("rejects a create for a soft-deleted worksheet with 404", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "To delete");
+
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "short_text",
+        points: 1,
+        answerSlots: [{ slotIndex: 1 }],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("limits the questions per worksheet to 50", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    for (let position = 1; position <= 50; position++) {
+      const res = await app.request(
+        authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+          position,
+          questionType: "short_text",
+          points: 1,
+          answerSlots: [{ slotIndex: 1 }],
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status, `question ${position} must be created`).toBe(201);
+    }
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 51,
+        questionType: "short_text",
+        points: 1,
+        answerSlots: [{ slotIndex: 1 }],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("lists all questions of a worksheet without pagination", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    await createQuestion(user.token, worksheet.id, 1);
+    await createQuestion(user.token, worksheet.id, 2);
+    await createQuestion(user.token, worksheet.id, 3);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ questions: Question[] }>();
+    expect(body.questions).toHaveLength(3);
+    // No pagination. The response has no page, limit, or total field.
+    expect(body).not.toHaveProperty("page");
+    expect(body).not.toHaveProperty("limit");
+    expect(body).not.toHaveProperty("total");
+  });
+
+  test("orders the list by position", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const third = await createQuestion(user.token, worksheet.id, 3);
+    const first = await createQuestion(user.token, worksheet.id, 1);
+    const second = await createQuestion(user.token, worksheet.id, 2);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ questions: Question[] }>();
+    expect(body.questions.map((question) => question.id)).toEqual([
+      first.id,
+      second.id,
+      third.id,
+    ]);
+  });
+
+  test("returns the owner view with answers to the worksheet owner", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ questions: Question[] }>();
+    const question = body.questions[0];
+    // The owner view contains the expected answer of the slot.
+    expect(question.answerSlots[0].expectedAnswer).toBe("Expected 1");
+  });
+
+  test("returns the student view without answers to another user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+    await createQuestion(alice.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "GET", bob.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ questions: Question[] }>();
+    expect(body.questions).toHaveLength(1);
+    const question = body.questions[0];
+    // The student view hides the answers. The slot stays visible.
+    expect(question.answerSlots[0]).not.toHaveProperty("expectedAnswer");
+    expect(question.answerSlots[0].slotIndex).toBe(1);
+    expect(question.options).toEqual([]);
+  });
+
+  test("returns the owner view of one question with answers", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "GET",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.id).toBe(question.id);
+    expect(body.answerSlots[0].expectedAnswer).toBe("Expected 1");
+  });
+
+  test("returns the student view of one question without answers", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+    const question = await createQuestion(alice.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "GET",
+        bob.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.id).toBe(question.id);
+    expect(body.answerSlots[0]).not.toHaveProperty("expectedAnswer");
+  });
+
+  test("hides the student view of a choice question without answers", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", alice.token, {
+        position: 1,
+        questionType: "multiple_choice",
+        promptText: "Pick the prime numbers",
+        points: 2,
+        options: [
+          { label: "2", position: 1, isCorrect: true },
+          { label: "4", position: 2, isCorrect: false },
+          { label: "5", position: 3, isCorrect: true },
+        ],
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json<Question>();
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${created.id}`,
+        "GET",
+        bob.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    // The student view hides the correct flags. The options stay visible.
+    expect(body.options).toHaveLength(3);
+    for (const option of body.options) {
+      expect(option).not.toHaveProperty("isCorrect");
+    }
+  });
+
+  test("updates an owned question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        { promptText: "New prompt", points: 10 },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.id).toBe(question.id);
+    expect(body.promptText).toBe("New prompt");
+    expect(body.points).toBe(10);
+  });
+
+  test("rejects an update from a user who does not own the worksheet", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+    const question = await createQuestion(alice.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        bob.token,
+        { points: 10 },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("deletes an owned question and returns 204", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(204);
+  });
+
+  test("rejects a delete from a user who does not own the worksheet", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+    const question = await createQuestion(alice.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "DELETE",
+        bob.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("hides a soft-deleted question from the list", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const keep = await createQuestion(user.token, worksheet.id, 1);
+    const remove = await createQuestion(user.token, worksheet.id, 2);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${remove.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ questions: Question[] }>();
+    expect(body.questions).toHaveLength(1);
+    expect(body.questions[0].id).toBe(keep.id);
+  });
+
+  test("hides a soft-deleted question from the view", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "GET",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Question not found" });
+  });
+
+  test("rejects an update of a soft-deleted question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        { points: 10 },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("hides the questions of a soft-deleted worksheet from the list", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "To delete");
+    await createQuestion(user.token, worksheet.id, 1);
+
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+});
