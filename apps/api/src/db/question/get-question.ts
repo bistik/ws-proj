@@ -38,10 +38,9 @@ export async function countActiveQuestions(
   return Number(row?.count ?? 0);
 }
 
-// Count the submissions of one question. The question endpoints use
-// the count for the points lock: the points of a question with at
-// least one submission are read-only. The question_id index covers
-// the read.
+// Count the submissions of one question. The points lock uses the
+// count: the points of a question with at least one submission are
+// read-only.
 export async function countQuestionSubmissions(
   db: Db,
   questionId: string,
