@@ -130,6 +130,54 @@ async function createQuestion(token: string, worksheetId: string, position: numb
   return res.json<Question>();
 }
 
+// Insert one worksheet submission header directly into the database.
+// No submission endpoint exists yet, so the tests bypass the API. See
+// issue #12 for the columns.
+async function insertWorksheetSubmission(
+  userId: string,
+  worksheetId: string,
+) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO worksheet_submissions (id, worksheet_id, user_id, status) " +
+      "VALUES (?, ?, ?, 'in_progress')",
+  )
+    .bind(id, worksheetId, userId)
+    .run();
+  return id;
+}
+
+// Insert one question submission directly into the database. One row
+// makes the points of the question read-only.
+async function insertQuestionSubmission(
+  worksheetSubmissionId: string,
+  questionId: string,
+) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO question_submissions (id, worksheet_submission_id, question_id) " +
+      "VALUES (?, ?, ?)",
+  )
+    .bind(id, worksheetSubmissionId, questionId)
+    .run();
+  return id;
+}
+
+// Create the fixture of the points lock tests: one worksheet with one
+// question and one submission of a second user.
+async function createQuestionWithSubmission() {
+  const owner = await signUp();
+  const learner = await signUp();
+  const worksheet = await createWorksheet(owner.token, "My worksheet");
+  const question = await createQuestion(owner.token, worksheet.id, 1);
+  const submissionId = await insertWorksheetSubmission(
+    learner.userId,
+    worksheet.id,
+  );
+  await insertQuestionSubmission(submissionId, question.id);
+  return { owner, worksheet, question };
+}
+
 describe("questions", () => {
   test("rejects unauthenticated requests with 401", async () => {
     const requests: Array<[string, string, unknown]> = [
@@ -912,5 +960,73 @@ describe("questions", () => {
     );
 
     expect(res.status).toBe(404);
+  });
+});
+
+/**
+ * Points lock tests of issue #12.
+ *
+ * The points of a question become read-only after the first submission.
+ * No submission endpoint exists yet, so the fixture inserts the
+ * submission rows directly through the D1 binding.
+ */
+describe("question points lock", () => {
+  test("rejects a changed points value after a submission", async () => {
+    const { owner, worksheet, question } = await createQuestionWithSubmission();
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        owner.token,
+        { points: 2 },
+      ),
+      undefined,
+      env,
+    );
+
+    // The question has one submission, so the points are read-only.
+    expect(res.status).toBe(400);
+  });
+
+  test("accepts the same points value after a submission", async () => {
+    const { owner, worksheet, question } = await createQuestionWithSubmission();
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        owner.token,
+        { points: 1 },
+      ),
+      undefined,
+      env,
+    );
+
+    // Only a changed value is rejected. The same value stays allowed.
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.points).toBe(1);
+  });
+
+  test("accepts an update of another field after a submission", async () => {
+    const { owner, worksheet, question } = await createQuestionWithSubmission();
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        owner.token,
+        { promptText: "New prompt" },
+      ),
+      undefined,
+      env,
+    );
+
+    // The lock covers the points only. Other fields stay editable.
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.promptText).toBe("New prompt");
+    expect(body.points).toBe(1);
   });
 });
