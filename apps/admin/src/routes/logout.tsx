@@ -7,6 +7,8 @@ import { signOut } from '../lib/auth'
 export const Route = createFileRoute('/logout')({
   beforeLoad: async () => {
     await signOut()
-    throw redirect({ to: '/login' })
+    // /login declares validateSearch, so the router types require
+    // the search property. undefined keeps the URL free of a query.
+    throw redirect({ to: '/login', search: { redirect: undefined } })
   },
 })
