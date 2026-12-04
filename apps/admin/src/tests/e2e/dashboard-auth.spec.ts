@@ -35,14 +35,8 @@ async function clientNavigate(page: Page, path: string) {
 test('redirects /dashboard to /login without a session', async ({ page }) => {
   await page.goto('/dashboard')
 
-  await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible()
-})
-
-test('serves the /login placeholder page', async ({ page }) => {
-  await page.goto('/login')
-
-  await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible()
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fdashboard$/)
+  await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible()
 })
 
 test('greets the signed-in user by name on /dashboard', async ({
@@ -63,7 +57,7 @@ test('redirects a client-side navigation without a session', async ({
 
   await clientNavigate(page, '/dashboard')
 
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fdashboard$/)
   expect(await page.evaluate(() => window.__e2eMark)).toBe(true)
 })
 
