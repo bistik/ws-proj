@@ -1,5 +1,6 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
 
+import { Navbar } from '../../components/navbar'
 import { getSession } from '../../lib/auth'
 
 // Layout for every route that needs a signed-in user. The pathless
@@ -15,4 +16,17 @@ export const Route = createFileRoute('/_authenticated')({
     }
     return { session }
   },
+  component: AuthenticatedLayout,
 })
+
+// Shows the navbar above the content of every authenticated page.
+function AuthenticatedLayout() {
+  const { session } = Route.useRouteContext()
+
+  return (
+    <div>
+      <Navbar user={session.user} />
+      <Outlet />
+    </div>
+  )
+}
