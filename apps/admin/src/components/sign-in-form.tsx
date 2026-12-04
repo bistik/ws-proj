@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react'
+
+import { useNavigate, useSearch } from '@tanstack/react-router'
+
+import { Button } from '#/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '#/components/ui/card'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
+import { authClient } from '#/lib/auth'
+
+export function SignInForm() {
+  const { redirect } = useSearch({ from: '/login' })
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  // Starts disabled so a click before hydration cannot submit the
+  // form natively. The effect enables it once the page is live.
+  const [pending, setPending] = useState(true)
+
+  useEffect(() => {
+    setPending(false)
+  }, [])
+
+  const target = redirect ?? '/dashboard'
+
+  async function signIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const email = String(formData.get('email'))
+    const password = String(formData.get('password'))
+
+    setPending(true)
+    setError(null)
+    const { error: authError } = await authClient.signIn.email({
+      email,
+      password,
+    })
+    setPending(false)
+
+    if (authError) {
+      setError(authError.message ?? 'Sign-in failed. Try again.')
+      return
+    }
+    navigate({ to: target })
+  }
+
+  function signInWithGoogle() {
+    authClient.signIn.social({
+      provider: 'google',
+      callbackURL: target,
+    })
+  }
+
+  return (
+    <div className="bg-muted flex min-h-svh items-center justify-center p-8">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="text-2xl">Sign in</CardTitle>
+          <CardDescription>
+            Enter your email and password to open the admin panel.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-6">
+          <form onSubmit={signIn} className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" name="email" type="email" required />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" name="password" type="password" required />
+            </div>
+            {error ? <p className="text-destructive text-sm">{error}</p> : null}
+            <Button type="submit" disabled={pending}>
+              Sign in
+            </Button>
+          </form>
+          <div className="grid gap-2">
+            <div className="text-muted-foreground relative text-center text-xs uppercase">
+              <span className="bg-card relative px-2">or</span>
+            </div>
+            <Button variant="outline" onClick={signInWithGoogle}>
+              Sign in with Google
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

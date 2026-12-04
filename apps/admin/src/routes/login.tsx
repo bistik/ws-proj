@@ -1,12 +1,26 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-export const Route = createFileRoute('/login')({ component: Login })
+import { SignInForm } from '#/components/sign-in-form'
 
-// Placeholder page. The sign-in form is a separate issue.
+// Accepts a relative path only: one leading slash, not two.
+// Any other value is ignored. This blocks an open redirect.
+function safeRedirect(value: unknown) {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  if (!value.startsWith('/') || value.startsWith('//')) {
+    return undefined
+  }
+  return value
+}
+
+export const Route = createFileRoute('/login')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    redirect: safeRedirect(search.redirect),
+  }),
+  component: Login,
+})
+
 function Login() {
-  return (
-    <div className="p-8">
-      <h1 className="text-4xl font-bold">Login</h1>
-    </div>
-  )
+  return <SignInForm />
 }
