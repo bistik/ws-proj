@@ -1,3 +1,4 @@
+import { Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -21,12 +22,15 @@ export function SignInForm() {
   // Starts disabled so a click before hydration cannot submit the
   // form natively. The effect enables it once the page is live.
   const [pending, setPending] = useState(true)
+  // Which sign-in request is in flight. Drives the button spinners.
+  const [submitting, setSubmitting] = useState<'email' | 'google' | null>(null)
 
   useEffect(() => {
     setPending(false)
   }, [])
 
   const target = redirect ?? '/dashboard'
+  const busy = pending || submitting !== null
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -34,26 +38,37 @@ export function SignInForm() {
     const email = String(formData.get('email'))
     const password = String(formData.get('password'))
 
-    setPending(true)
+    setSubmitting('email')
     setError(null)
-    const { error: authError } = await authClient.signIn.email({
-      email,
-      password,
-    })
-    setPending(false)
-
-    if (authError) {
-      setError(authError.message ?? 'Sign-in failed. Try again.')
-      return
+    try {
+      const { error: authError } = await authClient.signIn.email({
+        email,
+        password,
+      })
+      if (authError) {
+        setError(authError.message ?? 'Sign-in failed. Try again.')
+        return
+      }
+      navigate({ to: target })
+    } finally {
+      setSubmitting(null)
     }
-    navigate({ to: target })
   }
 
-  function signInWithGoogle() {
-    authClient.signIn.social({
-      provider: 'google',
-      callbackURL: target,
-    })
+  async function signInWithGoogle() {
+    setSubmitting('google')
+    setError(null)
+    try {
+      const { error: authError } = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: target,
+      })
+      if (authError) {
+        setError(authError.message ?? 'Google sign-in failed. Try again.')
+      }
+    } finally {
+      setSubmitting(null)
+    }
   }
 
   return (
@@ -76,7 +91,10 @@ export function SignInForm() {
               <Input id="password" name="password" type="password" required />
             </div>
             {error ? <p className="text-destructive text-sm">{error}</p> : null}
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={busy}>
+              {submitting === 'email' ? (
+                <Loader2Icon className="animate-spin" />
+              ) : null}
               Sign in
             </Button>
           </form>
@@ -84,7 +102,14 @@ export function SignInForm() {
             <div className="text-muted-foreground relative text-center text-xs uppercase">
               <span className="bg-card relative px-2">or</span>
             </div>
-            <Button variant="outline" onClick={signInWithGoogle}>
+            <Button
+              variant="outline"
+              onClick={signInWithGoogle}
+              disabled={busy}
+            >
+              {submitting === 'google' ? (
+                <Loader2Icon className="animate-spin" />
+              ) : null}
               Sign in with Google
             </Button>
           </div>
