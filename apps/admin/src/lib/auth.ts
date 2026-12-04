@@ -1,0 +1,39 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequest } from '@tanstack/react-start/server'
+import { createAuthClient } from 'better-auth/react'
+
+// One place for the API base URL. VITE_API_URL overrides the default.
+export const API_URL =
+  import.meta.env.VITE_API_URL ??
+  (import.meta.env.DEV
+    ? 'http://localhost:8787'
+    : 'https://api.icecreambat.com')
+
+// The API serves Better Auth under /api/auth.
+export const authClient = createAuthClient({
+  baseURL: `${API_URL}/api/auth`,
+})
+
+export type Session = typeof authClient.$Infer.Session
+
+// Server only. Forwards the incoming cookie header to the API.
+const fetchSession = createServerFn({ method: 'GET' }).handler(async () => {
+  const cookie = getRequest().headers.get('cookie')
+  const res = await fetch(`${API_URL}/api/auth/get-session`, {
+    headers: cookie ? { cookie } : {},
+  })
+  if (!res.ok) {
+    return null
+  }
+  return (await res.json()) as Session | null
+})
+
+// Reads the session on the server and on the client.
+// The server forwards the request cookie. The client sends its own cookie.
+export async function getSession(): Promise<Session | null> {
+  if (import.meta.env.SSR) {
+    return fetchSession()
+  }
+  const { data } = await authClient.getSession()
+  return data
+}
