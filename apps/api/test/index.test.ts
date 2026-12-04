@@ -170,7 +170,7 @@ describe("documentation", () => {
     expect(res.status).toBe(200);
   });
 
-  test("GET /api/openapi.json serves the worksheets and questions spec", async () => {
+  test("GET /api/openapi.json serves the full v1 API spec", async () => {
     const res = await app.request(
       jsonRequest("/api/openapi.json", "GET"),
       undefined,
@@ -191,6 +191,10 @@ describe("documentation", () => {
       "/api/v1/worksheets/{id}",
       "/api/v1/worksheets/{worksheetId}/questions",
       "/api/v1/worksheets/{worksheetId}/questions/{id}",
+      "/api/v1/worksheets/{worksheetId}/submissions",
+      "/api/v1/worksheets/{worksheetId}/submissions/{id}",
+      "/api/v1/worksheets/{worksheetId}/submissions/{id}/questions/{questionId}",
+      "/api/v1/worksheets/{worksheetId}/submissions/{id}/submit",
     ]);
     expect(Object.keys(spec.components.securitySchemes)).toEqual(
       expect.arrayContaining(["bearerAuth", "cookieAuth"]),

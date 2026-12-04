@@ -7,23 +7,24 @@
  * stay on version 1 while version 2 is built.
  *
  * Every endpoint of version 1 lives under /worksheets: the worksheets
- * resource and the questions sub-resource. The session middleware in
- * session.ts runs once for both routers. It stores the user id and the
- * Drizzle instance in the Hono context. A request to any other path
- * under /api/v1 matches no route and no middleware, so it answers with
- * 404, not 401.
+ * resource, the questions sub-resource, and the submissions
+ * sub-resource. The session middleware in session.ts runs once for all
+ * three routers. It stores the user id and the Drizzle instance in the
+ * Hono context. A request to any other path under /api/v1 matches no
+ * route and no middleware, so it answers with 404, not 401.
  */
 
 import { OpenAPIHono } from "@hono/zod-openapi";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
+import submissionsRoutes from "./submissions";
 import worksheetsRoutes from "./worksheets";
 
 const v1Routes = new OpenAPIHono<Env>();
 
 // Reject requests without a session. This is the only session check of
-// version 1. The worksheet and question routers register no own
-// middleware, so a question request authenticates once, not twice.
+// version 1. The worksheet, question, and submission routers register
+// no own middleware, so a request authenticates once, not twice.
 v1Routes.use("/worksheets/*", requireSession);
 
 // Worksheets REST endpoints. Served at /api/v1/worksheets.
@@ -33,5 +34,10 @@ v1Routes.route("/worksheets", worksheetsRoutes);
 // questions. They are zod-openapi routes, so the OpenAPI document at
 // /api/openapi.json shows them beside the worksheets paths.
 v1Routes.route("/", questionsRoutes);
+
+// Submissions REST endpoints. Served at /api/v1/worksheets/
+// {worksheetId}/submissions. They are zod-openapi routes too, so the
+// OpenAPI document shows them beside the questions paths.
+v1Routes.route("/", submissionsRoutes);
 
 export default v1Routes;
