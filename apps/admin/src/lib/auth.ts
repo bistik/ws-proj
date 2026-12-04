@@ -30,11 +30,9 @@ const fetchSession = createServerFn({ method: 'GET' }).handler(async () => {
   return (await res.json()) as Session | null
 })
 
-// Server only. Revokes the session cookie through the API. Sends
-// the origin of this app, so the API accepts the CSRF check.
-// A failed sign-out does not stop the logout route. The route still
-// redirects to /login, and the log shows why the API rejected the
-// request. The API session then stays valid until it expires.
+// Server only. Revokes the session cookie through the API. Sends the
+// app origin for the CSRF check. A failed call logs and does not stop
+// the logout, so the session may stay valid until it expires.
 export const signOut = createServerFn({ method: 'POST' }).handler(async () => {
   const request = getRequest()
   const cookie = request.headers.get('cookie')
