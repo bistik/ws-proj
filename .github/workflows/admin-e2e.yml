@@ -1,0 +1,49 @@
+# Runs the admin e2e tests on pull requests that change the admin app, the
+# API, the workflow file, or the lockfile. Playwright starts both dev
+# servers, so the tests need no deployed environment.
+name: Admin E2E Tests
+
+on:
+  pull_request:
+    paths:
+      - "apps/admin/**"
+      - "apps/api/**"
+      - ".github/workflows/admin-e2e.yml"
+      - "pnpm-lock.yaml"
+
+jobs:
+  e2e:
+    name: Playwright
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Reads the pnpm version from the packageManager field in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The API .dev.vars is not committed. Recreate it with CI-only values
+      # for the API dev server.
+      - name: Write the API dev vars
+        run: |
+          cat > apps/api/.dev.vars <<'EOF'
+          BETTER_AUTH_SECRET=ci-e2e-secret-value-that-is-long-enough
+          ENVIRONMENT=development
+          BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000
+          EOF
+
+      - name: Install the Playwright browser
+        run: pnpm --filter admin exec playwright install --with-deps chromium
+
+      - name: Run the admin e2e tests
+        run: pnpm --filter admin test
