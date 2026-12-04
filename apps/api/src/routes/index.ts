@@ -1,10 +1,10 @@
 /**
  * All API routes.
  *
- * The worksheets and questions routes are zod-openapi routes. The
- * document served at /api/openapi.json is generated from their zod
- * schemas. The security schemes below are referenced by the routes in
- * src/routes/v1.
+ * The worksheets, questions, and submissions routes are zod-openapi
+ * routes. The document served at /api/openapi.json is generated from
+ * their zod schemas. The security schemes below are referenced by the
+ * routes in src/routes/v1.
  */
 
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -36,10 +36,10 @@ routes.openAPIRegistry.registerComponent("securitySchemes", "cookieAuth", {
 });
 
 // OpenAPI document of the version 1 endpoints. Generated from the
-// zod-openapi routes of the worksheets and the questions. It contains
-// no auth endpoint. Better Auth serves its own spec at
-// /api/auth/reference outside production. The spec is enabled outside
-// production only, like the docs page at /api/docs.
+// zod-openapi routes of the worksheets, the questions, and the
+// submissions. It contains no auth endpoint. Better Auth serves its
+// own spec at /api/auth/reference outside production. The spec is
+// enabled outside production only, like the docs page at /api/docs.
 routes.use("/api/openapi.json", async (c, next) => {
   if (c.env.ENVIRONMENT === "production") {
     throw httpError(404, "Not Found");
@@ -52,16 +52,19 @@ routes.doc31("/api/openapi.json", {
     title: "Worksheets API",
     version: "1.0.0",
     description:
-      "Version 1 of the REST API for worksheets and their questions. " +
-      "Every endpoint requires a Better Auth session. Send the session " +
-      "cookie or an Authorization bearer token. A worksheet of another " +
-      "user is hidden with 404. A delete is a soft delete: the worksheet " +
-      "or question disappears from all responses.",
+      "Version 1 of the REST API for worksheets, their questions, and " +
+      "their submissions. Every endpoint requires a Better Auth " +
+      "session. Send the session cookie or an Authorization bearer " +
+      "token. A worksheet of another user is hidden with 404. A " +
+      "delete is a soft delete: the worksheet or question disappears " +
+      "from all responses. One learner holds one submission per " +
+      "worksheet: the final submit grades the answers automatically.",
   },
   servers: [{ url: "/" }],
   tags: [
     { name: "worksheets", description: "Worksheets of the user." },
     { name: "questions", description: "Questions of a worksheet." },
+    { name: "submissions", description: "Submissions of a worksheet." },
   ],
 });
 
