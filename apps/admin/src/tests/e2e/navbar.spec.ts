@@ -51,9 +51,11 @@ test('signs the user out from the navbar menu', async ({ context, page }) => {
 
   await expect(page).toHaveURL(/\/login$/)
 
-  // The API must not accept the session after the logout.
+  // Better Auth answers get-session with 200 and a null body when
+  // no valid session exists. The logout must leave no session.
   const res = await context.request.get(`${API_URL}/api/auth/get-session`)
-  expect(res.status()).toBe(401)
+  expect(res.status()).toBe(200)
+  expect(await res.json()).toBe(null)
 })
 
 test('redirects /dashboard to /login after logout', async ({ context, page }) => {

@@ -30,6 +30,20 @@ const fetchSession = createServerFn({ method: 'GET' }).handler(async () => {
   return (await res.json()) as Session | null
 })
 
+// Server only. Revokes the session cookie through the API. Sends
+// the origin of this app, so the API accepts the CSRF check.
+export const signOut = createServerFn({ method: 'POST' }).handler(async () => {
+  const request = getRequest()
+  const cookie = request.headers.get('cookie')
+  await fetch(`${API_URL}/api/auth/sign-out`, {
+    method: 'POST',
+    headers: {
+      origin: new URL(request.url).origin,
+      ...(cookie ? { cookie } : {}),
+    },
+  })
+})
+
 // Reads the session on the server and on the client. The server
 // forwards the request cookie; the client sends its own. In
 // production the API sets the cookie for the shared domain.
