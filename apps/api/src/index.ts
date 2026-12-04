@@ -7,11 +7,24 @@
  */
 
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import type { Bindings } from "./bindings";
 import routes from "./routes";
+import { parseTrustedOrigins } from "./utils/origins";
 
 const app = new Hono<{ Bindings: Bindings }>();
+
+// The admin app calls this API from the browser, cross-origin with
+// credentials. Allow the trusted frontend origins to read responses.
+app.use(
+  "*",
+  cors({
+    origin: (origin, c) =>
+      parseTrustedOrigins(c.env).includes(origin) ? origin : undefined,
+    credentials: true,
+  }),
+);
 
 // Global error handler
 app.onError((err, c) => {
