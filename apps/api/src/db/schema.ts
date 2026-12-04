@@ -1,9 +1,12 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
+  real,
   sqliteTable,
   text,
+  unique,
 } from "drizzle-orm/sqlite-core";
 
 /**
@@ -177,6 +180,145 @@ export const questionAnswerSlots = sqliteTable(
   },
   (table) => [
     index("question_answer_slots_question_id_idx").on(table.questionId),
+  ],
+);
+
+// A worksheet submission header. One row per learner per worksheet.
+// status is one of: in_progress, submitted, graded. There is no
+// total_score column: the total is SUM(score_awarded) at read time.
+export const worksheetSubmissions = sqliteTable(
+  "worksheet_submissions",
+  {
+    id: text("id").primaryKey(),
+    worksheetId: text("worksheet_id")
+      .notNull()
+      .references(() => worksheet.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    // Null until the learner submits the whole worksheet.
+    submittedAt: integer("submitted_at", { mode: "timestamp" }),
+    // Null until the grading is complete.
+    gradedAt: integer("graded_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    // One attempt per worksheet. The unique pair also indexes the
+    // worksheet_id foreign key with its leftmost column.
+    unique("worksheet_submissions_worksheet_id_user_id_unique").on(
+      table.worksheetId,
+      table.userId,
+    ),
+    // The list of own submissions. Also indexes the user_id foreign
+    // key.
+    index("worksheet_submissions_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    // The status has more writers than the question tables: learner,
+    // auto-grader, manual grader. The database checks the value.
+    check(
+      "worksheet_submissions_status_check",
+      sql`${table.status} in ('in_progress', 'submitted', 'graded')`,
+    ),
+  ],
+);
+
+// One answered question of one worksheet submission. The row is
+// created when the learner submits that question. The learner is read
+// through the header, so there is no user_id column. The grading
+// columns stay null until the grading sets them.
+export const questionSubmissions = sqliteTable(
+  "question_submissions",
+  {
+    id: text("id").primaryKey(),
+    worksheetSubmissionId: text("worksheet_submission_id")
+      .notNull()
+      .references(() => worksheetSubmissions.id, { onDelete: "cascade" }),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    // Null until graded. The total of a worksheet is the sum of this
+    // column at read time.
+    scoreAwarded: real("score_awarded"),
+    // Null until graded. For multiple_choice: the selected set equals
+    // the correct set. Partial credit lives in score_awarded only.
+    isCorrect: integer("is_correct", { mode: "boolean" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    // A learner submits one question once per attempt. The unique
+    // pair also indexes the worksheet_submission_id foreign key with
+    // its leftmost column.
+    unique("question_submissions_worksheet_submission_id_question_id_unique").on(
+      table.worksheetSubmissionId,
+      table.questionId,
+    ),
+    // The points lock reads this table by question_id.
+    index("question_submissions_question_id_idx").on(table.questionId),
+  ],
+);
+
+// One selected option of a choice question submission.
+export const questionSubmissionOptions = sqliteTable(
+  "question_submission_options",
+  {
+    id: text("id").primaryKey(),
+    questionSubmissionId: text("question_submission_id")
+      .notNull()
+      .references(() => questionSubmissions.id, { onDelete: "cascade" }),
+    questionOptionId: text("question_option_id")
+      .notNull()
+      .references(() => questionOptions.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    // The unique pair also indexes the question_submission_id
+    // foreign key with its leftmost column.
+    unique(
+      "question_submission_options_question_submission_id_question_option_id_unique",
+    ).on(table.questionSubmissionId, table.questionOptionId),
+    index("question_submission_options_question_option_id_idx").on(
+      table.questionOptionId,
+    ),
+  ],
+);
+
+// One text answer of one answer slot. A missing row means the learner
+// did not answer that slot.
+export const questionSubmissionAnswers = sqliteTable(
+  "question_submission_answers",
+  {
+    id: text("id").primaryKey(),
+    questionSubmissionId: text("question_submission_id")
+      .notNull()
+      .references(() => questionSubmissions.id, { onDelete: "cascade" }),
+    questionAnswerSlotId: text("question_answer_slot_id")
+      .notNull()
+      .references(() => questionAnswerSlots.id, { onDelete: "cascade" }),
+    answerText: text("answer_text").notNull(),
+    // Null until graded.
+    isSlotCorrect: integer("is_slot_correct", { mode: "boolean" }),
+  },
+  (table) => [
+    // The unique pair also indexes the question_submission_id
+    // foreign key with its leftmost column.
+    unique(
+      "question_submission_answers_question_submission_id_question_answer_slot_id_unique",
+    ).on(table.questionSubmissionId, table.questionAnswerSlotId),
+    index("question_submission_answers_question_answer_slot_id_idx").on(
+      table.questionAnswerSlotId,
+    ),
   ],
 );
 
