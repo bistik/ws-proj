@@ -34,6 +34,7 @@ import {
 } from "../../db/worksheet/get-worksheet";
 import {
   countActiveQuestions,
+  countQuestionSubmissions,
   findActiveQuestion,
   listActiveQuestions,
   listQuestionAnswerSlots,
@@ -140,6 +141,11 @@ const tooManyQuestions = () =>
     400,
     `A worksheet can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} questions`,
   );
+
+// Throw 400. Used when the body changes the points of a question that
+// already has submissions.
+const pointsLocked = () =>
+  httpError(400, "Points are read-only after the first submission");
 
 const listQuestionsRoute = createRoute({
   method: "get",
@@ -335,8 +341,11 @@ const patchQuestionRoute = createRoute({
   summary: "Update one question of an owned worksheet",
   description:
     "Only the worksheet owner may update questions. The scalar fields " +
-    "change. Options and answer slots stay unchanged. The response is " +
-    "the owner view with the answers.",
+    "change. Options and answer slots stay unchanged. The points " +
+    "become read-only after the first submission: a changed points " +
+    "value answers 400 when the question has submissions. The same " +
+    "points value stays allowed. The response is the owner view with " +
+    "the answers.",
   security,
   request: {
     params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
@@ -353,7 +362,8 @@ const patchQuestionRoute = createRoute({
     400: {
       description:
         "The body fails validation: a negative position, a negative " +
-        "points value, or an invalid field type.",
+        "points value, an invalid field type, or a changed points value " +
+        "of a question that already has submissions.",
     },
     401: {
       description: "No authenticated session.",
@@ -385,12 +395,27 @@ questions.openapi(patchQuestionRoute, async (c) => {
     throw worksheetNotFound();
   }
 
-  const row = await updateQuestion(db, { id, worksheetId, ...input });
+  const row = await findActiveQuestion(db, worksheetId, id);
   if (!row) {
     throw questionNotFound();
   }
 
-  return c.json(await loadQuestionJson(db, row, "owner"), 200);
+  // The points become read-only after the first submission of the
+  // question. Only a changed value is rejected. The same value and
+  // the other fields stay editable.
+  if (input.points !== undefined && input.points !== row.points) {
+    const submissions = await countQuestionSubmissions(db, id);
+    if (submissions > 0) {
+      throw pointsLocked();
+    }
+  }
+
+  const updated = await updateQuestion(db, { id, worksheetId, ...input });
+  if (!updated) {
+    throw questionNotFound();
+  }
+
+  return c.json(await loadQuestionJson(db, updated, "owner"), 200);
 });
 
 const deleteQuestionRoute = createRoute({

@@ -11,6 +11,7 @@ import type { Db } from "../db";
 import {
   questionAnswerSlots,
   questionOptions,
+  questionSubmissions,
   questions,
 } from "../schema";
 
@@ -34,6 +35,21 @@ export async function countActiveQuestions(
     .where(
       and(eq(questions.worksheetId, worksheetId), isNull(questions.deletedAt)),
     );
+  return Number(row?.count ?? 0);
+}
+
+// Count the submissions of one question. The question endpoints use
+// the count for the points lock: the points of a question with at
+// least one submission are read-only. The question_id index covers
+// the read.
+export async function countQuestionSubmissions(
+  db: Db,
+  questionId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(questionSubmissions)
+    .where(eq(questionSubmissions.questionId, questionId));
   return Number(row?.count ?? 0);
 }
 
