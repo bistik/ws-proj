@@ -13,6 +13,7 @@ import {
   questionSubmissions,
   worksheetSubmissions,
 } from "../schema";
+import { chunk } from "../../utils/chunk";
 import {
   findSubmissionByPair,
   type WorksheetSubmissionRow,
@@ -22,15 +23,6 @@ import {
 // most 100 bound parameters per statement. One question submission row
 // binds 7 parameters, one answer row 5, one option row 3.
 const ROWS_PER_STATEMENT = 10;
-
-// Split one array into chunks of ROWS_PER_STATEMENT rows.
-function chunk<T>(rows: T[]): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < rows.length; index += ROWS_PER_STATEMENT) {
-    chunks.push(rows.slice(index, index + ROWS_PER_STATEMENT));
-  }
-  return chunks;
-}
 
 export type StartSubmissionInput = {
   worksheetId: string;
@@ -128,7 +120,7 @@ export async function saveQuestionAnswer(
     }),
   ];
 
-  for (const rows of chunk(input.optionIds)) {
+  for (const rows of chunk(input.optionIds, ROWS_PER_STATEMENT)) {
     statements.push(
       db
         .insert(questionSubmissionOptions)
@@ -142,7 +134,7 @@ export async function saveQuestionAnswer(
     );
   }
 
-  for (const rows of chunk(input.answers)) {
+  for (const rows of chunk(input.answers, ROWS_PER_STATEMENT)) {
     statements.push(
       db
         .insert(questionSubmissionAnswers)
@@ -269,7 +261,7 @@ export async function finalSubmit(
     createdAt: now,
     updatedAt: now,
   }));
-  for (const rows of chunk(questionRows)) {
+  for (const rows of chunk(questionRows, ROWS_PER_STATEMENT)) {
     statements.push(db.insert(questionSubmissions).values(rows));
   }
 
@@ -280,7 +272,7 @@ export async function finalSubmit(
       questionOptionId,
     })),
   );
-  for (const rows of chunk(optionRows)) {
+  for (const rows of chunk(optionRows, ROWS_PER_STATEMENT)) {
     statements.push(db.insert(questionSubmissionOptions).values(rows));
   }
 
@@ -293,7 +285,7 @@ export async function finalSubmit(
       isSlotCorrect: answer.isSlotCorrect,
     })),
   );
-  for (const rows of chunk(answerRows)) {
+  for (const rows of chunk(answerRows, ROWS_PER_STATEMENT)) {
     statements.push(db.insert(questionSubmissionAnswers).values(rows));
   }
 

@@ -7,7 +7,6 @@
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import type { Db } from "../../db/db";
-import { gradeQuestion } from "../../db/submission/grade";
 import {
   findSubmissionById,
   listOptionsOfQuestions,
@@ -59,6 +58,7 @@ import {
   type SubmissionStatus,
   type ViewQuestionJson,
 } from "../../schemas/v1/submission";
+import { gradeQuestion } from "../../utils/grade";
 
 const submissions = new OpenAPIHono<Env>();
 
