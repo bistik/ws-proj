@@ -481,6 +481,15 @@ submissions.openapi(saveAnswerRoute, async (c) => {
   const optionIds: string[] = "optionIds" in input ? input.optionIds : [];
   const answers = "answers" in input ? input.answers : [];
 
+  // The response holds the request input in the order of the result
+  // view: options by position, answers by slot index.
+  let selectedOptionIds: string[] = [];
+  let viewAnswers: Array<{
+    slotId: string;
+    answerText: string;
+    isSlotCorrect: null;
+  }> = [];
+
   if (isChoice) {
     const options = await listQuestionOptions(db, questionId);
     validateOptionAnswer(
@@ -488,12 +497,25 @@ submissions.openapi(saveAnswerRoute, async (c) => {
       new Set(options.map((option) => option.id)),
       questionRow.questionType,
     );
+    const selected = new Set(optionIds);
+    selectedOptionIds = options
+      .filter((option) => selected.has(option.id))
+      .map((option) => option.id);
   } else {
     const slots = await listQuestionAnswerSlots(db, questionId);
     validateTextAnswer(
       answers,
       new Set(slots.map((slot) => slot.id)),
     );
+    const answerBySlot = new Map(
+      answers.map((answer) => [answer.slotId, answer] as const),
+    );
+    viewAnswers = slots
+      .filter((slot) => answerBySlot.has(slot.id))
+      .map((slot) => ({
+        ...answerBySlot.get(slot.id)!,
+        isSlotCorrect: null,
+      }));
   }
 
   await saveQuestionAnswer(db, {
@@ -503,8 +525,8 @@ submissions.openapi(saveAnswerRoute, async (c) => {
     answers,
   });
 
-  // Build the response from the written rows. The save sets no
-  // grades, so the grade fields stay null.
+  // The response echoes the request input. The values match the
+  // written rows, and the save sets no grades.
   return c.json(
     {
       questionId: questionRow.id,
@@ -514,8 +536,8 @@ submissions.openapi(saveAnswerRoute, async (c) => {
       promptText: questionRow.promptText,
       promptImageUrl: questionRow.promptImageUrl,
       points: questionRow.points,
-      selectedOptionIds: optionIds,
-      answers: answers.map((answer) => ({ ...answer, isSlotCorrect: null })),
+      selectedOptionIds,
+      answers: viewAnswers,
       scoreAwarded: null,
       isCorrect: null,
     },
@@ -752,6 +774,12 @@ submissions.openapi(submitRoute, async (c) => {
     existingSubmissionIds: existingSubmissions.map((row) => row.id),
     questions: graded,
   });
+
+  // The guard inside the batch found no in_progress row: another
+  // submit closed the attempt first.
+  if (!updatedRow) {
+    throw notInProgress();
+  }
 
   return c.json(await loadResultView(db, worksheetId, updatedRow), 200);
 });

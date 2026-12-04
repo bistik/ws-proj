@@ -4,7 +4,7 @@
  * together or not at all.
  */
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -14,7 +14,6 @@ import {
   worksheetSubmissions,
 } from "../schema";
 import {
-  findQuestionSubmission,
   findSubmissionByPair,
   type WorksheetSubmissionRow,
 } from "./get-submission";
@@ -90,37 +89,34 @@ export async function saveQuestionAnswer(
 ): Promise<void> {
   const questionSubmissionId = crypto.randomUUID();
   const now = new Date();
-  const statements: BatchItem<"sqlite">[] = [];
 
-  // The replace strategy: delete the old rows, then insert the new
-  // rows. The deletes come first, so the insert breaks no unique pair.
-  const existing = await findQuestionSubmission(
-    db,
-    input.submissionId,
-    input.questionId,
+  // The replace strategy: delete the old rows by the pair, then
+  // insert the new rows. The deletes run inside the batch, so two
+  // parallel saves both succeed and the second one wins.
+  const pairScope = and(
+    eq(questionSubmissions.worksheetSubmissionId, input.submissionId),
+    eq(questionSubmissions.questionId, input.questionId),
   );
-  if (existing) {
-    statements.push(
-      db
-        .delete(questionSubmissionOptions)
-        .where(
-          eq(
-            questionSubmissionOptions.questionSubmissionId,
-            existing.id,
-          ),
-        ),
-      db
-        .delete(questionSubmissionAnswers)
-        .where(
-          eq(questionSubmissionAnswers.questionSubmissionId, existing.id),
-        ),
-      db
-        .delete(questionSubmissions)
-        .where(eq(questionSubmissions.id, existing.id)),
-    );
-  }
+  const existingIds = db
+    .select({ id: questionSubmissions.id })
+    .from(questionSubmissions)
+    .where(pairScope);
 
-  statements.push(
+  const statements: BatchItem<"sqlite">[] = [
+    db
+      .delete(questionSubmissionOptions)
+      .where(
+        inArray(
+          questionSubmissionOptions.questionSubmissionId,
+          existingIds,
+        ),
+      ),
+    db
+      .delete(questionSubmissionAnswers)
+      .where(
+        inArray(questionSubmissionAnswers.questionSubmissionId, existingIds),
+      ),
+    db.delete(questionSubmissions).where(pairScope),
     db.insert(questionSubmissions).values({
       id: questionSubmissionId,
       worksheetSubmissionId: input.submissionId,
@@ -130,7 +126,7 @@ export async function saveQuestionAnswer(
       createdAt: now,
       updatedAt: now,
     }),
-  );
+  ];
 
   for (const rows of chunk(input.optionIds)) {
     statements.push(
@@ -162,7 +158,7 @@ export async function saveQuestionAnswer(
     );
   }
 
-  // statements is never empty: the insert always runs.
+  // statements is never empty: the deletes and the insert always run.
   const [first, ...rest] = statements;
   await db.batch([first, ...rest]);
 }
@@ -194,13 +190,13 @@ export type FinalSubmitInput = {
   questions: FinalSubmitQuestion[];
 };
 
-// Write the final submit in one D1 batch: delete the old answer rows,
-// rewrite every question submission with its grade, and update the
-// header. Return the updated header.
+// Write the final submit in one D1 batch. The header update matches
+// only an in_progress row and returns undefined when another submit
+// already closed the attempt.
 export async function finalSubmit(
   db: Db,
   input: FinalSubmitInput,
-): Promise<WorksheetSubmissionRow> {
+): Promise<WorksheetSubmissionRow | undefined> {
   const now = new Date();
   const headerUpdate = db
     .update(worksheetSubmissions)
@@ -210,7 +206,14 @@ export async function finalSubmit(
       gradedAt: input.status === "graded" ? now : null,
       updatedAt: now,
     })
-    .where(eq(worksheetSubmissions.id, input.submissionId))
+    // One attempt per worksheet: the update moves only a header that
+    // is still in progress.
+    .where(
+      and(
+        eq(worksheetSubmissions.id, input.submissionId),
+        eq(worksheetSubmissions.status, "in_progress"),
+      ),
+    )
     .returning();
 
   const statements: [typeof headerUpdate, ...BatchItem<"sqlite">[]] = [

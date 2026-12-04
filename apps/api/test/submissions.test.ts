@@ -866,6 +866,93 @@ describe("submissions", () => {
     expect(shortAnswers[0].answerText).toBe("Marseille");
   });
 
+  test("keeps both parallel saves of one question consistent", async () => {
+    const f = await createStartedTextWorksheet();
+    const slot = slotId(f.question, 1);
+
+    const [firstRes, secondRes] = await Promise.all([
+      saveAnswer(
+        f.learner.token,
+        f.worksheet.id,
+        f.submission.id,
+        f.question.id,
+        { answers: [{ slotId: slot, answerText: "Paris" }] },
+      ),
+      saveAnswer(
+        f.learner.token,
+        f.worksheet.id,
+        f.submission.id,
+        f.question.id,
+        { answers: [{ slotId: slot, answerText: "Lyon" }] },
+      ),
+    ]);
+
+    // The deletes run inside the batch. The second save replaces the
+    // first one, and both requests get 200.
+    expect(firstRes.status).toBe(200);
+    expect(secondRes.status).toBe(200);
+
+    const viewRes = await app.request(
+      authRequest(submissionPath(f.worksheet.id, f.submission.id), "GET", f.learner.token),
+      undefined,
+      env,
+    );
+    const view = await viewRes.json<ResultView>();
+    // Whichever save ran last, one answer row stays.
+    const answers = viewQuestion(view, f.question.id).answers;
+    expect(answers).toHaveLength(1);
+    expect(["Paris", "Lyon"]).toContain(answers[0].answerText);
+  });
+
+  test("orders the save response like the result view", async () => {
+    const f = await createStartedQuiz();
+
+    // The request order differs from the view order on purpose.
+    const choiceRes = await saveAnswer(
+      f.learner.token,
+      f.worksheet.id,
+      f.submission.id,
+      f.multiple.id,
+      { optionIds: optionIds(f.multiple, "5", "2") },
+    );
+    expect(choiceRes.status).toBe(200);
+    // The options come ordered by position, like the view.
+    const choiceBody = await choiceRes.json<ViewQuestion>();
+    expect(choiceBody.selectedOptionIds).toEqual(optionIds(f.multiple, "2", "5"));
+
+    const textRes = await saveAnswer(
+      f.learner.token,
+      f.worksheet.id,
+      f.submission.id,
+      f.multi.id,
+      {
+        answers: [
+          { slotId: slotId(f.multi, 2), answerText: "Amazon" },
+          { slotId: slotId(f.multi, 1), answerText: "Nile" },
+        ],
+      },
+    );
+    expect(textRes.status).toBe(200);
+    // The answers come ordered by slot index, like the view.
+    const textBody = await textRes.json<ViewQuestion>();
+    expect(textBody.answers.map((answer) => answer.slotId)).toEqual([
+      slotId(f.multi, 1),
+      slotId(f.multi, 2),
+    ]);
+
+    // The view of the same submission holds the same order.
+    const viewRes = await app.request(
+      authRequest(submissionPath(f.worksheet.id, f.submission.id), "GET", f.learner.token),
+      undefined,
+      env,
+    );
+    const view = await viewRes.json<ResultView>();
+    expect(viewQuestion(view, f.multiple.id).selectedOptionIds).toEqual(
+      choiceBody.selectedOptionIds,
+    );
+    expect(viewQuestion(view, f.multi.id).answers).toEqual(textBody.answers);
+  });
+
   test("rejects a save with foreign option or slot ids", async () => {
     const f = await createStartedQuiz();
 
@@ -966,6 +1053,47 @@ describe("submissions", () => {
       );
       expect(res.status, JSON.stringify(body)).toBe(400);
     }
+  });
+
+  test("rejects an oversized answer text with 400", async () => {
+    const f = await createStartedTextWorksheet();
+    const slot = slotId(f.question, 1);
+
+    const saveRes = await saveAnswer(
+      f.learner.token,
+      f.worksheet.id,
+      f.submission.id,
+      f.question.id,
+      // One character above the limit.
+      { answers: [{ slotId: slot, answerText: "x".repeat(2001) }] },
+    );
+    // The length limit answers with 400, not with a database error.
+    expect(saveRes.status).toBe(400);
+
+    const submitRes = await submitWorksheet(f.learner.token, f.worksheet.id, f.submission.id, [
+      {
+        questionId: f.question.id,
+        answers: [{ slotId: slot, answerText: "x".repeat(2001) }],
+      },
+    ]);
+    expect(submitRes.status).toBe(400);
+  });
+
+  test("saves an answer text at the length limit", async () => {
+    const f = await createStartedTextWorksheet();
+
+    const res = await saveAnswer(
+      f.learner.token,
+      f.worksheet.id,
+      f.submission.id,
+      f.question.id,
+      { answers: [{ slotId: slotId(f.question, 1), answerText: "x".repeat(2000) }] },
+    );
+
+    // The limit itself stays writable.
+    expect(res.status).toBe(200);
+    const body = await res.json<ViewQuestion>();
+    expect(body.answers[0].answerText).toHaveLength(2000);
   });
 
   test("rejects a save into a missing or foreign submission with 404", async () => {
@@ -1313,6 +1441,28 @@ describe("final submit", () => {
 
     // One attempt per worksheet. The status is not in_progress.
     expect(second.status).toBe(400);
+  });
+
+  test("lets only one of two parallel submits win", async () => {
+    const f = await createStartedTextWorksheet();
+    const entry = {
+      questionId: f.question.id,
+      answers: [{ slotId: slotId(f.question, 1), answerText: "Paris" }],
+    };
+
+    const [firstRes, secondRes] = await Promise.all([
+      submitWorksheet(f.learner.token, f.worksheet.id, f.submission.id, [entry]),
+      submitWorksheet(f.learner.token, f.worksheet.id, f.submission.id, [entry]),
+    ]);
+
+    // The guarded header update closes the attempt once. The other
+    // submit answers with 400.
+    const statuses = [firstRes.status, secondRes.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 400]);
+
+    const winner = firstRes.status === 200 ? firstRes : secondRes;
+    const view = await winner.json<ResultView>();
+    expect(view.status).toBe("graded");
   });
 
   test("leaves the status submitted when a slot is not gradable", async () => {

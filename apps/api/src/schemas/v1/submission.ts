@@ -7,6 +7,11 @@
 import { z } from "@hono/zod-openapi";
 import { QuestionTypeSchema } from "./question";
 
+// The answer text limit protects the D1 statement size: one bulk
+// INSERT binds up to 10 answer texts. A longer answer fails with
+// 400, not with a database error.
+const MAX_ANSWER_TEXT_LENGTH = 2000;
+
 // One text answer of a save body or a submit entry.
 export const AnswerInputSchema = z
   .object({
@@ -14,7 +19,11 @@ export const AnswerInputSchema = z
       .string()
       .min(1)
       .openapi({ example: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" }),
-    answerText: z.string().min(1).openapi({ example: "Paris" }),
+    answerText: z
+      .string()
+      .min(1)
+      .max(MAX_ANSWER_TEXT_LENGTH)
+      .openapi({ example: "Paris" }),
   })
   .openapi("AnswerInput");
 
