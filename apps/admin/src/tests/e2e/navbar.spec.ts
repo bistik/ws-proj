@@ -68,5 +68,6 @@ test('redirects /dashboard to /login after logout', async ({ context, page }) =>
 
   await page.goto('/dashboard')
 
-  await expect(page).toHaveURL(/\/login$/)
+  // The gate keeps the target page in the redirect query parameter.
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fdashboard$/)
 })
