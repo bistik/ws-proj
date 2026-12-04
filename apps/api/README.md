@@ -79,6 +79,8 @@ When the frontend runs on another domain, set `BETTER_AUTH_TRUSTED_ORIGINS`.
 The production value lives in `wrangler.jsonc` (`vars`). Set the local value in `.dev.vars`.
 Example: `http://localhost:3000,https://app.example.com`.
 
+The API also sends CORS headers for these origins. The frontend can call the auth endpoints from the browser with credentials. In production, Better Auth sets the session cookie for `.icecreambat.com`. The admin app and this API run on different subdomains, and both must read the cookie.
+
 ## Useful commands
 
 | Command | Purpose |

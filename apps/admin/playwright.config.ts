@@ -1,10 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const ADMIN_URL = 'http://localhost:3000'
-const API_URL = 'http://localhost:8787'
+import { ADMIN_URL, API_URL } from './src/tests/urls'
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: './src/tests/e2e',
   use: {
     baseURL: ADMIN_URL,
   },

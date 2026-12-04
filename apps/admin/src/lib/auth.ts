@@ -9,7 +9,9 @@ export const API_URL =
     ? 'http://localhost:8787'
     : 'https://api.icecreambat.com')
 
-// The API serves Better Auth under /api/auth.
+// The API serves Better Auth under /api/auth. The browser calls it
+// cross-origin with credentials. The API allows the admin origin
+// through CORS, so the client branch below can read the session.
 export const authClient = createAuthClient({
   baseURL: `${API_URL}/api/auth`,
 })
@@ -28,8 +30,9 @@ const fetchSession = createServerFn({ method: 'GET' }).handler(async () => {
   return (await res.json()) as Session | null
 })
 
-// Reads the session on the server and on the client.
-// The server forwards the request cookie. The client sends its own cookie.
+// Reads the session on the server and on the client. The server
+// forwards the request cookie; the client sends its own. In
+// production the API sets the cookie for the shared domain.
 export async function getSession(): Promise<Session | null> {
   if (import.meta.env.SSR) {
     return fetchSession()

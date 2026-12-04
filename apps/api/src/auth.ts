@@ -4,6 +4,7 @@ import { bearer, openAPI } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import type { Bindings } from "./bindings";
 import * as schema from "./db/schema";
+import { parseTrustedOrigins } from "./utils/origins";
 
 // Build a Better Auth instance for a request. Use the configured URL.
 // If it is absent, use the request origin.
@@ -33,11 +34,7 @@ export function createAuth(env: Bindings, baseURL: string) {
   return betterAuth({
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS
-      ? env.BETTER_AUTH_TRUSTED_ORIGINS.split(",")
-          .map((origin) => origin.trim())
-          .filter(Boolean)
-      : undefined,
+    trustedOrigins: parseTrustedOrigins(env),
     database: drizzleAdapter(db, {
       provider: "sqlite",
       schema,
@@ -47,6 +44,15 @@ export function createAuth(env: Bindings, baseURL: string) {
       autoSignIn: true,
     },
     socialProviders,
+    // In production the admin app runs on admin.icecreambat.com and
+    // this API on api.icecreambat.com. Share the session cookie
+    // across the subdomains, so a full page load carries it too.
+    advanced: {
+      crossSubDomainCookies: {
+        enabled: env.ENVIRONMENT === "production",
+        domain: ".icecreambat.com",
+      },
+    },
     // Bearer tokens serve clients that do not support cookies (mobile apps, scripts).
     // Cookies stay the default for browsers.
     plugins: [
