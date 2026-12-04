@@ -1,24 +1,13 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import { ADMIN_URL, API_URL } from '../urls'
+import { signUp } from '../sign-up'
 
 // Marks the page from Playwright. A full page reload clears it.
 declare global {
   interface Window {
     __e2eMark?: boolean
   }
-}
-
-// Signs up through the API. The context stores the session cookie.
-async function signUp(context: BrowserContext, name: string) {
-  // Unique per run. Keeps the test independent of stored users.
-  const email = `e2e-${crypto.randomUUID()}@example.com`
-  const res = await context.request.post(`${API_URL}/api/auth/sign-up/email`, {
-    headers: { Origin: ADMIN_URL },
-    data: { name, email, password: 'password123' },
-  })
-  expect(res.status()).toBe(200)
 }
 
 // TanStack Router patches history.pushState. This call moves the

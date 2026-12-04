@@ -30,6 +30,30 @@ const fetchSession = createServerFn({ method: 'GET' }).handler(async () => {
   return (await res.json()) as Session | null
 })
 
+// Server only. Revokes the session cookie through the API. Sends the
+// app origin for the CSRF check. A failed call logs and does not stop
+// the logout, so the session may stay valid until it expires.
+export const signOut = createServerFn({ method: 'POST' }).handler(async () => {
+  const request = getRequest()
+  const cookie = request.headers.get('cookie')
+  try {
+    const res = await fetch(`${API_URL}/api/auth/sign-out`, {
+      method: 'POST',
+      headers: {
+        origin: new URL(request.url).origin,
+        ...(cookie ? { cookie } : {}),
+      },
+    })
+    if (!res.ok) {
+      console.error(
+        `sign-out failed: the API answered ${res.status} ${res.statusText}`,
+      )
+    }
+  } catch (error) {
+    console.error('sign-out failed: the API request threw', error)
+  }
+})
+
 // Reads the session on the server and on the client. The server
 // forwards the request cookie; the client sends its own. In
 // production the API sets the cookie for the shared domain.
