@@ -9,6 +9,8 @@ dist-ssr
 .nitro
 .tanstack
 .wrangler
+test-results
+playwright-report
 .output
 .vinxi
 __unconfig*
