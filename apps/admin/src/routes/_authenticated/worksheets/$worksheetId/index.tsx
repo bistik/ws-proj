@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-export const Route = createFileRoute('/_authenticated/worksheets/$worksheetId/')({
+export const Route = createFileRoute(
+  '/_authenticated/worksheets/$worksheetId/',
+)({
   component: Worksheet,
 })
 

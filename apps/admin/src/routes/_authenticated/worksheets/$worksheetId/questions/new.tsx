@@ -186,9 +186,7 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
                 onBlur={(event) => {
                   // A change before hydration never reaches the form
                   // state. The blur syncs the input value as a catch.
-                  if (!Number.isNaN(event.target.valueAsNumber)) {
-                    field.handleChange(event.target.valueAsNumber)
-                  }
+                  field.handleChange(event.target.valueAsNumber)
                   field.handleBlur()
                 }}
                 onChange={(event) =>
