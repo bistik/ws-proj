@@ -418,25 +418,19 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
 // 1 character.
 const optionLabelSchema = z.string().trim().min(1, 'Enter an option label.')
 
-// Exactly one option must be correct at submit. The API also rejects
-// other counts, but the form checks before the request goes out.
-const optionsSchema = z
-  .array(
-    z.object({
-      id: z.string(),
-      label: z.string(),
-      isCorrect: z.boolean(),
-    }),
-  )
-  .superRefine((options, ctx) => {
-    const correctCount = options.filter((option) => option.isCorrect).length
-    if (correctCount !== 1) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Mark exactly one option as correct.',
-      })
-    }
-  })
+// Exactly one option must be correct. The API also rejects other
+// counts, but the form checks before the request goes out. The
+// check runs per radio field, so a radio write clears the message.
+const isCorrectValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
+  const options = fieldApi.form.getFieldValue('options')
+  const correctCount = options.filter(
+    (option: { isCorrect: boolean }) => option.isCorrect,
+  ).length
+  if (correctCount === 1) {
+    return
+  }
+  return 'Mark exactly one option as correct.'
+}
 
 // The single choice tab holds at least two and at most twenty
 // options. The API allows one option; the form is stricter.
@@ -514,14 +508,9 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
       <form.Field name="points" validators={{ onChange: pointsSchema }}>
         {renderPointsField}
       </form.Field>
-      <form.Field
-        name="options"
-        mode="array"
-        validators={{ onSubmit: optionsSchema }}
-      >
+      <form.Field name="options" mode="array">
         {(optionsField) => {
           const options = optionsField.state.value
-          const optionsIssue = optionsField.state.meta.errors.at(0)
           return (
             <div className="grid gap-2">
               {/* The key is the stable option id, not the index. A
@@ -571,7 +560,16 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
                     exactly one option stays correct. The write goes
                     through the form, because the array field state
                     does not re-render on nested changes. */}
-                    <form.Field name={`options[${index}].isCorrect`}>
+                    <form.Field
+                      name={`options[${index}].isCorrect`}
+                      validators={{
+                        onChange: isCorrectValidator,
+                        // The radio writes update the option list of
+                        // the array field, so a row change re-runs the
+                        // count check too.
+                        onChangeListenTo: ['options'],
+                      }}
+                    >
                       {(field) => (
                         <input
                           id={`option-${index}-correct`}
@@ -602,11 +600,21 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
                   </Button>
                 </div>
               ))}
-              {optionsIssue ? (
-                <p className="text-destructive text-sm">
-                  {optionsIssue.message}
-                </p>
-              ) : null}
+              {/* One message for the whole radio group. A radio write
+              sets or clears the error on every row, so the first row
+              holds the group error. The form keeps at least two
+              options, so that row always exists. */}
+              <form.Subscribe
+                selector={(state) =>
+                  state.fieldMeta['options[0].isCorrect']?.errors.at(0)
+                }
+              >
+                {(correctIssue) =>
+                  correctIssue ? (
+                    <p className="text-destructive text-sm">{correctIssue}</p>
+                  ) : null
+                }
+              </form.Subscribe>
               <Button
                 type="button"
                 variant="outline"

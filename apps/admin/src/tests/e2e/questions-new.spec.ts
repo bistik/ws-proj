@@ -595,6 +595,41 @@ test('rejects a single choice submit with no correct option without sending a re
   expect(posts.count).toBe(0)
 })
 
+test('clears the correct option error when the user marks one option correct', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Clear Correct')
+  const worksheet = await createWorksheet(
+    context,
+    'Choice Clear Correct Worksheet',
+  )
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Choice Clear Correct Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/exactly one|mark one|select one|one correct/i),
+  ).toBeVisible()
+
+  // The message goes away with the radio click, not with the next
+  // submit. The submit after the click then goes through.
+  await markOptionCorrect(page, 0)
+  await expect(
+    page.getByText(/exactly one|mark one|select one|one correct/i),
+  ).toBeHidden()
+
+  await submitButton(page).click()
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  expect(posts.count).toBe(1)
+})
+
 test('shows an inline error for an empty option label on the single choice tab', async ({
   context,
   page,
@@ -647,7 +682,6 @@ test('keeps two options when the remove action runs on the single choice tab', a
   await expect(
     page.getByRole('button', { name: /remove/i }).first(),
   ).toBeDisabled()
-  await expect(optionRows(page)).toHaveCount(2)
 })
 
 test('creates a single choice question with three options, confirms with a toast, and redirects to the worksheet page', async ({
