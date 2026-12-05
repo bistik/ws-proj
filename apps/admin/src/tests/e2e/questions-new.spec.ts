@@ -15,6 +15,30 @@ async function createWorksheet(context: BrowserContext, title: string) {
   return (await res.json()) as { id: string; title: string }
 }
 
+// Creates one short text question through the API with the session
+// of the context. Returns the created row so a test can use the id.
+async function createQuestion(
+  context: BrowserContext,
+  worksheetId: string,
+  position: number,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        position,
+        questionType: 'short_text',
+        promptText: `API prompt ${position}`,
+        points: 1,
+        answerSlots: [{ slotIndex: 1 }],
+      },
+    },
+  )
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; position: number }
+}
+
 // The add question page of one worksheet.
 function questionsUrl(worksheetId: string) {
   return `/worksheets/${worksheetId}/questions/new`
@@ -32,12 +56,15 @@ function submitButton(page: Page) {
 }
 
 // Watches the POST requests the browser makes, with an optional delay
-// per request. The server function POSTs from the server side, so the
-// browser sends only the server function call itself.
+// per request. The devtools pipe /__tsd is not traffic, so it is not
+// counted. The server function POSTs from the server side.
 async function trackPosts(page: Page, delayMs = 0) {
   let count = 0
   await page.route('**/*', async (route) => {
-    if (route.request().method() !== 'POST') {
+    const request = route.request()
+    const isTraffic =
+      request.method() === 'POST' && !request.url().includes('/__tsd/')
+    if (!isTraffic) {
       await route.continue()
       return
     }
@@ -194,4 +221,58 @@ test('shows a generic error and keeps the form values when the request fails', a
   ).toBeVisible()
   await expect(promptField(page)).toHaveValue('E2E Offline Prompt')
   await expect(page).toHaveURL(questionsUrl(worksheet.id))
+})
+
+test('shows a clear message when the points field is cleared, without a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Cleared Points')
+  const worksheet = await createWorksheet(context, 'Cleared Points Worksheet')
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Cleared Points Prompt')
+  await page.getByLabel(/points/i).fill('')
+  await submitButton(page).click()
+
+  await expect(page.getByText('Enter a number.')).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('appends after the last position when a delete left a gap', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Gap')
+  const worksheet = await createWorksheet(context, 'Gap Worksheet')
+
+  await createQuestion(context, worksheet.id, 1)
+  const second = await createQuestion(context, worksheet.id, 2)
+  await createQuestion(context, worksheet.id, 3)
+  const deleteRes = await context.request.delete(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${second.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(deleteRes.status()).toBe(204)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Gap Prompt')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  const body = await res.json()
+  expect(body.questions).toHaveLength(3)
+  expect(body.questions.at(-1)).toMatchObject({
+    promptText: 'E2E Gap Prompt',
+    position: 4,
+  })
 })

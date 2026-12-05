@@ -37,14 +37,12 @@ const TAB_PLACEHOLDERS: Record<Exclude<TabId, 'short-text'>, string> = {
 
 // The API also allows no prompt, but the form requires one. Trim
 // first, then at least 1 character.
-const promptSchema = z
-  .string()
-  .trim()
-  .min(1, 'Enter a prompt.')
+const promptSchema = z.string().trim().min(1, 'Enter a prompt.')
 
-// Same rules as the API points: a whole number, 0 or more.
+// Same rules as the API points: a whole number, 0 or more. The type
+// message covers a cleared field, which sends NaN.
 const pointsSchema = z
-  .number()
+  .number({ message: 'Enter a number.' })
   .int('Points must be a whole number.')
   .min(0, 'Points must be 0 or more.')
 
@@ -179,7 +177,12 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
                 type="number"
                 min={0}
                 step={1}
-                defaultValue={field.state.value}
+                // A cleared field keeps NaN in the form state for the
+                // zod type check. Render an empty string instead, so
+                // React does not write NaN into the DOM.
+                defaultValue={
+                  Number.isNaN(field.state.value) ? '' : field.state.value
+                }
                 onBlur={(event) => {
                   // A change before hydration never reaches the form
                   // state. The blur syncs the input value as a catch.

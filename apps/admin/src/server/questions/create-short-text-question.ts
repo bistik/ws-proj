@@ -24,6 +24,20 @@ export type ShortTextQuestionInput = {
   expectedAnswer: string | null
 }
 
+// Parses a JSON response body, or null when the body is not valid
+// JSON. This keeps the "null on any error" promise of the handler.
+async function parseJsonBody<T>(res: Response): Promise<T | null> {
+  try {
+    return (await res.json()) as T
+  } catch (error) {
+    console.error(
+      'create question failed: the response body was not JSON',
+      error,
+    )
+    return null
+  }
+}
+
 // Server only. Forwards the incoming cookie header to the API and
 // creates one short_text question at the end of the worksheet. Null
 // on any error, so the page can show a message and keep the values.
@@ -32,7 +46,7 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const cookie = getRequest().headers.get('cookie')
 
-    // The API sets no position. Count the active questions first, so
+    // The API sets no position. Read the active questions first, so
     // the new question lands after the last one.
     let res: Response
     try {
@@ -50,8 +64,17 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
       )
       return null
     }
-    const list = (await res.json()) as { questions: unknown[] }
-    const position = list.questions.length + 1
+    const list = await parseJsonBody<{
+      questions: { position: number }[]
+    }>(res)
+    if (!list) {
+      return null
+    }
+    // The list is ordered by position. Append after the last item:
+    // a count would reuse a position after a delete or a reorder
+    // left a gap.
+    const last = list.questions.at(-1)
+    const position = last ? last.position + 1 : 1
 
     try {
       res = await fetch(
@@ -87,5 +110,5 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
       )
       return null
     }
-    return (await res.json()) as Question
+    return parseJsonBody<Question>(res)
   })
