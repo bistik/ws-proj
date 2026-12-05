@@ -46,36 +46,9 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const cookie = getRequest().headers.get('cookie')
 
-    // The API sets no position. Read the active questions first, so
-    // the new question lands after the last one.
+    // The body sets no position. The API assigns the largest active
+    // position of the worksheet plus 1 and returns it in the response.
     let res: Response
-    try {
-      res = await fetch(
-        `${API_URL}/api/v1/worksheets/${data.worksheetId}/questions`,
-        { headers: cookie ? { cookie } : {} },
-      )
-    } catch (error) {
-      console.error('create question failed: the list request threw', error)
-      return null
-    }
-    if (!res.ok) {
-      console.error(
-        `create question failed: the list request answered ${res.status} ${res.statusText}`,
-      )
-      return null
-    }
-    const list = await parseJsonBody<{
-      questions: { position: number }[]
-    }>(res)
-    if (!list) {
-      return null
-    }
-    // The list is ordered by position. Append after the last item:
-    // a count would reuse a position after a delete or a reorder
-    // left a gap.
-    const last = list.questions.at(-1)
-    const position = last ? last.position + 1 : 1
-
     try {
       res = await fetch(
         `${API_URL}/api/v1/worksheets/${data.worksheetId}/questions`,
@@ -86,7 +59,6 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
             ...(cookie ? { cookie } : {}),
           },
           body: JSON.stringify({
-            position,
             questionType: 'short_text',
             promptText: data.promptText,
             points: data.points,
