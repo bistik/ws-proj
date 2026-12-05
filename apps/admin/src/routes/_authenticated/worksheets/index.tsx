@@ -19,7 +19,15 @@ function createdDate(worksheet: Worksheet) {
 function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
   return (
     <tr className="border-b">
-      <td className="px-4 py-2">{worksheet.title}</td>
+      <td className="px-4 py-2">
+        <Link
+          to="/worksheets/$worksheetId"
+          params={{ worksheetId: worksheet.id }}
+          className="hover:underline"
+        >
+          {worksheet.title}
+        </Link>
+      </td>
       <td className="px-4 py-2">{createdDate(worksheet)}</td>
       <td className="px-4 py-2 text-right">
         <details className="relative inline-block">
