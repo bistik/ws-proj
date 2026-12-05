@@ -1030,3 +1030,119 @@ describe("question points lock", () => {
     expect(body.points).toBe(1);
   });
 });
+
+/**
+ * Server-assigned create position tests of issue #39.
+ *
+ * The create endpoint accepts a request without a position. The API
+ * then assigns the position itself: the largest active position of the
+ * worksheet plus 1. An empty worksheet assigns position 1. A request
+ * with an explicit position keeps the current behavior.
+ */
+describe("server-assigned create position", () => {
+  // Create one short text question without a position. Return the
+  // response. The caller checks the status.
+  function createWithoutPosition(token: string, worksheetId: string) {
+    return app.request(
+      authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
+        questionType: "short_text",
+        promptText: "Server position",
+        points: 1,
+        answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
+      }),
+      undefined,
+      env,
+    );
+  }
+
+  test("assigns position 1 on an empty worksheet", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await createWithoutPosition(user.token, worksheet.id);
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.position).toBe(1);
+  });
+
+  test("assigns the next position after an existing question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await createWithoutPosition(user.token, worksheet.id);
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.position).toBe(2);
+  });
+
+  test("assigns the next position after a soft delete", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    await createQuestion(user.token, worksheet.id, 1);
+    const second = await createQuestion(user.token, worksheet.id, 2);
+    await createQuestion(user.token, worksheet.id, 3);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${second.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await createWithoutPosition(user.token, worksheet.id);
+
+    // The largest active position is 3, not the count 2. The soft
+    // delete of position 2 does not shrink the next position.
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.position).toBe(4);
+  });
+
+  test("keeps an explicit position unchanged", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 7,
+        questionType: "short_text",
+        promptText: "Explicit position",
+        points: 1,
+        answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.position).toBe(7);
+  });
+
+  test("rejects a create with a position below 1", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    for (const position of [0, -1]) {
+      const res = await app.request(
+        authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+          position,
+          questionType: "short_text",
+          promptText: "Invalid position",
+          points: 1,
+          answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status, `position ${position}`).toBe(400);
+    }
+  });
+});
