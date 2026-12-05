@@ -2,6 +2,7 @@ import { useForm } from '@tanstack/react-form'
 import { Loader2Icon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { z } from 'zod'
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
@@ -16,16 +17,11 @@ export const Route = createFileRoute('/_authenticated/worksheets/new')({
 
 // Same rules as the API title schema: trim first, then 1 to 255
 // characters.
-function validateTitle(value: string) {
-  const title = value.trim()
-  if (title.length === 0) {
-    return 'Enter a title.'
-  }
-  if (title.length > 255) {
-    return 'The title must be at most 255 characters.'
-  }
-  return undefined
-}
+const titleSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a title.')
+  .max(255, 'The title must be at most 255 characters.')
 
 function NewWorksheet() {
   const navigate = useNavigate()
@@ -58,7 +54,9 @@ function NewWorksheet() {
           return
         }
         toast.success('Worksheet created')
-        navigate({ to: '/worksheets' })
+        // Waits for the /worksheets loader, so the guard stays on until
+        // the index page is live. No second create slips in.
+        await navigate({ to: '/worksheets' })
       } catch (error) {
         console.error('create worksheet failed: the request threw', error)
         toast.error('Create worksheet failed. Try again.')
@@ -84,13 +82,13 @@ function NewWorksheet() {
         <form.Field
           name="title"
           validators={{
-            onChange: ({ value }) => validateTitle(value),
+            onChange: titleSchema,
           }}
         >
           {(field) => {
-            const error = field.state.meta.errors.find(
-              (issue): issue is string => typeof issue === 'string',
-            )
+            // The zod validator reports errors as Standard Schema
+            // issues with a message.
+            const issue = field.state.meta.errors.at(0)
             return (
               <div className="grid gap-2">
                 <Label htmlFor="title">Title</Label>
@@ -105,15 +103,20 @@ function NewWorksheet() {
                   }}
                   onChange={(event) => field.handleChange(event.target.value)}
                 />
-                {error ? (
-                  <p className="text-destructive text-sm">{error}</p>
+                {issue ? (
+                  <p className="text-destructive text-sm">{issue.message}</p>
                 ) : null}
               </div>
             )
           }}
         </form.Field>
         <Button type="submit" disabled={busy}>
-          {submitting ? <Loader2Icon className="animate-spin" /> : null}
+          {submitting ? (
+            <Loader2Icon
+              className="animate-spin"
+              data-testid="create-worksheet-spinner"
+            />
+          ) : null}
           Create worksheet
         </Button>
       </form>

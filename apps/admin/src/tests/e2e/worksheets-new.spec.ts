@@ -127,12 +127,18 @@ test('disables the submit button and sends only one request during a double subm
   await page.goto('/worksheets/new')
   await titleField(page).fill('E2E Double Worksheet')
   const button = submitButton(page)
-  await button.click()
+  await expect(button).toBeEnabled()
+
+  // Two clicks in the same tick, before React re-renders with
+  // disabled. The ref guard, not the disabled state, blocks the second.
+  await button.evaluate((el) => {
+    const target = el as HTMLButtonElement
+    target.click()
+    target.click()
+  })
 
   await expect(button).toBeDisabled()
-  await expect(page.locator('[class*="animate-spin"]')).toBeVisible()
-  await button.click({ force: true })
-
+  await expect(page.getByTestId('create-worksheet-spinner')).toBeVisible()
   await expect(page).toHaveURL(/\/worksheets$/)
   expect(posts.count).toBe(1)
 })
