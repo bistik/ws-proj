@@ -16,6 +16,9 @@ import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedSubmissionsIndexRouteImport } from './routes/_authenticated/submissions/index'
 import { Route as AuthenticatedWorksheetsIndexRouteImport } from './routes/_authenticated/worksheets/index'
+import { Route as AuthenticatedWorksheetsNewRouteImport } from './routes/_authenticated/worksheets/new'
+import { Route as AuthenticatedWorksheetsWorksheetIdEditRouteImport } from './routes/_authenticated/worksheets/$worksheetId/edit'
+import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -53,22 +56,46 @@ const AuthenticatedWorksheetsIndexRoute =
     path: '/worksheets/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedWorksheetsNewRoute =
+  AuthenticatedWorksheetsNewRouteImport.update({
+    id: '/worksheets/new',
+    path: '/worksheets/new',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWorksheetsWorksheetIdEditRoute =
+  AuthenticatedWorksheetsWorksheetIdEditRouteImport.update({
+    id: '/worksheets/$worksheetId/edit',
+    path: '/worksheets/$worksheetId/edit',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute =
+  AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport.update({
+    id: '/worksheets/$worksheetId/questions/new',
+    path: '/worksheets/$worksheetId/questions/new',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/submissions/': typeof AuthenticatedSubmissionsIndexRoute
   '/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
+  '/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/submissions': typeof AuthenticatedSubmissionsIndexRoute
   '/worksheets': typeof AuthenticatedWorksheetsIndexRoute
+  '/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,15 +104,35 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/_authenticated/submissions/': typeof AuthenticatedSubmissionsIndexRoute
   '/_authenticated/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
+  '/_authenticated/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  '/_authenticated/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/logout' | '/dashboard' | '/submissions/' | '/worksheets/'
+    | '/'
+    | '/login'
+    | '/logout'
+    | '/dashboard'
+    | '/worksheets/new'
+    | '/submissions/'
+    | '/worksheets/'
+    | '/worksheets/$worksheetId/edit'
+    | '/worksheets/$worksheetId/questions/new'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/logout' | '/dashboard' | '/submissions' | '/worksheets'
+  to:
+    | '/'
+    | '/login'
+    | '/logout'
+    | '/dashboard'
+    | '/worksheets/new'
+    | '/submissions'
+    | '/worksheets'
+    | '/worksheets/$worksheetId/edit'
+    | '/worksheets/$worksheetId/questions/new'
   id:
     | '__root__'
     | '/'
@@ -93,8 +140,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/_authenticated/dashboard'
+    | '/_authenticated/worksheets/new'
     | '/_authenticated/submissions/'
     | '/_authenticated/worksheets/'
+    | '/_authenticated/worksheets/$worksheetId/edit'
+    | '/_authenticated/worksheets/$worksheetId/questions/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -155,19 +205,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorksheetsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/worksheets/new': {
+      id: '/_authenticated/worksheets/new'
+      path: '/worksheets/new'
+      fullPath: '/worksheets/new'
+      preLoaderRoute: typeof AuthenticatedWorksheetsNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/worksheets/$worksheetId/edit': {
+      id: '/_authenticated/worksheets/$worksheetId/edit'
+      path: '/worksheets/$worksheetId/edit'
+      fullPath: '/worksheets/$worksheetId/edit'
+      preLoaderRoute: typeof AuthenticatedWorksheetsWorksheetIdEditRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/worksheets/$worksheetId/questions/new': {
+      id: '/_authenticated/worksheets/$worksheetId/questions/new'
+      path: '/worksheets/$worksheetId/questions/new'
+      fullPath: '/worksheets/$worksheetId/questions/new'
+      preLoaderRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedWorksheetsNewRoute: typeof AuthenticatedWorksheetsNewRoute
   AuthenticatedSubmissionsIndexRoute: typeof AuthenticatedSubmissionsIndexRoute
   AuthenticatedWorksheetsIndexRoute: typeof AuthenticatedWorksheetsIndexRoute
+  AuthenticatedWorksheetsWorksheetIdEditRoute: typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedWorksheetsNewRoute: AuthenticatedWorksheetsNewRoute,
   AuthenticatedSubmissionsIndexRoute: AuthenticatedSubmissionsIndexRoute,
   AuthenticatedWorksheetsIndexRoute: AuthenticatedWorksheetsIndexRoute,
+  AuthenticatedWorksheetsWorksheetIdEditRoute:
+    AuthenticatedWorksheetsWorksheetIdEditRoute,
+  AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute:
+    AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
