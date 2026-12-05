@@ -1,14 +1,122 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useForm } from '@tanstack/react-form'
+import { Loader2Icon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+
+import { Button } from '#/components/ui/button'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
+import { createWorksheet } from '#/lib/worksheets'
 
 export const Route = createFileRoute('/_authenticated/worksheets/new')({
   component: NewWorksheet,
 })
 
-// Placeholder page. The create form comes in a separate issue.
+// Same rules as the API title schema: trim first, then 1 to 255
+// characters.
+function validateTitle(value: string) {
+  const title = value.trim()
+  if (title.length === 0) {
+    return 'Enter a title.'
+  }
+  if (title.length > 255) {
+    return 'The title must be at most 255 characters.'
+  }
+  return undefined
+}
+
 function NewWorksheet() {
+  const navigate = useNavigate()
+  // Starts disabled so a click before hydration cannot submit the
+  // form natively. The effect enables it once the page is live.
+  const [pending, setPending] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  // Blocks a second submit while the first request runs, also when
+  // the click reaches the handler anyway.
+  const submittingRef = useRef(false)
+
+  useEffect(() => {
+    setPending(false)
+  }, [])
+
+  const form = useForm({
+    defaultValues: { title: '' },
+    onSubmit: async ({ value }) => {
+      if (submittingRef.current) {
+        return
+      }
+      submittingRef.current = true
+      setSubmitting(true)
+      try {
+        const worksheet = await createWorksheet({
+          data: { title: value.title },
+        })
+        if (!worksheet) {
+          toast.error('Create worksheet failed. Try again.')
+          return
+        }
+        toast.success('Worksheet created')
+        navigate({ to: '/worksheets' })
+      } catch (error) {
+        console.error('create worksheet failed: the request threw', error)
+        toast.error('Create worksheet failed. Try again.')
+      } finally {
+        submittingRef.current = false
+        setSubmitting(false)
+      }
+    },
+  })
+
+  const busy = pending || submitting
+
   return (
     <div className="p-8">
-      <h1 className="text-4xl font-bold">New worksheet</h1>
+      <h1 className="mb-4 text-4xl font-bold">New worksheet</h1>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void form.handleSubmit()
+        }}
+        className="grid max-w-md gap-4"
+      >
+        <form.Field
+          name="title"
+          validators={{
+            onChange: ({ value }) => validateTitle(value),
+          }}
+        >
+          {(field) => {
+            const error = field.state.meta.errors.find(
+              (issue): issue is string => typeof issue === 'string',
+            )
+            return (
+              <div className="grid gap-2">
+                <Label htmlFor="title">Title</Label>
+                <Input
+                  id="title"
+                  name="title"
+                  onBlur={(event) => {
+                    // A change before hydration never reaches the form
+                    // state. The blur syncs the input value as a catch.
+                    field.handleChange(event.target.value)
+                    field.handleBlur()
+                  }}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                />
+                {error ? (
+                  <p className="text-destructive text-sm">{error}</p>
+                ) : null}
+              </div>
+            )
+          }}
+        </form.Field>
+        <Button type="submit" disabled={busy}>
+          {submitting ? <Loader2Icon className="animate-spin" /> : null}
+          Create worksheet
+        </Button>
+      </form>
     </div>
   )
 }
