@@ -1,0 +1,36 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequest } from '@tanstack/react-start/server'
+
+import { API_URL } from './auth'
+
+export type Worksheet = {
+  id: string
+  title: string
+  createdAt: string
+}
+
+// Server only. Forwards the incoming cookie header to the API. The API
+// filters by owner and hides soft-deleted worksheets. The limit of 100
+// matches the API maximum, so the table shows up to 100 rows. Null on
+// an API error, so the page can show an empty table.
+export const listWorksheets = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const cookie = getRequest().headers.get('cookie')
+    let res: Response
+    try {
+      res = await fetch(`${API_URL}/api/v1/worksheets?limit=100`, {
+        headers: cookie ? { cookie } : {},
+      })
+    } catch (error) {
+      console.error('list worksheets failed: the API request threw', error)
+      return null
+    }
+    if (!res.ok) {
+      console.error(
+        `list worksheets failed: the API answered ${res.status} ${res.statusText}`,
+      )
+      return null
+    }
+    return (await res.json()) as { worksheets: Worksheet[]; total: number }
+  },
+)
