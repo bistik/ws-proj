@@ -1,0 +1,278 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
+
+import { signUp } from '../sign-up'
+import { ADMIN_URL, API_URL } from '../urls'
+
+// Creates a worksheet through the API with the session of the
+// context. Returns the created row so a test can use the id.
+async function createWorksheet(context: BrowserContext, title: string) {
+  const res = await context.request.post(`${API_URL}/api/v1/worksheets`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; title: string }
+}
+
+// Creates one short text question through the API with the session
+// of the context. Returns the created row so a test can use the id.
+async function createQuestion(
+  context: BrowserContext,
+  worksheetId: string,
+  position: number,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        position,
+        questionType: 'short_text',
+        promptText: `API prompt ${position}`,
+        points: 1,
+        answerSlots: [{ slotIndex: 1 }],
+      },
+    },
+  )
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; position: number }
+}
+
+// The add question page of one worksheet.
+function questionsUrl(worksheetId: string) {
+  return `/worksheets/${worksheetId}/questions/new`
+}
+
+// The prompt field of the short text form. The label is the anchor.
+function promptField(page: Page) {
+  return page.getByLabel(/prompt/i)
+}
+
+// The submit button of the form. The name is free within these
+// four verbs.
+function submitButton(page: Page) {
+  return page.getByRole('button', { name: /add|create|save|submit/i })
+}
+
+// Watches the POST requests the browser makes, with an optional delay
+// per request. The devtools pipe /__tsd is not traffic, so it is not
+// counted. The server function POSTs from the server side.
+async function trackPosts(page: Page, delayMs = 0) {
+  let count = 0
+  await page.route('**/*', async (route) => {
+    const request = route.request()
+    const isTraffic =
+      request.method() === 'POST' && !request.url().includes('/__tsd/')
+    if (!isTraffic) {
+      await route.continue()
+      return
+    }
+    count += 1
+    if (delayMs > 0) {
+      await page.waitForTimeout(delayMs)
+    }
+    await route.continue()
+  })
+  return {
+    get count() {
+      return count
+    },
+  }
+}
+
+// Aborts every POST the browser makes, like a network failure.
+async function abortPosts(page: Page) {
+  await page.route('**/*', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await route.abort('connectionfailed')
+  })
+}
+
+// React attaches its props to the form only after hydration. Before
+// that, a fill never reaches the form state, and a click submits the
+// form natively.
+async function waitForHydration(page: Page) {
+  await page.waitForFunction(() => {
+    const form = document.querySelector('form')
+    return (
+      form !== null &&
+      Object.keys(form).some((key) => key.startsWith('__reactProps$'))
+    )
+  })
+}
+
+test('shows the four question type tabs with short text active', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Tabs User')
+  const worksheet = await createWorksheet(context, 'Tabs Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+
+  const tabs = page.getByRole('tab')
+  await expect(tabs).toHaveCount(4)
+  await expect(tabs.nth(0)).toHaveAccessibleName(/short text/i)
+  await expect(tabs.nth(1)).toHaveAccessibleName(/multi text/i)
+  await expect(tabs.nth(2)).toHaveAccessibleName(/single choice/i)
+  await expect(tabs.nth(3)).toHaveAccessibleName(/multiple choice/i)
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'false')
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'false')
+  await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'false')
+})
+
+test('rejects an empty prompt without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Empty Prompt')
+  const worksheet = await createWorksheet(context, 'Empty Prompt Worksheet')
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/required|cannot be empty|enter a prompt/i),
+  ).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('creates a short text question, confirms with a toast, and redirects to the worksheet page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Happy')
+  const worksheet = await createWorksheet(context, 'Happy Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Short Text Prompt')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.questions).toHaveLength(1)
+  expect(body.questions[0]).toMatchObject({
+    questionType: 'short_text',
+    promptText: 'E2E Short Text Prompt',
+    points: 1,
+    position: 1,
+  })
+  expect(body.questions[0].answerSlots).toHaveLength(1)
+})
+
+test('disables the submit button and sends only one request during a double submit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Double')
+  const worksheet = await createWorksheet(context, 'Double Worksheet')
+  const posts = await trackPosts(page, 750)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Double Prompt')
+  const button = submitButton(page)
+
+  // Two clicks in the same tick, before React re-renders with
+  // disabled. The isSubmitting guard, not the state, blocks the second.
+  await button.evaluate((el) => {
+    const target = el as HTMLButtonElement
+    target.click()
+    target.click()
+  })
+
+  await expect(button).toBeDisabled()
+  await expect(page.getByTestId('add-question-spinner')).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  expect(posts.count).toBe(1)
+})
+
+test('shows a generic error and keeps the form values when the request fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Offline')
+  const worksheet = await createWorksheet(context, 'Offline Worksheet')
+  await abortPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Offline Prompt')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue('E2E Offline Prompt')
+  await expect(page).toHaveURL(questionsUrl(worksheet.id))
+})
+
+test('shows a clear message when the points field is cleared, without a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Cleared Points')
+  const worksheet = await createWorksheet(context, 'Cleared Points Worksheet')
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Cleared Points Prompt')
+  await page.getByLabel(/points/i).fill('')
+  await submitButton(page).click()
+
+  await expect(page.getByText('Enter a number.')).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('appends after the last position when a delete left a gap', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Gap')
+  const worksheet = await createWorksheet(context, 'Gap Worksheet')
+
+  await createQuestion(context, worksheet.id, 1)
+  const second = await createQuestion(context, worksheet.id, 2)
+  await createQuestion(context, worksheet.id, 3)
+  const deleteRes = await context.request.delete(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${second.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(deleteRes.status()).toBe(204)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Gap Prompt')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  const body = await res.json()
+  expect(body.questions).toHaveLength(3)
+  expect(body.questions.at(-1)).toMatchObject({
+    promptText: 'E2E Gap Prompt',
+    position: 4,
+  })
+})
