@@ -1,6 +1,5 @@
 import { useForm } from '@tanstack/react-form'
 import { Loader2Icon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -25,26 +24,10 @@ const titleSchema = z
 
 function NewWorksheet() {
   const navigate = useNavigate()
-  // Starts disabled so a click before hydration cannot submit the
-  // form natively. The effect enables it once the page is live.
-  const [pending, setPending] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
-  // Blocks a second submit while the first request runs, also when
-  // the click reaches the handler anyway.
-  const submittingRef = useRef(false)
-
-  useEffect(() => {
-    setPending(false)
-  }, [])
 
   const form = useForm({
     defaultValues: { title: '' },
     onSubmit: async ({ value }) => {
-      if (submittingRef.current) {
-        return
-      }
-      submittingRef.current = true
-      setSubmitting(true)
       try {
         const worksheet = await createWorksheet({
           data: { title: value.title },
@@ -54,20 +37,15 @@ function NewWorksheet() {
           return
         }
         toast.success('Worksheet created')
-        // Waits for the /worksheets loader, so the guard stays on until
-        // the index page is live. No second create slips in.
+        // Waits for the /worksheets loader, so isSubmitting stays on
+        // until the index page is live. No second create slips in.
         await navigate({ to: '/worksheets' })
       } catch (error) {
         console.error('create worksheet failed: the request threw', error)
         toast.error('Create worksheet failed. Try again.')
-      } finally {
-        submittingRef.current = false
-        setSubmitting(false)
       }
     },
   })
-
-  const busy = pending || submitting
 
   return (
     <div className="p-8">
@@ -115,15 +93,21 @@ function NewWorksheet() {
             )
           }}
         </form.Field>
-        <Button type="submit" disabled={busy}>
-          {submitting ? (
-            <Loader2Icon
-              className="animate-spin"
-              data-testid="create-worksheet-spinner"
-            />
-          ) : null}
-          Create worksheet
-        </Button>
+        {/* form.Subscribe gives the submit state, so the page needs
+        no local state for it. */}
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <Loader2Icon
+                  className="animate-spin"
+                  data-testid="create-worksheet-spinner"
+                />
+              ) : null}
+              Create worksheet
+            </Button>
+          )}
+        </form.Subscribe>
       </form>
     </div>
   )

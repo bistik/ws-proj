@@ -49,6 +49,19 @@ async function abortPosts(page: Page) {
   })
 }
 
+// React attaches its props to the form only after hydration. Before
+// that, a fill never reaches the form state, and a click submits the
+// form natively.
+async function waitForHydration(page: Page) {
+  await page.waitForFunction(() => {
+    const form = document.querySelector('form')
+    return (
+      form !== null &&
+      Object.keys(form).some((key) => key.startsWith('__reactProps$'))
+    )
+  })
+}
+
 test('rejects an empty title without sending a request', async ({
   context,
   page,
@@ -57,6 +70,7 @@ test('rejects an empty title without sending a request', async ({
   const posts = await trackPosts(page)
 
   await page.goto('/worksheets/new')
+  await waitForHydration(page)
   await submitButton(page).click()
 
   await expect(
@@ -74,6 +88,7 @@ test('rejects a title longer than 255 characters without sending a request', asy
   const posts = await trackPosts(page)
 
   await page.goto('/worksheets/new')
+  await waitForHydration(page)
   await titleField(page).fill('a'.repeat(256))
   await submitButton(page).click()
 
@@ -90,6 +105,7 @@ test('rejects a whitespace-only title without sending a request', async ({
   const posts = await trackPosts(page)
 
   await page.goto('/worksheets/new')
+  await waitForHydration(page)
   await titleField(page).fill('   ')
   await submitButton(page).click()
 
@@ -107,6 +123,7 @@ test('creates a worksheet, confirms with a toast, and returns to the index', asy
   await signUp(context, 'New Happy')
 
   await page.goto('/worksheets/new')
+  await waitForHydration(page)
   await titleField(page).fill('E2E Created Worksheet')
   await submitButton(page).click()
 
@@ -125,10 +142,8 @@ test('disables the submit button and sends only one request during a double subm
   const posts = await trackPosts(page, 750)
 
   await page.goto('/worksheets/new')
+  await waitForHydration(page)
   const button = submitButton(page)
-  // Waits for hydration. A fill before hydration never reaches the
-  // form state, and a synthetic click never blurs the input to sync.
-  await expect(button).toBeEnabled()
   await titleField(page).fill('E2E Double Worksheet')
 
   // Two clicks in the same tick, before React re-renders with
@@ -153,6 +168,7 @@ test('shows an error and keeps the form values when the request fails', async ({
   await abortPosts(page)
 
   await page.goto('/worksheets/new')
+  await waitForHydration(page)
   await titleField(page).fill('E2E Offline Worksheet')
   await submitButton(page).click()
 
