@@ -38,6 +38,21 @@ export async function countActiveQuestions(
   return Number(row?.count ?? 0);
 }
 
+// Return the largest active position of one worksheet. An empty
+// worksheet returns 0.
+export async function findMaxActivePosition(
+  db: Db,
+  worksheetId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ max: sql<number>`coalesce(max(position), 0)` })
+    .from(questions)
+    .where(
+      and(eq(questions.worksheetId, worksheetId), isNull(questions.deletedAt)),
+    );
+  return Number(row?.max ?? 0);
+}
+
 // Count the submissions of one question. The points lock uses the
 // count: the points of a question with at least one submission are
 // read-only.
