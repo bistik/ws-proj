@@ -1,17 +1,125 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
+
+import type { Worksheet } from '#/lib/worksheets'
+import { getWorksheet } from '#/lib/worksheets'
+import { listQuestions } from '#/server/questions/list-questions'
+import type { Question } from '#/server/questions/create-short-text-question'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/',
 )({
+  loader: async ({ params }) => {
+    const [worksheet, questions] = await Promise.all([
+      getWorksheet({ data: { worksheetId: params.worksheetId } }),
+      listQuestions({ data: { worksheetId: params.worksheetId } }),
+    ])
+    return { worksheet, questions }
+  },
   component: Worksheet,
 })
 
-// Placeholder page. The worksheet detail page comes in a separate
-// issue.
+// The question type label for the table. The API value uses
+// underscores, like short_text.
+function questionTypeLabel(question: Question) {
+  return question.questionType.replaceAll('_', ' ')
+}
+
+// One table row. The prompt text is the link to the question view
+// page, so each row reaches that page.
+function QuestionRow({
+  worksheetId,
+  question,
+}: {
+  worksheetId: string
+  question: Question
+}) {
+  return (
+    <tr className="border-b">
+      <td className="px-4 py-2">{question.position}</td>
+      <td className="px-4 py-2">
+        <Link
+          to="/worksheets/$worksheetId/questions/$questionId"
+          params={{ worksheetId, questionId: question.id }}
+          className="hover:underline"
+        >
+          {question.promptText ?? 'Untitled question'}
+        </Link>
+      </td>
+      <td className="px-4 py-2">{questionTypeLabel(question)}</td>
+      <td className="px-4 py-2">{question.points}</td>
+    </tr>
+  )
+}
+
 function Worksheet() {
+  const { worksheetId } = Route.useParams()
+  const { worksheet, questions } = Route.useLoaderData()
+
+  if (worksheet.status === 'not-found') {
+    return (
+      <div className="p-8">
+        <h1 className="text-4xl font-bold">Worksheet not found</h1>
+        <p className="mt-2 text-sm text-neutral-500">
+          The worksheet does not exist, was deleted, or belongs to another user.
+        </p>
+      </div>
+    )
+  }
+
+  if (worksheet.status === 'error') {
+    return (
+      <div className="p-8">
+        <h1 className="text-4xl font-bold">Worksheet</h1>
+        <p className="mt-2 text-sm text-destructive">
+          Could not load the worksheet. Try again.
+        </p>
+      </div>
+    )
+  }
+
+  // An error of the question list shows an empty table. The page must
+  // not crash on it.
+  const items = questions.status === 'ok' ? questions.questions : []
+
   return (
     <div className="p-8">
-      <h1 className="text-4xl font-bold">Worksheet</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-4xl font-bold">{worksheet.worksheet.title}</h1>
+        <Link
+          to="/worksheets/$worksheetId/questions/new"
+          params={{ worksheetId }}
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+        >
+          Add question
+        </Link>
+      </div>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr>
+            <th className="border-b px-4 py-2">Position</th>
+            <th className="border-b px-4 py-2">Prompt</th>
+            <th className="border-b px-4 py-2">Type</th>
+            <th className="border-b px-4 py-2">Points</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.length === 0 ? (
+            <tr>
+              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
+                No questions yet.
+              </td>
+            </tr>
+          ) : (
+            items.map((question) => (
+              <QuestionRow
+                key={question.id}
+                worksheetId={worksheetId}
+                question={question}
+              />
+            ))
+          )}
+        </tbody>
+      </table>
     </div>
   )
 }

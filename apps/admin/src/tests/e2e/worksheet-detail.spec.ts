@@ -86,22 +86,20 @@ test('lists the questions in position order with the required columns', async ({
   await expect(
     table.getByRole('columnheader', { name: /prompt/i }),
   ).toBeVisible()
-  await expect(
-    table.getByRole('columnheader', { name: /type/i }),
-  ).toBeVisible()
+  await expect(table.getByRole('columnheader', { name: /type/i })).toBeVisible()
   await expect(
     table.getByRole('columnheader', { name: /points/i }),
   ).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(3)
-  await expect(
-    table.locator('tbody tr').nth(0),
-  ).toContainText('Detail Prompt One')
-  await expect(
-    table.locator('tbody tr').nth(1),
-  ).toContainText('Detail Prompt Two')
-  await expect(
-    table.locator('tbody tr').nth(2),
-  ).toContainText('Detail Prompt Three')
+  await expect(table.locator('tbody tr').nth(0)).toContainText(
+    'Detail Prompt One',
+  )
+  await expect(table.locator('tbody tr').nth(1)).toContainText(
+    'Detail Prompt Two',
+  )
+  await expect(table.locator('tbody tr').nth(2)).toContainText(
+    'Detail Prompt Three',
+  )
 })
 
 test('shows an add question link above the table', async ({
@@ -185,7 +183,10 @@ test('shows a not-found state for an unknown worksheet', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Detail Not Found')
+  // The name must not contain the words of the assertion regex below.
+  // The navbar shows the name in the DOM, so a name like "Not Found"
+  // would add a second match for getByText(/not found/i).
+  await signUp(context, 'Detail Unknown Worksheet')
 
   await page.goto(worksheetUrl(crypto.randomUUID()))
 
