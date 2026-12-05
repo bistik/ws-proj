@@ -75,6 +75,11 @@ function NewWorksheet() {
       <form
         onSubmit={(event) => {
           event.preventDefault()
+          // A second submit in the same tick would start a concurrent
+          // handleSubmit. TanStack Form does not support that, so block.
+          if (form.state.isSubmitting) {
+            return
+          }
           void form.handleSubmit()
         }}
         className="grid max-w-md gap-4"

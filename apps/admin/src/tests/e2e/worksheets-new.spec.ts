@@ -125,12 +125,14 @@ test('disables the submit button and sends only one request during a double subm
   const posts = await trackPosts(page, 750)
 
   await page.goto('/worksheets/new')
-  await titleField(page).fill('E2E Double Worksheet')
   const button = submitButton(page)
+  // Waits for hydration. A fill before hydration never reaches the
+  // form state, and a synthetic click never blurs the input to sync.
   await expect(button).toBeEnabled()
+  await titleField(page).fill('E2E Double Worksheet')
 
   // Two clicks in the same tick, before React re-renders with
-  // disabled. The ref guard, not the disabled state, blocks the second.
+  // disabled. The isSubmitting guard, not the state, blocks the second.
   await button.evaluate((el) => {
     const target = el as HTMLButtonElement
     target.click()
