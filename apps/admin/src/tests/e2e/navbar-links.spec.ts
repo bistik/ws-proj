@@ -12,9 +12,7 @@ test('shows the Worksheets and Submissions links in the navbar', async ({
 
   const navbar = page.getByRole('banner')
   await expect(navbar.getByRole('link', { name: 'Worksheets' })).toBeVisible()
-  await expect(
-    navbar.getByRole('link', { name: 'Submissions' })
-  ).toBeVisible()
+  await expect(navbar.getByRole('link', { name: 'Submissions' })).toBeVisible()
 })
 
 test('navigates to /worksheets from the navbar link', async ({
@@ -47,7 +45,7 @@ test('navigates to /submissions from the navbar link', async ({
 
   await expect(page).toHaveURL(/\/submissions$/)
   await expect(
-    page.getByRole('heading', { name: /submissions/i })
+    page.getByRole('heading', { name: /submissions/i }),
   ).toBeVisible()
 })
 
