@@ -89,7 +89,7 @@ function promptField(page: Page) {
 // The submit button of the form. The name is free within these
 // four verbs.
 function submitButton(page: Page) {
-  return page.getByRole('button', { name: /add|create|save|submit/i })
+  return page.getByRole('button', { name: /add question|create|save|submit/i })
 }
 
 // Watches the POST requests the browser makes, with an optional delay
@@ -353,7 +353,7 @@ test('keeps the last answer slot when the remove action runs', async ({
   await expect(slotRows(page)).toHaveCount(1)
 })
 
-test('stops at twenty answer slots when the add action runs', async ({
+test('stops at ten answer slots when the add action runs', async ({
   context,
   page,
 }) => {
@@ -363,14 +363,14 @@ test('stops at twenty answer slots when the add action runs', async ({
   await page.goto(questionsUrl(worksheet.id))
   await openMultiTextTab(page)
 
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 9; i += 1) {
     await addSlotButton(page).click()
   }
-  await expect(slotRows(page)).toHaveCount(20)
+  await expect(slotRows(page)).toHaveCount(10)
 
-  // The add control gives no way to grow past twenty slots.
+  // The add control gives no way to grow past ten slots.
   await expect(addSlotButton(page)).toBeDisabled()
-  await expect(slotRows(page)).toHaveCount(20)
+  await expect(slotRows(page)).toHaveCount(10)
 })
 
 test('creates a multi text question with three slots, confirms with a toast, and redirects to the worksheet page', async ({
