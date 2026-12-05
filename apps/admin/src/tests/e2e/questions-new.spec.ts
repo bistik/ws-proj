@@ -15,6 +15,43 @@ async function createWorksheet(context: BrowserContext, title: string) {
   return (await res.json()) as { id: string; title: string }
 }
 
+// Opens the multi text tab of the add question page.
+function multiTextTab(page: Page) {
+  return page.getByRole('tab', { name: /multi text/i })
+}
+
+// One row of the multi text slot list. The testid is the anchor,
+// because a row holds two inputs and the row index matters.
+function slotRows(page: Page) {
+  return page.getByTestId('answer-slot-row')
+}
+
+// The add slot button of the multi text form. The name is distinct
+// from the submit button, which also contains "add".
+function addSlotButton(page: Page) {
+  return page.getByRole('button', { name: /add slot/i })
+}
+
+// Fills the optional label and expected answer of one slot row.
+async function fillSlot(
+  page: Page,
+  index: number,
+  label: string,
+  expectedAnswer: string,
+) {
+  const row = slotRows(page).nth(index)
+  await row.getByLabel(/answer label/i).fill(label)
+  await row.getByLabel(/expected answer/i).fill(expectedAnswer)
+}
+
+// Opens the multi text tab and waits for the form to mount. The tab
+// click needs a hydrated page, else the switch never happens.
+async function openMultiTextTab(page: Page) {
+  await waitForHydration(page)
+  await multiTextTab(page).click()
+  await waitForHydration(page)
+}
+
 // Creates one short text question through the API with the session
 // of the context. Returns the created row so a test can use the id.
 async function createQuestion(
@@ -275,4 +312,159 @@ test('appends after the last position when a delete left a gap', async ({
     promptText: 'E2E Gap Prompt',
     position: 4,
   })
+})
+
+test('rejects an empty prompt on the multi text tab without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Empty Prompt')
+  const worksheet = await createWorksheet(context, 'Multi Empty Worksheet')
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+  await submitButton(page).click()
+
+  await expect(page.getByText(/enter a prompt/i)).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('keeps the last answer slot when the remove action runs', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Last Slot')
+  const worksheet = await createWorksheet(context, 'Multi Last Slot Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+
+  await expect(slotRows(page)).toHaveCount(1)
+  await addSlotButton(page).click()
+  await expect(slotRows(page)).toHaveCount(2)
+
+  await page.getByRole('button', { name: /remove/i }).last().click()
+  await expect(slotRows(page)).toHaveCount(1)
+
+  // The last slot must stay. The remove control gives no way to drop it.
+  await expect(page.getByRole('button', { name: /remove/i })).toBeDisabled()
+  await expect(slotRows(page)).toHaveCount(1)
+})
+
+test('stops at twenty answer slots when the add action runs', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Max Slots')
+  const worksheet = await createWorksheet(context, 'Multi Max Slots Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+
+  for (let i = 0; i < 20; i += 1) {
+    await addSlotButton(page).click()
+  }
+  await expect(slotRows(page)).toHaveCount(20)
+
+  // The add control gives no way to grow past twenty slots.
+  await expect(addSlotButton(page)).toBeDisabled()
+  await expect(slotRows(page)).toHaveCount(20)
+})
+
+test('creates a multi text question with three slots, confirms with a toast, and redirects to the worksheet page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Happy')
+  const worksheet = await createWorksheet(context, 'Multi Happy Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+  await promptField(page).fill('E2E Multi Text Prompt')
+  await fillSlot(page, 0, 'Label 1', 'Answer 1')
+
+  await addSlotButton(page).click()
+  await addSlotButton(page).click()
+  await fillSlot(page, 1, 'Label 2', 'Answer 2')
+  await fillSlot(page, 2, 'Label 3', 'Answer 3')
+
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.questions).toHaveLength(1)
+  expect(body.questions[0]).toMatchObject({
+    questionType: 'multi_text',
+    promptText: 'E2E Multi Text Prompt',
+    points: 1,
+    position: 1,
+  })
+  expect(body.questions[0].answerSlots).toMatchObject([
+    { slotIndex: 1, slotLabel: 'Label 1', expectedAnswer: 'Answer 1' },
+    { slotIndex: 2, slotLabel: 'Label 2', expectedAnswer: 'Answer 2' },
+    { slotIndex: 3, slotLabel: 'Label 3', expectedAnswer: 'Answer 3' },
+  ])
+})
+
+test('disables the submit button and sends only one request during a multi text double submit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Double')
+  const worksheet = await createWorksheet(context, 'Multi Double Worksheet')
+  const posts = await trackPosts(page, 750)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+  await promptField(page).fill('E2E Multi Double Prompt')
+  const button = submitButton(page)
+
+  // Two clicks in the same tick, before React re-renders with
+  // disabled. The isSubmitting guard, not the state, blocks the second.
+  await button.evaluate((el) => {
+    const target = el as HTMLButtonElement
+    target.click()
+    target.click()
+  })
+
+  await expect(button).toBeDisabled()
+  await expect(page.getByTestId('add-question-spinner')).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  expect(posts.count).toBe(1)
+})
+
+test('shows a generic error and keeps the multi text values when the request fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Offline')
+  const worksheet = await createWorksheet(context, 'Multi Offline Worksheet')
+  await abortPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+  await promptField(page).fill('E2E Multi Offline Prompt')
+  await fillSlot(page, 0, 'Offline Label', 'Offline Answer')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue('E2E Multi Offline Prompt')
+  await expect(slotRows(page).nth(0).getByLabel(/answer label/i)).toHaveValue(
+    'Offline Label',
+  )
+  await expect(
+    slotRows(page).nth(0).getByLabel(/expected answer/i),
+  ).toHaveValue('Offline Answer')
+  await expect(page).toHaveURL(questionsUrl(worksheet.id))
 })
