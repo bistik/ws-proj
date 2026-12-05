@@ -37,11 +37,15 @@ test('lists the worksheets of the user in a table', async ({
 
   const table = page.getByRole('table')
   await expect(table).toBeVisible()
-  await expect(table.getByRole('columnheader', { name: /title/i })).toBeVisible()
+  await expect(
+    table.getByRole('columnheader', { name: /title/i }),
+  ).toBeVisible()
   await expect(
     table.getByRole('columnheader', { name: /created/i }),
   ).toBeVisible()
-  await expect(table.getByRole('cell', { name: 'Algebra Basics' })).toBeVisible()
+  await expect(
+    table.getByRole('cell', { name: 'Algebra Basics' }),
+  ).toBeVisible()
   await expect(
     table.getByRole('cell', { name: 'Geometry Warmups' }),
   ).toBeVisible()
@@ -59,9 +63,7 @@ test('hides a soft-deleted worksheet from the table', async ({
   await page.goto('/worksheets')
 
   const table = page.getByRole('table')
-  await expect(
-    table.getByRole('cell', { name: kept.title }),
-  ).toBeVisible()
+  await expect(table.getByRole('cell', { name: kept.title })).toBeVisible()
   await expect(
     table.getByRole('cell', { name: 'Deleted Worksheet' }),
   ).toBeHidden()
@@ -83,8 +85,38 @@ test('shows only the worksheets of the signed-in user', async ({
   await page.goto('/worksheets')
 
   const table = page.getByRole('table')
-  await expect(table.getByRole('cell', { name: 'Owned Worksheet' })).toBeVisible()
-  await expect(table.getByRole('cell', { name: 'Foreign Worksheet' })).toBeHidden()
+  await expect(
+    table.getByRole('cell', { name: 'Owned Worksheet' }),
+  ).toBeVisible()
+  await expect(
+    table.getByRole('cell', { name: 'Foreign Worksheet' }),
+  ).toBeHidden()
+})
+
+test('shows more than 10 worksheets and the total in the header', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Page User')
+  for (let index = 1; index <= 11; index += 1) {
+    await createWorksheet(
+      context,
+      `Page Worksheet ${String(index).padStart(2, '0')}`,
+    )
+  }
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  // The default API page size is 10. The oldest worksheet proves the
+  // page does not silently truncate the list.
+  await expect(
+    table.getByRole('cell', { name: 'Page Worksheet 01' }),
+  ).toBeVisible()
+  await expect(table.locator('tbody tr')).toHaveCount(11)
+  await expect(
+    page.getByRole('heading', { name: 'Worksheets (11)' }),
+  ).toBeVisible()
 })
 
 test('shows a create worksheet action above the table', async ({

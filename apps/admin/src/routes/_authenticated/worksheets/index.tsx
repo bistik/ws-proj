@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
-import { listWorksheets  } from '#/lib/worksheets'
-import type {Worksheet} from '#/lib/worksheets';
+import type { Worksheet } from '#/lib/worksheets'
+import { listWorksheets } from '#/lib/worksheets'
 
 export const Route = createFileRoute('/_authenticated/worksheets/')({
   loader: () => listWorksheets(),
@@ -59,11 +59,17 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
 function Worksheets() {
   const data = Route.useLoaderData()
   const worksheets = data?.worksheets ?? []
+  // The API counts all active worksheets of the user, not only the
+  // rows on this page. With no data the count is unknown, so no
+  // number shows.
+  const total = data?.total
 
   return (
     <div className="p-8">
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-4xl font-bold">Worksheets</h1>
+        <h1 className="text-4xl font-bold">
+          Worksheets{total === undefined ? '' : ` (${total})`}
+        </h1>
         <Link
           to="/worksheets/new"
           className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
