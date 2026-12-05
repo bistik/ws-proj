@@ -3,11 +3,7 @@ import { getRequest } from '@tanstack/react-start/server'
 
 import { API_URL } from './auth'
 
-export type Worksheet = {
-  id: string
-  title: string
-  createdAt: string
-}
+import type { Worksheet } from '#/server/worksheets/get-worksheet'
 
 // Server only. Forwards the incoming cookie header to the API and
 // creates one worksheet. Null on any error, so the page can show a
