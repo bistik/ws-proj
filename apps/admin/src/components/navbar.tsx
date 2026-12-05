@@ -1,3 +1,5 @@
+import { Link } from '@tanstack/react-router'
+
 import type { Session } from '../lib/auth'
 
 type User = Session['user']
@@ -7,9 +9,23 @@ type User = Session['user']
 // native details gives no menu keyboard handling.
 export function Navbar({ user }: { user: User }) {
   return (
-    <header className="flex items-center justify-between border-b bg-white px-4 py-2">
+    <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b bg-white px-4 py-2">
       <span className="text-lg font-semibold">Admin</span>
-      <details className="relative">
+      <nav className="flex gap-6">
+        <Link
+          to="/worksheets"
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+        >
+          Worksheets
+        </Link>
+        <Link
+          to="/submissions"
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+        >
+          Submissions
+        </Link>
+      </nav>
+      <details className="relative justify-self-end">
         <summary
           role="button"
           className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-neutral-200 text-sm font-medium"
