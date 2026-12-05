@@ -49,7 +49,17 @@ export const QuestionAnswerSlotInputSchema = z.object({
 // Request body of the create endpoint.
 export const CreateQuestionInputSchema = z
   .object({
-    position: z.number().int().min(1).openapi({ example: 1 }),
+    position: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .openapi({
+        example: 1,
+        description:
+          "Insert position. When omitted, the API assigns the largest " +
+          "active position of the worksheet plus 1.",
+      }),
     questionType: QuestionTypeSchema.openapi({ example: "short_text" }),
     promptText: z
       .string()

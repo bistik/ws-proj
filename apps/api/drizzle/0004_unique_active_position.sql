@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `questions_worksheet_id_position_active_unique` ON `questions` (`worksheet_id`,`position`) WHERE "questions"."deleted_at" is null;
