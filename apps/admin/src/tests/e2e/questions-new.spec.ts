@@ -511,3 +511,276 @@ test('shows a generic error and keeps the multi text values when the request fai
   ).toHaveValue('Offline Answer')
   await expect(page).toHaveURL(questionsUrl(worksheet.id))
 })
+
+// Opens the single choice tab of the add question page.
+function singleChoiceTab(page: Page) {
+  return page.getByRole('tab', { name: /single choice/i })
+}
+
+// One row of the single choice option list. The testid is the anchor,
+// because a row holds an input and a radio and the row index matters.
+function optionRows(page: Page) {
+  return page.getByTestId('option-row')
+}
+
+// The add option button of the single choice form. The name is
+// distinct from the submit button, which also contains "add".
+function addOptionButton(page: Page) {
+  return page.getByRole('button', { name: /add option/i })
+}
+
+// Fills the label of one option row.
+async function fillOption(page: Page, index: number, label: string) {
+  const row = optionRows(page).nth(index)
+  await row.getByLabel(/option label/i).fill(label)
+}
+
+// Marks one option as the correct answer with its radio.
+async function markOptionCorrect(page: Page, index: number) {
+  await optionRows(page)
+    .nth(index)
+    .getByLabel(/correct/i)
+    .check()
+}
+
+// Opens the single choice tab and waits for the form to mount. The
+// tab click needs a hydrated page, else the switch never happens.
+// The two initial options are the mount signal of the form.
+async function openSingleChoiceTab(page: Page) {
+  await waitForHydration(page)
+  await singleChoiceTab(page).click()
+  await expect(optionRows(page)).toHaveCount(2)
+  await waitForHydration(page)
+}
+
+test('rejects an empty prompt on the single choice tab without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Empty Prompt')
+  const worksheet = await createWorksheet(context, 'Choice Empty Worksheet')
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await submitButton(page).click()
+
+  await expect(page.getByText(/enter a prompt/i)).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('rejects a single choice submit with no correct option without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice No Correct')
+  const worksheet = await createWorksheet(
+    context,
+    'Choice No Correct Worksheet',
+  )
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Choice No Correct Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/exactly one|mark one|select one|one correct/i),
+  ).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('clears the correct option error when the user marks one option correct', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Clear Correct')
+  const worksheet = await createWorksheet(
+    context,
+    'Choice Clear Correct Worksheet',
+  )
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Choice Clear Correct Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/exactly one|mark one|select one|one correct/i),
+  ).toBeVisible()
+
+  // The message goes away with the radio click, not with the next
+  // submit. The submit after the click then goes through.
+  await markOptionCorrect(page, 0)
+  await expect(
+    page.getByText(/exactly one|mark one|select one|one correct/i),
+  ).toBeHidden()
+
+  await submitButton(page).click()
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  expect(posts.count).toBe(1)
+})
+
+test('shows an inline error for an empty option label on the single choice tab', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Empty Label')
+  const worksheet = await createWorksheet(
+    context,
+    'Choice Empty Label Worksheet',
+  )
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Choice Empty Label Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await markOptionCorrect(page, 0)
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/enter.*label|label.*required|cannot be empty/i),
+  ).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('keeps two options when the remove action runs on the single choice tab', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Min Options')
+  const worksheet = await createWorksheet(context, 'Choice Min Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+
+  await expect(optionRows(page)).toHaveCount(2)
+  // The remove control gives no way to drop below two options.
+  await expect(
+    page.getByRole('button', { name: /remove/i }).first(),
+  ).toBeDisabled()
+
+  await addOptionButton(page).click()
+  await expect(optionRows(page)).toHaveCount(3)
+
+  await page
+    .getByRole('button', { name: /remove/i })
+    .first()
+    .click()
+  await expect(optionRows(page)).toHaveCount(2)
+  await expect(
+    page.getByRole('button', { name: /remove/i }).first(),
+  ).toBeDisabled()
+})
+
+test('creates a single choice question with three options, confirms with a toast, and redirects to the worksheet page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Happy')
+  const worksheet = await createWorksheet(context, 'Choice Happy Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Single Choice Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+
+  await addOptionButton(page).click()
+  await fillOption(page, 2, 'Option 3')
+  await markOptionCorrect(page, 0)
+
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.questions).toHaveLength(1)
+  expect(body.questions[0]).toMatchObject({
+    questionType: 'single_choice',
+    promptText: 'E2E Single Choice Prompt',
+    points: 1,
+    position: 1,
+  })
+  expect(body.questions[0].options).toHaveLength(3)
+  expect(body.questions[0].options).toMatchObject([
+    { label: 'Option 1', position: 1, isCorrect: true },
+    { label: 'Option 2', position: 2, isCorrect: false },
+    { label: 'Option 3', position: 3, isCorrect: false },
+  ])
+})
+
+test('disables the submit button and sends only one request during a single choice double submit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Double')
+  const worksheet = await createWorksheet(context, 'Choice Double Worksheet')
+  const posts = await trackPosts(page, 750)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Choice Double Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+  await markOptionCorrect(page, 0)
+  const button = submitButton(page)
+
+  // Two clicks in the same tick, before React re-renders with
+  // disabled. The isSubmitting guard, not the state, blocks the second.
+  await button.evaluate((el) => {
+    const target = el as HTMLButtonElement
+    target.click()
+    target.click()
+  })
+
+  await expect(button).toBeDisabled()
+  await expect(page.getByTestId('add-question-spinner')).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  expect(posts.count).toBe(1)
+})
+
+test('shows a generic error and keeps the single choice values when the request fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Choice Offline')
+  const worksheet = await createWorksheet(context, 'Choice Offline Worksheet')
+  await abortPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openSingleChoiceTab(page)
+  await promptField(page).fill('E2E Choice Offline Prompt')
+  await fillOption(page, 0, 'Offline Option 1')
+  await fillOption(page, 1, 'Offline Option 2')
+  await markOptionCorrect(page, 0)
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue('E2E Choice Offline Prompt')
+  await expect(
+    optionRows(page)
+      .nth(0)
+      .getByLabel(/option label/i),
+  ).toHaveValue('Offline Option 1')
+  await expect(page).toHaveURL(questionsUrl(worksheet.id))
+})
