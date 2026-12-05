@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 /**
@@ -140,6 +141,12 @@ export const questions = sqliteTable(
       table.worksheetId,
       table.position,
     ),
+    // Two active questions of one worksheet cannot share a position.
+    // The partial index ignores soft-deleted rows, so a new question
+    // can reuse the position of a soft-deleted one.
+    uniqueIndex("questions_worksheet_id_position_active_unique")
+      .on(table.worksheetId, table.position)
+      .where(sql`${table.deletedAt} is null`),
   ],
 );
 

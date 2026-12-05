@@ -49,6 +49,7 @@ import {
   insertQuestion,
   softDeleteQuestion,
   updateQuestion,
+  type InsertQuestionInput,
 } from "../../db/question/mutate-question";
 import {
   CreateQuestionInputSchema,
@@ -148,6 +149,71 @@ const tooManyQuestions = () =>
 const pointsLocked = () =>
   httpError(400, "Points are read-only after the first submission");
 
+// Throw 400. Used when the body sets a position that an active question
+// of the worksheet already uses.
+const duplicatePosition = () => httpError(400, "Position already in use");
+
+// Detect a violation of the unique index of the active positions. D1
+// reports the index columns, and drizzle wraps the D1 error in a
+// DrizzleQueryError, so the check follows the cause chain.
+function isPositionConflict(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("questions.position")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
+// Question fields without the position. The create handler sets the
+// position per attempt.
+type CreateQuestionPayload = Omit<InsertQuestionInput, "position">;
+
+// Insert a question with a server-assigned position and retry on a
+// conflict. Two concurrent creates can read the same max, so the loser
+// recomputes the max of the active rows and inserts one position later.
+async function insertWithNextPosition(
+  db: Db,
+  payload: CreateQuestionPayload,
+): Promise<QuestionRow> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const position =
+      (await findMaxActivePosition(db, payload.worksheetId)) + 1;
+    try {
+      return await insertQuestion(db, { ...payload, position });
+    } catch (error) {
+      lastError = error;
+      if (!isPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+}
+
+// Insert a question at an explicit position. The position is the
+// client's choice, so a conflict answers 400 instead of retrying.
+async function insertAtExplicitPosition(
+  db: Db,
+  payload: CreateQuestionPayload,
+  position: number,
+): Promise<QuestionRow> {
+  try {
+    return await insertQuestion(db, { ...payload, position });
+  } catch (error) {
+    if (isPositionConflict(error)) {
+      throw duplicatePosition();
+    }
+    throw error;
+  }
+}
+
 const listQuestionsRoute = createRoute({
   method: "get",
   path: "/worksheets/{worksheetId}/questions",
@@ -206,7 +272,8 @@ const createQuestionRoute = createRoute({
     `can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} active questions. ` +
     "The position is optional. When the body omits it, the API assigns " +
     "the largest active position of the worksheet plus 1. An explicit " +
-    "position inserts at that exact position. The response is the " +
+    "position inserts at that exact position. Two active questions of " +
+    "one worksheet cannot share a position. The response is the " +
     "owner view with the answers.",
   security,
   request: {
@@ -225,8 +292,9 @@ const createQuestionRoute = createRoute({
       description:
         "The body fails validation: a missing field, an invalid question " +
         "type, a choice question without options, a text question without " +
-        "answer slots, more than 20 options, more than 20 answer slots, " +
-        "or the worksheet already holds 50 questions.",
+        "answer slots, more than 20 options, more than 20 answer slots, a " +
+        "position that an active question already uses, or the worksheet " +
+        "already holds 50 questions.",
     },
     401: {
       description: "No authenticated session.",
@@ -263,18 +331,12 @@ questions.openapi(createQuestionRoute, async (c) => {
     throw tooManyQuestions();
   }
 
-  // A request without a position inserts after the last active
-  // question. Soft-deleted rows keep their position, so the max of the
-  // active rows decides, not the count.
-  let position = input.position;
-  if (position === undefined) {
-    position = (await findMaxActivePosition(db, worksheetId)) + 1;
-  }
-
-  const row = await insertQuestion(db, {
+  // The question fields. The position is set per insert attempt: a
+  // server-assigned position retries, an explicit position answers 400
+  // on a conflict.
+  const payload: CreateQuestionPayload = {
     id: crypto.randomUUID(),
     worksheetId,
-    position,
     questionType: input.questionType,
     promptText: input.promptText ?? null,
     promptImageUrl: input.promptImageUrl ?? null,
@@ -289,7 +351,12 @@ questions.openapi(createQuestionRoute, async (c) => {
       slotLabel: slot.slotLabel ?? null,
       expectedAnswer: slot.expectedAnswer ?? null,
     })),
-  });
+  };
+
+  const row =
+    input.position === undefined
+      ? await insertWithNextPosition(db, payload)
+      : await insertAtExplicitPosition(db, payload, input.position);
 
   // The creator is the worksheet owner, so the response uses the owner
   // view with the answers.
@@ -374,8 +441,9 @@ const patchQuestionRoute = createRoute({
     400: {
       description:
         "The body fails validation: a negative position, a negative " +
-        "points value, an invalid field type, or a changed points value " +
-        "of a question that already has submissions.",
+        "points value, an invalid field type, a position that an active " +
+        "question already uses, or a changed points value of a question " +
+        "that already has submissions.",
     },
     401: {
       description: "No authenticated session.",
@@ -422,7 +490,17 @@ questions.openapi(patchQuestionRoute, async (c) => {
     }
   }
 
-  const updated = await updateQuestion(db, { id, worksheetId, ...input });
+  // A changed position must not collide with an active question of the
+  // worksheet. The unique index reports the collision as an error.
+  let updated: QuestionRow | undefined;
+  try {
+    updated = await updateQuestion(db, { id, worksheetId, ...input });
+  } catch (error) {
+    if (isPositionConflict(error)) {
+      throw duplicatePosition();
+    }
+    throw error;
+  }
   if (!updated) {
     throw questionNotFound();
   }

@@ -1146,3 +1146,122 @@ describe("server-assigned create position", () => {
     }
   });
 });
+
+/**
+ * Unique active position tests.
+ *
+ * A unique partial index forbids two active questions of one worksheet
+ * with the same position. Soft-deleted rows are not indexed, so a new
+ * question can reuse the position of a soft-deleted one. A server
+ * assigned create retries when a concurrent create claims its position.
+ */
+describe("unique active position", () => {
+  test("rejects a create with an explicit duplicate position", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "short_text",
+        promptText: "Duplicate position",
+        points: 1,
+        answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Position already in use" });
+  });
+
+  test("rejects an update to a duplicate position", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const first = await createQuestion(user.token, worksheet.id, 1);
+    await createQuestion(user.token, worksheet.id, 2);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${first.id}`,
+        "PATCH",
+        user.token,
+        { position: 2 },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Position already in use" });
+  });
+
+  test("allows reusing the position of a soft-deleted question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const removed = await createQuestion(user.token, worksheet.id, 1);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${removed.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        questionType: "short_text",
+        promptText: "Reused position",
+        points: 1,
+        answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
+      }),
+      undefined,
+      env,
+    );
+
+    // The soft-deleted row is not indexed, so the create assigns
+    // position 1 again.
+    expect(res.status).toBe(201);
+    const body = await res.json<Question>();
+    expect(body.position).toBe(1);
+  });
+
+  test("assigns distinct positions to two concurrent creates", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    function createWithoutPosition() {
+      return app.request(
+        authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+          questionType: "short_text",
+          promptText: "Concurrent create",
+          points: 1,
+          answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
+        }),
+        undefined,
+        env,
+      );
+    }
+
+    // Both creates read the same max of the empty worksheet. The loser
+    // of the position race retries and inserts one position later.
+    const [a, b] = await Promise.all([
+      createWithoutPosition(),
+      createWithoutPosition(),
+    ]);
+
+    expect(a.status).toBe(201);
+    expect(b.status).toBe(201);
+    const bodyA = await a.json<Question>();
+    const bodyB = await b.json<Question>();
+    expect(new Set([bodyA.position, bodyB.position])).toEqual(
+      new Set([1, 2]),
+    );
+  });
+});
