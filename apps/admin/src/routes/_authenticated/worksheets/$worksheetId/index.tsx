@@ -1,7 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
-import type { Worksheet } from '#/lib/worksheets'
-import { getWorksheet } from '#/lib/worksheets'
+import { getWorksheet } from '#/server/worksheets/get-worksheet'
 import { listQuestions } from '#/server/questions/list-questions'
 import type { Question } from '#/server/questions/create-short-text-question'
 
