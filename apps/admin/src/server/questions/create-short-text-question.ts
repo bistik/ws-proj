@@ -51,7 +51,7 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
     let res: Response
     try {
       res = await fetch(
-        `${API_URL}/api/v1/worksheets/${data.worksheetId}/questions`,
+        `${API_URL}/api/v1/worksheets/${encodeURIComponent(data.worksheetId)}/questions`,
         {
           method: 'POST',
           headers: {
