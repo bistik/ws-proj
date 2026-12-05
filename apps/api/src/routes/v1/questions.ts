@@ -36,6 +36,7 @@ import {
   countActiveQuestions,
   countQuestionSubmissions,
   findActiveQuestion,
+  findMaxActivePosition,
   listActiveQuestions,
   listQuestionAnswerSlots,
   listQuestionOptions,
@@ -203,7 +204,10 @@ const createQuestionRoute = createRoute({
     "Only the worksheet owner may create questions. Choice questions " +
     "require options. Text questions require answer slots. A worksheet " +
     `can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} active questions. ` +
-    "The response is the owner view with the answers.",
+    "The position is optional. When the body omits it, the API assigns " +
+    "the largest active position of the worksheet plus 1. An explicit " +
+    "position inserts at that exact position. The response is the " +
+    "owner view with the answers.",
   security,
   request: {
     params: WorksheetIdParamsSchema,
@@ -259,10 +263,18 @@ questions.openapi(createQuestionRoute, async (c) => {
     throw tooManyQuestions();
   }
 
+  // A request without a position inserts after the last active
+  // question. Soft-deleted rows keep their position, so the max of the
+  // active rows decides, not the count.
+  let position = input.position;
+  if (position === undefined) {
+    position = (await findMaxActivePosition(db, worksheetId)) + 1;
+  }
+
   const row = await insertQuestion(db, {
     id: crypto.randomUUID(),
     worksheetId,
-    position: input.position,
+    position,
     questionType: input.questionType,
     promptText: input.promptText ?? null,
     promptImageUrl: input.promptImageUrl ?? null,

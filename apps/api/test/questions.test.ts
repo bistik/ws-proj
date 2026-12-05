@@ -306,7 +306,7 @@ describe("questions", () => {
     const worksheet = await createWorksheet(user.token, "My worksheet");
 
     const cases = [
-      { questionType: "short_text", points: 1, answerSlots: [{ slotIndex: 1 }] },
+      { points: 1, answerSlots: [{ slotIndex: 1 }] },
       { position: 1, points: 1, answerSlots: [{ slotIndex: 1 }] },
       {
         position: 1,
