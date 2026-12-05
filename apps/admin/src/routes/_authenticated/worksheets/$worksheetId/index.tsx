@@ -9,10 +9,17 @@ export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/',
 )({
   loader: async ({ params }) => {
-    const [worksheet, questions] = await Promise.all([
-      getWorksheet({ data: { worksheetId: params.worksheetId } }),
-      listQuestions({ data: { worksheetId: params.worksheetId } }),
-    ])
+    const worksheet = await getWorksheet({
+      data: { worksheetId: params.worksheetId },
+    })
+    // An unknown or foreign worksheet shows the not-found state, so
+    // the questions call is not needed for it.
+    if (worksheet.status !== 'ok') {
+      return { worksheet, questions: { status: 'error' as const } }
+    }
+    const questions = await listQuestions({
+      data: { worksheetId: params.worksheetId },
+    })
     return { worksheet, questions }
   },
   component: Worksheet,

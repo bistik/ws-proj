@@ -72,9 +72,15 @@ export const getWorksheet = createServerFn({ method: 'GET' })
       )
       return { status: 'error' }
     }
-    return {
-      status: 'ok',
-      worksheet: (await res.json()) as Worksheet,
+    try {
+      const worksheet = (await res.json()) as Worksheet
+      return { status: 'ok', worksheet }
+    } catch (error) {
+      console.error(
+        'get worksheet failed: the response body was not JSON',
+        error,
+      )
+      return { status: 'error' }
     }
   })
 

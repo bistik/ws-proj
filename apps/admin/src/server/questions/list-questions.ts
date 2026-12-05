@@ -13,8 +13,8 @@ export type ListQuestionsResult =
 
 // Server only. Forwards the incoming cookie header to the API and
 // lists all active questions of one worksheet. The API orders the
-// rows by position. Null on an API error, so the page can show an
-// empty table.
+// rows by position. Error status on an API error, so the page can
+// show an empty table.
 export const listQuestions = createServerFn({ method: 'GET' })
   .validator((input: { worksheetId: string }) => input)
   .handler(async ({ data }) => {
