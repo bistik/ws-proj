@@ -162,23 +162,26 @@ Skip this step when the change has no visible UI.
 5. If sign-in blocks the page, create a test account through the sign-up API
    and load the session with Playwright storage state. If this fails, stop and
    ask the user.
-6. Upload the screenshot to GitHub:
+6. Upload the screenshot to GitHub. The endpoint needs the repository id
+   as a query parameter. A plain POST to `github.com/user-attachments/assets`
+   fails with an error page or 422. Use `uploads.github.com`:
 
    ```txt
-   curl -sS -X POST \
-     -H "Accept: application/vnd.github+json" \
+   REPOSITORY_ID=$(gh api repos/{owner}/{repo} --jq .id)
+   curl -sS \
+     "https://uploads.github.com/user-attachments/assets?name=screenshot-<number>.png&content_type=image/png&repository_id=$REPOSITORY_ID" \
+     -X POST \
      -H "Authorization: Bearer $(gh auth token)" \
-     -H "Content-Type: image/png" \
-     --data-binary @/tmp/opencode/screenshot-<number>.png \
-     https://github.com/user-attachments/assets
+     -H "Accept: application/json" \
+     --data-binary @/tmp/opencode/screenshot-<number>.png
    ```
 
-   The response JSON contains `browser_download_url`.
+   The response JSON contains `url`.
 
 7. Add the image to the pull request body:
 
    ```txt
-   ![issue <number>](<browser_download_url>)
+   ![issue <number>](<url>)
    ```
 
    Update the body with the REST API. Do not use `gh pr edit`:
@@ -193,7 +196,7 @@ Skip this step when the change has no visible UI.
 
    ```txt
    curl -sS -o /dev/null -w "%{http_code}" -L \
-     -H "Authorization: Bearer $(gh auth token)" "<browser_download_url>"
+     -H "Authorization: Bearer $(gh auth token)" "<url>"
    ```
 
 9. If the status is not 200, upload again. If it fails again, remove the image
