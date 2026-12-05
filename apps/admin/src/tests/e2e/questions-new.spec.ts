@@ -345,12 +345,51 @@ test('keeps the last answer slot when the remove action runs', async ({
   await addSlotButton(page).click()
   await expect(slotRows(page)).toHaveCount(2)
 
-  await page.getByRole('button', { name: /remove/i }).last().click()
+  await page
+    .getByRole('button', { name: /remove/i })
+    .last()
+    .click()
   await expect(slotRows(page)).toHaveCount(1)
 
   // The last slot must stay. The remove control gives no way to drop it.
   await expect(page.getByRole('button', { name: /remove/i })).toBeDisabled()
   await expect(slotRows(page)).toHaveCount(1)
+})
+
+test('keeps the first answer slot values when the remove action runs', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Mid Remove')
+  const worksheet = await createWorksheet(context, 'Multi Mid Remove Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+
+  await expect(slotRows(page)).toHaveCount(1)
+  await addSlotButton(page).click()
+  await expect(slotRows(page)).toHaveCount(2)
+  await fillSlot(page, 0, 'First Label', 'First Answer')
+  await fillSlot(page, 1, 'Second Label', 'Second Answer')
+
+  await page
+    .getByRole('button', { name: /remove/i })
+    .first()
+    .click()
+  await expect(slotRows(page)).toHaveCount(1)
+
+  // The remove shifts the form state. The remaining row must show
+  // the shifted values, not the stale nodes of the removed row.
+  await expect(
+    slotRows(page)
+      .nth(0)
+      .getByLabel(/answer label/i),
+  ).toHaveValue('Second Label')
+  await expect(
+    slotRows(page)
+      .nth(0)
+      .getByLabel(/expected answer/i),
+  ).toHaveValue('Second Answer')
 })
 
 test('stops at ten answer slots when the add action runs', async ({
@@ -460,11 +499,15 @@ test('shows a generic error and keeps the multi text values when the request fai
     page.getByText(/failed|error|unavailable|try again/i),
   ).toBeVisible()
   await expect(promptField(page)).toHaveValue('E2E Multi Offline Prompt')
-  await expect(slotRows(page).nth(0).getByLabel(/answer label/i)).toHaveValue(
-    'Offline Label',
-  )
   await expect(
-    slotRows(page).nth(0).getByLabel(/expected answer/i),
+    slotRows(page)
+      .nth(0)
+      .getByLabel(/answer label/i),
+  ).toHaveValue('Offline Label')
+  await expect(
+    slotRows(page)
+      .nth(0)
+      .getByLabel(/expected answer/i),
   ).toHaveValue('Offline Answer')
   await expect(page).toHaveURL(questionsUrl(worksheet.id))
 })

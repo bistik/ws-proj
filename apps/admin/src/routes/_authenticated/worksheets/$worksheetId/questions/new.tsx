@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form'
+import type { AnyFieldApi } from '@tanstack/react-form'
 import { Loader2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -80,6 +81,63 @@ function TabBar({
   )
 }
 
+// The prompt text field body. Shared by the question forms, so the
+// next question type does not copy it.
+function renderPromptField(field: AnyFieldApi) {
+  const issue = field.state.meta.errors.at(0)
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="prompt">Prompt text</Label>
+      <Input
+        id="prompt"
+        name="prompt"
+        onBlur={(event) => {
+          // A change before hydration never reaches the form
+          // state. The blur syncs the input value as a catch.
+          field.handleChange(event.target.value)
+          field.handleBlur()
+        }}
+        onChange={(event) => field.handleChange(event.target.value)}
+      />
+      {issue ? (
+        <p className="text-destructive text-sm">{issue.message}</p>
+      ) : null}
+    </div>
+  )
+}
+
+// The points field body. Shared by the question forms, so the next
+// question type does not copy it.
+function renderPointsField(field: AnyFieldApi) {
+  const issue = field.state.meta.errors.at(0)
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="points">Points</Label>
+      <Input
+        id="points"
+        name="points"
+        type="number"
+        min={0}
+        step={1}
+        // A cleared field keeps NaN in the form state for the
+        // zod type check. Render an empty string instead, so
+        // React does not write NaN into the DOM.
+        defaultValue={Number.isNaN(field.state.value) ? '' : field.state.value}
+        onBlur={(event) => {
+          // A change before hydration never reaches the form
+          // state. The blur syncs the input value as a catch.
+          field.handleChange(event.target.valueAsNumber)
+          field.handleBlur()
+        }}
+        onChange={(event) => field.handleChange(event.target.valueAsNumber)}
+      />
+      {issue ? (
+        <p className="text-destructive text-sm">{issue.message}</p>
+      ) : null}
+    </div>
+  )
+}
+
 // The form of the short text tab. It sends one answer slot: the
 // label and the expected answer are optional.
 function ShortTextForm({ worksheetId }: { worksheetId: string }) {
@@ -134,74 +192,11 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
       }}
       className="grid max-w-md gap-4"
     >
-      <form.Field
-        name="promptText"
-        validators={{
-          onChange: promptSchema,
-        }}
-      >
-        {(field) => {
-          const issue = field.state.meta.errors.at(0)
-          return (
-            <div className="grid gap-2">
-              <Label htmlFor="prompt">Prompt text</Label>
-              <Input
-                id="prompt"
-                name="prompt"
-                onBlur={(event) => {
-                  // A change before hydration never reaches the form
-                  // state. The blur syncs the input value as a catch.
-                  field.handleChange(event.target.value)
-                  field.handleBlur()
-                }}
-                onChange={(event) => field.handleChange(event.target.value)}
-              />
-              {issue ? (
-                <p className="text-destructive text-sm">{issue.message}</p>
-              ) : null}
-            </div>
-          )
-        }}
+      <form.Field name="promptText" validators={{ onChange: promptSchema }}>
+        {renderPromptField}
       </form.Field>
-      <form.Field
-        name="points"
-        validators={{
-          onChange: pointsSchema,
-        }}
-      >
-        {(field) => {
-          const issue = field.state.meta.errors.at(0)
-          return (
-            <div className="grid gap-2">
-              <Label htmlFor="points">Points</Label>
-              <Input
-                id="points"
-                name="points"
-                type="number"
-                min={0}
-                step={1}
-                // A cleared field keeps NaN in the form state for the
-                // zod type check. Render an empty string instead, so
-                // React does not write NaN into the DOM.
-                defaultValue={
-                  Number.isNaN(field.state.value) ? '' : field.state.value
-                }
-                onBlur={(event) => {
-                  // A change before hydration never reaches the form
-                  // state. The blur syncs the input value as a catch.
-                  field.handleChange(event.target.valueAsNumber)
-                  field.handleBlur()
-                }}
-                onChange={(event) =>
-                  field.handleChange(event.target.valueAsNumber)
-                }
-              />
-              {issue ? (
-                <p className="text-destructive text-sm">{issue.message}</p>
-              ) : null}
-            </div>
-          )
-        }}
+      <form.Field name="points" validators={{ onChange: pointsSchema }}>
+        {renderPointsField}
       </form.Field>
       <form.Field name="slotLabel">
         {(field) => (
@@ -250,8 +245,12 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
 // changed the first requirement of twenty slots to ten.
 const MAX_MULTI_TEXT_SLOTS = 10
 
-// One row of the multi text slot list. The label and the expected
-// answer are optional.
+// The initial slot of the form. The id is a stable React key for the
+// row. It is a constant, because TanStack Form replaces the values
+// with the defaultValues on a re-render while the form is untouched.
+// A new id on every render would keep that reset active and remount
+// the rows, so the typed values would drop out of the DOM.
+const INITIAL_SLOT = { id: 'initial', slotLabel: '', expectedAnswer: '' }
 
 // The form of the multi text tab. It sends one answer slot per text
 // field of the learner form, numbered in display order.
@@ -262,7 +261,7 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
     defaultValues: {
       promptText: '',
       points: 1,
-      slots: [{ slotLabel: '', expectedAnswer: '' }],
+      slots: [{ ...INITIAL_SLOT }],
     },
     onSubmit: async ({ value }) => {
       try {
@@ -271,6 +270,8 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
             worksheetId,
             promptText: value.promptText.trim(),
             points: value.points,
+            // The id is only a React key for the rows. The submit
+            // mapping strips it from the request.
             answerSlots: value.slots.map((slot) => ({
               slotLabel: slot.slotLabel.trim() || null,
               expectedAnswer: slot.expectedAnswer.trim() || null,
@@ -308,83 +309,23 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
       }}
       className="grid max-w-md gap-4"
     >
-      <form.Field
-        name="promptText"
-        validators={{
-          onChange: promptSchema,
-        }}
-      >
-        {(field) => {
-          const issue = field.state.meta.errors.at(0)
-          return (
-            <div className="grid gap-2">
-              <Label htmlFor="prompt">Prompt text</Label>
-              <Input
-                id="prompt"
-                name="prompt"
-                onBlur={(event) => {
-                  // A change before hydration never reaches the form
-                  // state. The blur syncs the input value as a catch.
-                  field.handleChange(event.target.value)
-                  field.handleBlur()
-                }}
-                onChange={(event) => field.handleChange(event.target.value)}
-              />
-              {issue ? (
-                <p className="text-destructive text-sm">{issue.message}</p>
-              ) : null}
-            </div>
-          )
-        }}
+      <form.Field name="promptText" validators={{ onChange: promptSchema }}>
+        {renderPromptField}
       </form.Field>
-      <form.Field
-        name="points"
-        validators={{
-          onChange: pointsSchema,
-        }}
-      >
-        {(field) => {
-          const issue = field.state.meta.errors.at(0)
-          return (
-            <div className="grid gap-2">
-              <Label htmlFor="points">Points</Label>
-              <Input
-                id="points"
-                name="points"
-                type="number"
-                min={0}
-                step={1}
-                // A cleared field keeps NaN in the form state for the
-                // zod type check. Render an empty string instead, so
-                // React does not write NaN into the DOM.
-                defaultValue={
-                  Number.isNaN(field.state.value) ? '' : field.state.value
-                }
-                onBlur={(event) => {
-                  // A change before hydration never reaches the form
-                  // state. The blur syncs the input value as a catch.
-                  field.handleChange(event.target.valueAsNumber)
-                  field.handleBlur()
-                }}
-                onChange={(event) =>
-                  field.handleChange(event.target.valueAsNumber)
-                }
-              />
-              {issue ? (
-                <p className="text-destructive text-sm">{issue.message}</p>
-              ) : null}
-            </div>
-          )
-        }}
+      <form.Field name="points" validators={{ onChange: pointsSchema }}>
+        {renderPointsField}
       </form.Field>
       <form.Field name="slots" mode="array">
         {(slotsField) => {
           const slots = slotsField.state.value
           return (
             <div className="grid gap-2">
-              {slots.map((_, index) => (
+              {/* The key is the stable slot id, not the index. A
+              remove of a row before the last would otherwise leave
+              the DOM rows out of sync with the form state. */}
+              {slots.map((slot, index) => (
                 <div
-                  key={index}
+                  key={slot.id}
                   data-testid="answer-slot-row"
                   className="grid gap-2 rounded border p-3"
                 >
@@ -443,7 +384,11 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
                 variant="outline"
                 disabled={slots.length >= MAX_MULTI_TEXT_SLOTS}
                 onClick={() =>
-                  slotsField.pushValue({ slotLabel: '', expectedAnswer: '' })
+                  slotsField.pushValue({
+                    id: crypto.randomUUID(),
+                    slotLabel: '',
+                    expectedAnswer: '',
+                  })
                 }
               >
                 Add slot
