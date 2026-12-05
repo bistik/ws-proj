@@ -245,11 +245,9 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
 // changed the first requirement of twenty slots to ten.
 const MAX_MULTI_TEXT_SLOTS = 10
 
-// The initial slot of the form. The id is a stable React key for the
-// row. It is a constant, because TanStack Form replaces the values
-// with the defaultValues on a re-render while the form is untouched.
-// A new id on every render would keep that reset active and remount
-// the rows, so the typed values would drop out of the DOM.
+// The initial slot of the form. The id is the stable React key of
+// the row. It is constant, because TanStack Form resets the values
+// to defaultValues while the form is untouched, so rows would remount.
 const INITIAL_SLOT = { id: 'initial', slotLabel: '', expectedAnswer: '' }
 
 // The form of the multi text tab. It sends one answer slot per text
