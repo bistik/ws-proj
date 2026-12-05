@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
 
 import { signUp } from '../sign-up'
 import { ADMIN_URL, API_URL } from '../urls'
