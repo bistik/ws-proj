@@ -1517,7 +1517,6 @@ describe("option updates", () => {
   ) {
     const res = await app.request(
       authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
-        position: 1,
         questionType,
         promptText: "Pick the right option",
         points: 1,
