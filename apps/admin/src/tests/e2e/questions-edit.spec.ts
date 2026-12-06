@@ -179,7 +179,7 @@ test('shows the breadcrumb with the worksheet link, the question link, and the t
 
   // The title is the last crumb. It is plain text, not a link.
   await expect(nav).toContainText('E2E Edit Breadcrumb Prompt')
-  expect(
+  await expect(
     nav.getByRole('link', {
       name: 'E2E Edit Breadcrumb Prompt',
       exact: true,
@@ -341,5 +341,5 @@ test('shows a note instead of the form for a question of another type', async ({
   await page.goto(editUrl(worksheet.id, question.id))
 
   await expect(page.getByText(/separate issue/i)).toBeVisible()
-  expect(submitButton(page)).toHaveCount(0)
+  await expect(submitButton(page)).toHaveCount(0)
 })
