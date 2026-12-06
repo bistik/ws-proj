@@ -1265,3 +1265,232 @@ describe("unique active position", () => {
     );
   });
 });
+
+/**
+ * Answer slot update tests of issue #61.
+ *
+ * The PATCH endpoint accepts an optional answerSlots array for text
+ * questions. The body must list every active slot of the question,
+ * keyed by slotIndex. The update writes slot_label and expected_answer
+ * of the matched rows. slot_index, question_id, and created_at stay
+ * unchanged.
+ */
+describe("answer slot updates", () => {
+  // Create one multi text question with two slots. Return the response
+  // body.
+  async function createTwoSlotQuestion(token: string, worksheetId: string) {
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
+        position: 1,
+        questionType: "multi_text",
+        promptText: "Fill the gaps",
+        points: 1,
+        answerSlots: [
+          { slotIndex: 1, slotLabel: "Label 1", expectedAnswer: "Expected 1" },
+          { slotIndex: 2, slotLabel: "Label 2", expectedAnswer: "Expected 2" },
+        ],
+      }),
+      undefined,
+      env,
+    );
+    expect(res.status, "create must build the two slot question").toBe(201);
+    return res.json<Question>();
+  }
+
+  // Fetch the owner view of one question.
+  async function getOwnerView(
+    token: string,
+    worksheetId: string,
+    questionId: string,
+  ) {
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheetId}/questions/${questionId}`,
+        "GET",
+        token,
+      ),
+      undefined,
+      env,
+    );
+    expect(res.status, "owner view must answer 200").toBe(200);
+    return res.json<Question>();
+  }
+
+  test("updates the labels and expected answers of the slots", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createTwoSlotQuestion(user.token, worksheet.id);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          answerSlots: [
+            { slotIndex: 1, slotLabel: "New label 1", expectedAnswer: "New 1" },
+            { slotIndex: 2, slotLabel: "New label 2", expectedAnswer: "New 2" },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    // The slot rows keep their identity and slot_index.
+    expect(body.answerSlots).toHaveLength(2);
+    expect(body.answerSlots[0].id).toBe(question.answerSlots[0].id);
+    expect(body.answerSlots[0].slotIndex).toBe(1);
+    expect(body.answerSlots[0].slotLabel).toBe("New label 1");
+    expect(body.answerSlots[0].expectedAnswer).toBe("New 1");
+    expect(body.answerSlots[1].id).toBe(question.answerSlots[1].id);
+    expect(body.answerSlots[1].slotIndex).toBe(2);
+    expect(body.answerSlots[1].slotLabel).toBe("New label 2");
+    expect(body.answerSlots[1].expectedAnswer).toBe("New 2");
+
+    // The owner view shows the new values after the update.
+    const view = await getOwnerView(user.token, worksheet.id, question.id);
+    expect(view.answerSlots[0].slotLabel).toBe("New label 1");
+    expect(view.answerSlots[0].expectedAnswer).toBe("New 1");
+    expect(view.answerSlots[1].slotLabel).toBe("New label 2");
+    expect(view.answerSlots[1].expectedAnswer).toBe("New 2");
+  });
+
+  test("sets a slot label and an expected answer back to null", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+    expect(question.answerSlots[0].slotLabel).toBe("Answer");
+    expect(question.answerSlots[0].expectedAnswer).toBe("Expected 1");
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          answerSlots: [{ slotIndex: 1, slotLabel: null, expectedAnswer: null }],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.answerSlots[0].slotLabel).toBeNull();
+    expect(body.answerSlots[0].expectedAnswer).toBeNull();
+
+    const view = await getOwnerView(user.token, worksheet.id, question.id);
+    expect(view.answerSlots[0].slotLabel).toBeNull();
+    expect(view.answerSlots[0].expectedAnswer).toBeNull();
+  });
+
+  test("rejects unknown, missing, or duplicate slot indexes", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createTwoSlotQuestion(user.token, worksheet.id);
+
+    const cases: Array<[string, unknown[]]> = [
+      ["unknown slotIndex", [{ slotIndex: 3, slotLabel: "X" }]],
+      [
+        "missing slotIndex",
+        [{ slotIndex: 1, slotLabel: "Only slot one" }],
+      ],
+      [
+        "duplicate slotIndex",
+        [
+          { slotIndex: 1, slotLabel: "First" },
+          { slotIndex: 1, slotLabel: "Second" },
+        ],
+      ],
+    ];
+
+    for (const [reason, answerSlots] of cases) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+          "PATCH",
+          user.token,
+          { answerSlots },
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, reason).toBe(400);
+
+      // A rejected update changes nothing.
+      const view = await getOwnerView(user.token, worksheet.id, question.id);
+      expect(view.answerSlots[0].slotLabel, reason).toBe("Label 1");
+      expect(view.answerSlots[0].expectedAnswer, reason).toBe("Expected 1");
+      expect(view.answerSlots[1].slotLabel, reason).toBe("Label 2");
+      expect(view.answerSlots[1].expectedAnswer, reason).toBe("Expected 2");
+    }
+  });
+
+  test("rejects answer slots on a choice question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        position: 1,
+        questionType: "single_choice",
+        promptText: "Pick one",
+        points: 1,
+        options: [
+          { label: "1", position: 1, isCorrect: false },
+          { label: "2", position: 2, isCorrect: true },
+        ],
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const question = await createRes.json<Question>();
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          answerSlots: [{ slotIndex: 1, slotLabel: "No slot here" }],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects answer slot updates from a user who does not own the worksheet", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+    const question = await createQuestion(alice.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        bob.token,
+        {
+          answerSlots: [{ slotIndex: 1, slotLabel: "Bob label" }],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+
+    // A rejected update changes nothing.
+    const view = await getOwnerView(alice.token, worksheet.id, question.id);
+    expect(view.answerSlots[0].slotLabel).toBe("Answer");
+    expect(view.answerSlots[0].expectedAnswer).toBe("Expected 1");
+  });
+});

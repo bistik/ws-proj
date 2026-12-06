@@ -121,14 +121,24 @@ export const CreateQuestionInputSchema = z
 // Type of one parsed create request body.
 export type CreateQuestionInput = z.infer<typeof CreateQuestionInputSchema>;
 
-// Request body of the update endpoint. Every field is optional. Options
-// and answer slots are not updatable.
+// One answer slot in an update request body. The rules are the same
+// as in the create endpoint.
+export const UpdateAnswerSlotInputSchema = QuestionAnswerSlotInputSchema;
+
+// Request body of the update endpoint. Every field is optional. The
+// answer slots of a text question are replaceable as a whole: the body
+// must list every active slot, keyed by slot_index. Options are not
+// updatable.
 export const UpdateQuestionInputSchema = z
   .object({
     position: z.number().int().min(1).optional().openapi({ example: 2 }),
     promptText: z.string().nullable().optional(),
     promptImageUrl: z.string().nullable().optional(),
     points: z.number().int().min(0).optional().openapi({ example: 5 }),
+    // max 20: the cap mirrors the create endpoint. Each slot UPDATE is
+    // a separate statement that binds 4 parameters, so the D1
+    // bound-parameter limit per statement does not constrain the length.
+    answerSlots: z.array(UpdateAnswerSlotInputSchema).max(20).optional(),
   })
   .openapi("UpdateQuestionInput");
 
