@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
-import { API_URL } from './auth'
+import { API_URL } from '#/lib/auth'
 
 // One submission row of the submissions list.
 export type Submission = {
