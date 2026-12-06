@@ -6,10 +6,10 @@
  * soft-deleted. The routes check the worksheet owner before they call
  * these functions.
  *
- * Options and answer slots have no own endpoints. They are written only
- * at question creation. The rows are immutable. The insert of a
- * question writes all three tables in one D1 batch, so the rows commit
- * together or not at all.
+ * Options have no own endpoints. They are written only at question
+ * creation. The rows are immutable. Every write that touches a
+ * question and its answer slots runs in one D1 batch, so the rows
+ * commit together or not at all.
  */
 
 import { and, eq, isNull } from "drizzle-orm";
@@ -114,12 +114,60 @@ export type UpdateQuestionInput = {
   points?: number;
 };
 
+export type UpdateAnswerSlotInput = {
+  slotIndex: number;
+  slotLabel: string | null;
+  expectedAnswer: string | null;
+};
+
+// Update the scalar fields of one question and the labels and
+// expected answers of its answer slots in one D1 batch. The writes
+// commit together or not at all. Returns undefined when the question
+// row is missing or soft-deleted.
+export async function updateQuestionWithSlots(
+  db: Db,
+  input: UpdateQuestionInput,
+  slots: UpdateAnswerSlotInput[],
+): Promise<QuestionRow | undefined> {
+  const questionUpdate = buildQuestionUpdate(db, input);
+  // Drizzle types a filtered UPDATE as an Omit of the builder, so the
+  // cast to the batch tuple type is required.
+  const statements = [
+    questionUpdate,
+    ...slots.map((slot) =>
+      db
+        .update(questionAnswerSlots)
+        .set({
+          slotLabel: slot.slotLabel,
+          expectedAnswer: slot.expectedAnswer,
+        })
+        .where(
+          and(
+            eq(questionAnswerSlots.questionId, input.id),
+            eq(questionAnswerSlots.slotIndex, slot.slotIndex),
+          ),
+        ),
+    ),
+  ] as unknown as [typeof questionUpdate, ...BatchItem<"sqlite">[]];
+
+  const [questionRows] = await db.batch(statements);
+  const [row] = questionRows;
+  return row;
+}
+
 // Update one active question inside one worksheet. Only the scalar
 // fields change. Options and answer slots stay unchanged.
 export async function updateQuestion(
   db: Db,
   input: UpdateQuestionInput,
 ): Promise<QuestionRow | undefined> {
+  const [row] = await buildQuestionUpdate(db, input);
+  return row;
+}
+
+// Build the UPDATE statement for the scalar fields of one active
+// question inside one worksheet.
+function buildQuestionUpdate(db: Db, input: UpdateQuestionInput) {
   const patch: Partial<typeof questions.$inferInsert> = {
     updatedAt: new Date(),
   };
@@ -136,7 +184,7 @@ export async function updateQuestion(
     patch.points = input.points;
   }
 
-  const [row] = await db
+  return db
     .update(questions)
     .set(patch)
     .where(
@@ -147,7 +195,6 @@ export async function updateQuestion(
       ),
     )
     .returning();
-  return row;
 }
 
 export type SoftDeleteQuestionInput = {

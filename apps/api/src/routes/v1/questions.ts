@@ -49,6 +49,7 @@ import {
   insertQuestion,
   softDeleteQuestion,
   updateQuestion,
+  updateQuestionWithSlots,
   type InsertQuestionInput,
 } from "../../db/question/mutate-question";
 import {
@@ -152,6 +153,17 @@ const pointsLocked = () =>
 // Throw 400. Used when the body sets a position that an active question
 // of the worksheet already uses.
 const duplicatePosition = () => httpError(400, "Position already in use");
+
+// Throw 400. Used when the body sends answerSlots for a choice
+// question. Choice questions have no answer slots.
+const answerSlotsNotAllowed = () =>
+  httpError(400, "Choice questions have no answer slots");
+
+// Throw 400. Used when the body does not list the active slots of the
+// question exactly once. The slots are replaced as a whole, so the
+// body must match them by slot_index.
+const invalidAnswerSlots = (reason: string) =>
+  httpError(400, `Invalid answer slots: ${reason}`);
 
 // Detect a violation of the unique index of the active positions. D1
 // reports the index columns, and drizzle wraps the D1 error in a
@@ -420,7 +432,14 @@ const patchQuestionRoute = createRoute({
   summary: "Update one question of an owned worksheet",
   description:
     "Only the worksheet owner may update questions. The scalar fields " +
-    "change. Options and answer slots stay unchanged. The points " +
+    "change. The options stay unchanged. A text question (short_text, " +
+    "multi_text) also accepts answerSlots: the body must list every " +
+    "active slot of the question, keyed by slot_index. The update " +
+    "writes the slot label and the expected answer of the matched " +
+    "slot rows. slot_index, question_id, and created_at stay " +
+    "unchanged. A choice question rejects answerSlots with 400. The " +
+    "API does not regrade: already submitted answers keep their " +
+    "recorded result in question_submissions_answers. The points " +
     "become read-only after the first submission: a changed points " +
     "value answers 400 when the question has submissions. The same " +
     "points value stays allowed. The response is the owner view with " +
@@ -441,9 +460,11 @@ const patchQuestionRoute = createRoute({
     400: {
       description:
         "The body fails validation: a negative position, a negative " +
-        "points value, an invalid field type, a position that an active " +
-        "question already uses, or a changed points value of a question " +
-        "that already has submissions.",
+        "points value, an invalid field type, an answerSlots body that " +
+        "does not list every active slot of a text question exactly " +
+        "once, an unknown slot_index, answerSlots on a choice question, " +
+        "a position that an active question already uses, or a changed " +
+        "points value of a question that already has submissions.",
     },
     401: {
       description: "No authenticated session.",
@@ -490,11 +511,53 @@ questions.openapi(patchQuestionRoute, async (c) => {
     }
   }
 
+  // The answer slots are replaceable as a whole. The body must list
+  // every active slot of the question exactly once, keyed by
+  // slot_index. A choice question rejects answerSlots with 400.
+  const { answerSlots, ...scalarInput } = input;
+  if (answerSlots !== undefined) {
+    if (row.questionType === "single_choice" || row.questionType === "multiple_choice") {
+      throw answerSlotsNotAllowed();
+    }
+    const slots = await listQuestionAnswerSlots(db, id);
+    const activeIndexes = new Set(slots.map((slot) => slot.slotIndex));
+    const bodyIndexes = new Set<number>();
+    for (const slot of answerSlots) {
+      if (!activeIndexes.has(slot.slotIndex)) {
+        throw invalidAnswerSlots("unknown slot_index");
+      }
+      if (bodyIndexes.has(slot.slotIndex)) {
+        throw invalidAnswerSlots("duplicate slot_index");
+      }
+      bodyIndexes.add(slot.slotIndex);
+    }
+    if (bodyIndexes.size !== activeIndexes.size) {
+      throw invalidAnswerSlots("the body must list every active slot");
+    }
+  }
+
   // A changed position must not collide with an active question of the
   // worksheet. The unique index reports the collision as an error.
+  // The scalar write and the slot writes run in one D1 batch, so they
+  // commit together or not at all.
+  const slotInput =
+    answerSlots === undefined
+      ? undefined
+      : answerSlots.map((slot) => ({
+          slotIndex: slot.slotIndex,
+          slotLabel: slot.slotLabel ?? null,
+          expectedAnswer: slot.expectedAnswer ?? null,
+        }));
   let updated: QuestionRow | undefined;
   try {
-    updated = await updateQuestion(db, { id, worksheetId, ...input });
+    updated =
+      slotInput === undefined
+        ? await updateQuestion(db, { id, worksheetId, ...scalarInput })
+        : await updateQuestionWithSlots(
+            db,
+            { id, worksheetId, ...scalarInput },
+            slotInput,
+          );
   } catch (error) {
     if (isPositionConflict(error)) {
       throw duplicatePosition();
