@@ -14,7 +14,6 @@ import {
   questionSubmissionOptions,
   questionSubmissions,
   user,
-  worksheet,
   worksheetSubmissions,
 } from "../schema";
 import type { QuestionRow } from "../question/get-question";
@@ -105,13 +104,20 @@ export type ListSubmissionsOptions = {
   order: "asc" | "desc";
 };
 
+// One submission row plus the submitter name, read through the join
+// with the user table.
+export type SubmissionWithNameRow = {
+  submission: WorksheetSubmissionRow;
+  submitterName: string;
+};
+
 // List one page of submissions of one worksheet. Also count all of
 // them. The order sorts by created_at, with rowid as the tiebreaker.
 export async function listSubmissionsByWorksheet(
   db: Db,
   worksheetId: string,
   options: ListSubmissionsOptions,
-): Promise<{ rows: WorksheetSubmissionRow[]; total: number }> {
+): Promise<{ rows: SubmissionWithNameRow[]; total: number }> {
   const scope =
     options.forUserId === undefined
       ? eq(worksheetSubmissions.worksheetId, worksheetId)
@@ -120,51 +126,9 @@ export async function listSubmissionsByWorksheet(
           eq(worksheetSubmissions.userId, options.forUserId),
         );
 
-  // created_at has second precision. rowid breaks the tie of one
-  // second.
-  const orderBy =
-    options.order === "asc"
-      ? [asc(worksheetSubmissions.createdAt), sql`rowid asc`]
-      : [desc(worksheetSubmissions.createdAt), sql`rowid desc`];
-
-  const [rows, [countRow]] = await Promise.all([
-    db
-      .select()
-      .from(worksheetSubmissions)
-      .where(scope)
-      .orderBy(...orderBy)
-      .limit(options.limit)
-      .offset((options.page - 1) * options.limit),
-    db
-      .select({ count: sql<number>`count(*)` })
-      .from(worksheetSubmissions)
-      .where(scope),
-  ]);
-
-  return { rows, total: Number(countRow?.count ?? 0) };
-}
-
-// One submission row plus the worksheet title and the submitter name,
-// read through the join with the worksheet and user tables.
-export type OwnedSubmissionRow = {
-  submission: WorksheetSubmissionRow;
-  worksheetTitle: string;
-  submitterName: string;
-};
-
-// List one page of submissions to the active worksheets of one owner.
-// Also count all of them. The join keeps only the rows whose worksheet
-// belongs to the owner. The order sorts by created_at, with the
-// submission rowid as the tiebreaker.
-export async function listSubmissionsToOwnedWorksheets(
-  db: Db,
-  ownerId: string,
-  options: ListSubmissionsOptions,
-): Promise<{ rows: OwnedSubmissionRow[]; total: number }> {
-  const owned = and(eq(worksheet.userId, ownerId), isNull(worksheet.deletedAt));
-
   // created_at has second precision. The submission rowid breaks the
-  // tie of one second.
+  // tie of one second. The column is named because the join adds a
+  // second rowid source.
   const orderBy =
     options.order === "asc"
       ? [
@@ -180,21 +144,18 @@ export async function listSubmissionsToOwnedWorksheets(
     db
       .select({
         submission: worksheetSubmissions,
-        worksheetTitle: worksheet.title,
         submitterName: user.name,
       })
       .from(worksheetSubmissions)
-      .innerJoin(worksheet, eq(worksheetSubmissions.worksheetId, worksheet.id))
       .innerJoin(user, eq(worksheetSubmissions.userId, user.id))
-      .where(owned)
+      .where(scope)
       .orderBy(...orderBy)
       .limit(options.limit)
       .offset((options.page - 1) * options.limit),
     db
       .select({ count: sql<number>`count(*)` })
       .from(worksheetSubmissions)
-      .innerJoin(worksheet, eq(worksheetSubmissions.worksheetId, worksheet.id))
-      .where(owned),
+      .where(scope),
   ]);
 
   return { rows, total: Number(countRow?.count ?? 0) };

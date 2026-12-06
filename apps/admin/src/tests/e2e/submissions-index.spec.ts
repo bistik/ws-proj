@@ -40,7 +40,38 @@ async function submitSubmission(
   expect(res.status()).toBe(200)
 }
 
-test('lists the submissions to the worksheets of the user in a table', async ({
+test('lists the worksheets of the user and links each title to its submissions page', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Dana')
+  await createWorksheet(page.context(), 'History Quiz')
+  await createWorksheet(page.context(), 'Science Quiz')
+
+  await page.goto('/submissions')
+
+  const table = page.getByRole('table')
+  await expect(table).toBeVisible()
+  await expect(
+    table.getByRole('columnheader', { name: /title/i }),
+  ).toBeVisible()
+  await expect(
+    table.getByRole('columnheader', { name: /created/i }),
+  ).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'History Quiz' })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'Science Quiz' })).toBeVisible()
+
+  // The title opens the submissions page of that worksheet.
+  await page.getByRole('link', { name: 'History Quiz' }).click()
+  await expect(page).toHaveURL(/\/submissions\//)
+  await expect(
+    page.getByRole('heading', { name: 'History Quiz' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('table').getByRole('cell', { name: 'Science Quiz' }),
+  ).toBeHidden()
+})
+
+test('lists the submissions of the worksheet with the submitter, status, and submitted date', async ({
   browser,
   page,
 }) => {
@@ -56,13 +87,12 @@ test('lists the submissions to the worksheets of the user in a table', async ({
   const submissionB = await startSubmission(learnerB, worksheet.id)
   await submitSubmission(learnerB, worksheet.id, submissionB.id)
 
-  await page.goto('/submissions')
+  await page.goto(`/submissions/${worksheet.id}`)
 
-  const table = page.getByRole('table')
-  await expect(table).toBeVisible()
   await expect(
-    table.getByRole('columnheader', { name: /worksheet/i }),
+    page.getByRole('heading', { name: 'History Quiz' }),
   ).toBeVisible()
+  const table = page.getByRole('table')
   await expect(
     table.getByRole('columnheader', { name: /submitter/i }),
   ).toBeVisible()
@@ -75,86 +105,47 @@ test('lists the submissions to the worksheets of the user in a table', async ({
 
   const rowA = page.getByRole('row', { name: /Learner Amy/ })
   await expect(rowA).toBeVisible()
-  await expect(rowA.getByRole('cell', { name: 'History Quiz' })).toBeVisible()
   await expect(rowA.getByText(/in.?progress/i)).toBeVisible()
-
-  const rowB = page.getByRole('row', { name: /Learner Ben/ })
-  await expect(rowB).toBeVisible()
-  await expect(rowB.getByText(/graded/i)).toBeVisible()
-})
-
-test('shows the submitted date of a graded submission', async ({
-  browser,
-  page,
-}) => {
-  await signUp(page.context(), 'Owner Eli')
-  const worksheet = await createWorksheet(page.context(), 'Science Quiz')
-
-  const learner = await browser.newContext()
-  await signUp(learner, 'Learner Fay')
-  const submission = await startSubmission(learner, worksheet.id)
-  await submitSubmission(learner, worksheet.id, submission.id)
-
-  await page.goto('/submissions')
+  await expect(rowA.getByText('-')).toBeVisible()
 
   // The submitted date is a plain ISO prefix, like the created date
   // of the worksheets table. It matches the UTC date of today.
   const today = new Date().toISOString().slice(0, 10)
-  const row = page.getByRole('row', { name: /Learner Fay/ })
-  await expect(row).toBeVisible()
-  await expect(row.getByText(today)).toBeVisible()
+  const rowB = page.getByRole('row', { name: /Learner Ben/ })
+  await expect(rowB).toBeVisible()
+  await expect(rowB.getByText(/graded/i)).toBeVisible()
+  await expect(rowB.getByText(today)).toBeVisible()
 })
 
-test('shows only the submissions to the worksheets of the signed-in user', async ({
+test('shows only the submissions of the opened worksheet', async ({
   browser,
   page,
 }) => {
-  // The second owner lives in a separate context, so the two
-  // sessions never share cookies.
-  const otherOwner = await browser.newContext()
-  await signUp(otherOwner, 'Owner Gus')
-  const foreignWorksheet = await createWorksheet(otherOwner, 'Foreign Worksheet')
-  const foreignLearner = await browser.newContext()
-  await signUp(foreignLearner, 'Learner Hal')
-  await startSubmission(foreignLearner, foreignWorksheet.id)
-  await foreignLearner.close()
-  await otherOwner.close()
-
   await signUp(page.context(), 'Owner Ivy')
-  const ownWorksheet = await createWorksheet(page.context(), 'Owned Worksheet')
-  const ownLearner = await browser.newContext()
-  await signUp(ownLearner, 'Learner Jo')
-  await startSubmission(ownLearner, ownWorksheet.id)
+  const worksheetA = await createWorksheet(page.context(), 'History Quiz')
+  const worksheetB = await createWorksheet(page.context(), 'Science Quiz')
 
-  await page.goto('/submissions')
+  const learnerA = await browser.newContext()
+  await signUp(learnerA, 'Learner Amy')
+  await startSubmission(learnerA, worksheetA.id)
+
+  const learnerB = await browser.newContext()
+  await signUp(learnerB, 'Learner Ben')
+  await startSubmission(learnerB, worksheetB.id)
+
+  await page.goto(`/submissions/${worksheetA.id}`)
 
   const table = page.getByRole('table')
-  await expect(
-    table.getByRole('cell', { name: 'Owned Worksheet' }),
-  ).toBeVisible()
-  await expect(
-    table.getByRole('cell', { name: 'Foreign Worksheet' }),
-  ).toBeHidden()
+  await expect(table.getByRole('cell', { name: 'Learner Amy' })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'Learner Ben' })).toBeHidden()
 })
 
-test('hides a submission made by the user to a foreign worksheet', async ({
-  browser,
-  page,
-}) => {
-  const otherOwner = await browser.newContext()
-  await signUp(otherOwner, 'Owner Kit')
-  const foreignWorksheet = await createWorksheet(otherOwner, 'Foreign Worksheet')
+test('shows a not-found state for an unknown worksheet', async ({ page }) => {
+  await signUp(page.context(), 'Owner Kit')
 
-  await signUp(page.context(), 'Owner Lee')
-  // The owner acts as a learner on the foreign worksheet. This is a
-  // submission made by the user, not one to the worksheets of the user.
-  await startSubmission(page.context(), foreignWorksheet.id)
+  await page.goto('/submissions/does-not-exist')
 
-  await page.goto('/submissions')
-
-  const table = page.getByRole('table')
-  await expect(table).toBeVisible()
   await expect(
-    table.getByRole('cell', { name: 'Foreign Worksheet' }),
-  ).toBeHidden()
+    page.getByRole('heading', { name: 'Worksheet not found' }),
+  ).toBeVisible()
 })

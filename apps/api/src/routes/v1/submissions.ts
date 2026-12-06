@@ -16,10 +16,8 @@ import {
   listSubmissionAnswerRows,
   listSubmissionOptionRows,
   listSubmissionsByWorksheet,
-  listSubmissionsToOwnedWorksheets,
   listViewQuestions,
   sumScoreAwarded,
-  type OwnedSubmissionRow,
   type QuestionOptionGradeRow,
   type QuestionSlotGradeRow,
   type SubmissionAnswerRow,
@@ -48,7 +46,6 @@ import {
   ListQuerySchema,
 } from "../../schemas/v1/worksheet";
 import {
-  OwnedSubmissionListSchema,
   ResultViewSchema,
   SaveAnswerInputSchema,
   SubmissionHeaderSchema,
@@ -56,7 +53,6 @@ import {
   SubmissionQuestionIdParamsSchema,
   SubmitInputSchema,
   ViewQuestionSchema,
-  type OwnedSubmissionJson,
   type ResultViewJson,
   type SubmissionHeaderJson,
   type SubmissionStatus,
@@ -117,16 +113,6 @@ function toHeaderJson(row: WorksheetSubmissionRow): SubmissionHeaderJson {
     updatedAt: row.updatedAt.toISOString(),
     submittedAt: row.submittedAt?.toISOString() ?? null,
     gradedAt: row.gradedAt?.toISOString() ?? null,
-  };
-}
-
-// Convert one joined owned submission row to JSON. The header part
-// matches toHeaderJson.
-function toOwnedSubmissionJson(row: OwnedSubmissionRow): OwnedSubmissionJson {
-  return {
-    ...toHeaderJson(row.submission),
-    worksheetTitle: row.worksheetTitle,
-    submitterName: row.submitterName,
   };
 }
 
@@ -314,7 +300,8 @@ const listSubmissionsRoute = createRoute({
   description:
     "The worksheet owner sees all submissions of the worksheet. Every " +
     "other user sees the own submissions only. One attempt per " +
-    "worksheet, so one user holds at most one row.",
+    "worksheet, so one user holds at most one row. Each row holds the " +
+    "submitter name.",
   security,
   request: { params: WorksheetIdParamsSchema, query: ListQuerySchema },
   responses: {
@@ -354,46 +341,15 @@ submissions.openapi(listSubmissionsRoute, async (c) => {
     order,
   });
   return c.json(
-    { submissions: rows.map(toHeaderJson), page, limit, total },
-    200,
-  );
-});
-
-const listOwnedSubmissionsRoute = createRoute({
-  method: "get",
-  path: "/submissions",
-  tags: ["submissions"],
-  summary: "List the submissions to the worksheets of the user",
-  description:
-    "Every submission to an active worksheet of the authenticated " +
-    "user. Submissions made by the user to the worksheets of other " +
-    "users do not appear. One row holds the worksheet title and the " +
-    "submitter name.",
-  security,
-  request: { query: ListQuerySchema },
-  responses: {
-    200: {
-      description: "One page of submissions.",
-      content: { "application/json": { schema: OwnedSubmissionListSchema } },
+    {
+      submissions: rows.map(({ submission, submitterName }) => ({
+        ...toHeaderJson(submission),
+        submitterName,
+      })),
+      page,
+      limit,
+      total,
     },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-submissions.openapi(listOwnedSubmissionsRoute, async (c) => {
-  const { page, limit, order } = c.req.valid("query");
-  const db = c.get("db");
-
-  const { rows, total } = await listSubmissionsToOwnedWorksheets(
-    db,
-    c.get("userId"),
-    { page, limit, order },
-  );
-  return c.json(
-    { submissions: rows.map(toOwnedSubmissionJson), page, limit, total },
     200,
   );
 });
