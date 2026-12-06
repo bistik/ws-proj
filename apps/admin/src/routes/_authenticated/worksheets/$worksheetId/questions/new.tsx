@@ -7,6 +7,12 @@ import { z } from 'zod'
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
+import {
+  pointsSchema,
+  promptSchema,
+  renderPointsField,
+  renderPromptField,
+} from '#/components/questions/question-fields'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
@@ -31,17 +37,6 @@ const TABS = [
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
-
-// The API also allows no prompt, but the form requires one. Trim
-// first, then at least 1 character.
-const promptSchema = z.string().trim().min(1, 'Enter a prompt.')
-
-// Same rules as the API points: a whole number, 0 or more. The type
-// message covers a cleared field, which sends NaN.
-const pointsSchema = z
-  .number({ message: 'Enter a number.' })
-  .int('Points must be a whole number.')
-  .min(0, 'Points must be 0 or more.')
 
 // The tab bar, like the ARIA tab pattern: one tab button per
 // question type, aria-selected on the active one.
@@ -70,63 +65,6 @@ function TabBar({
           {tab.label}
         </button>
       ))}
-    </div>
-  )
-}
-
-// The prompt text field body. Shared by the question forms, so the
-// next question type does not copy it.
-function renderPromptField(field: AnyFieldApi) {
-  const issue = field.state.meta.errors.at(0)
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor="prompt">Prompt text</Label>
-      <Input
-        id="prompt"
-        name="prompt"
-        onBlur={(event) => {
-          // A change before hydration never reaches the form
-          // state. The blur syncs the input value as a catch.
-          field.handleChange(event.target.value)
-          field.handleBlur()
-        }}
-        onChange={(event) => field.handleChange(event.target.value)}
-      />
-      {issue ? (
-        <p className="text-destructive text-sm">{issue.message}</p>
-      ) : null}
-    </div>
-  )
-}
-
-// The points field body. Shared by the question forms, so the next
-// question type does not copy it.
-function renderPointsField(field: AnyFieldApi) {
-  const issue = field.state.meta.errors.at(0)
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor="points">Points</Label>
-      <Input
-        id="points"
-        name="points"
-        type="number"
-        min={0}
-        step={1}
-        // A cleared field keeps NaN in the form state for the
-        // zod type check. Render an empty string instead, so
-        // React does not write NaN into the DOM.
-        defaultValue={Number.isNaN(field.state.value) ? '' : field.state.value}
-        onBlur={(event) => {
-          // A change before hydration never reaches the form
-          // state. The blur syncs the input value as a catch.
-          field.handleChange(event.target.valueAsNumber)
-          field.handleBlur()
-        }}
-        onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-      />
-      {issue ? (
-        <p className="text-destructive text-sm">{issue.message}</p>
-      ) : null}
     </div>
   )
 }
