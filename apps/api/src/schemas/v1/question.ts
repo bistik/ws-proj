@@ -125,10 +125,23 @@ export type CreateQuestionInput = z.infer<typeof CreateQuestionInputSchema>;
 // as in the create endpoint.
 export const UpdateAnswerSlotInputSchema = QuestionAnswerSlotInputSchema;
 
+// One option in an update request body. The label rule is the same as
+// in the create endpoint. The body keys the option rows by id, so the
+// id is required. The row keeps its position.
+export const UpdateQuestionOptionInputSchema = z.object({
+  id: z.string().openapi({
+    example: "0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0",
+    description: "Id of the option row. It must be an option of the question.",
+  }),
+  label: z.string().min(1).openapi({ example: "Option A" }),
+  isCorrect: z.boolean(),
+});
+
 // Request body of the update endpoint. Every field is optional. The
 // answer slots of a text question are replaceable as a whole: the body
-// must list every active slot, keyed by slot_index. Options are not
-// updatable.
+// must list every active slot, keyed by slot_index. The options of a
+// choice question are updatable in place: the body must list every
+// active option, keyed by id.
 export const UpdateQuestionInputSchema = z
   .object({
     position: z.number().int().min(1).optional().openapi({ example: 2 }),
@@ -139,6 +152,10 @@ export const UpdateQuestionInputSchema = z
     // a separate statement that binds 4 parameters, so the D1
     // bound-parameter limit per statement does not constrain the length.
     answerSlots: z.array(UpdateAnswerSlotInputSchema).max(20).optional(),
+    // max 20: the cap mirrors the create endpoint. Each option UPDATE
+    // is a separate statement that binds 4 parameters, so the D1
+    // bound-parameter limit per statement does not constrain the length.
+    options: z.array(UpdateQuestionOptionInputSchema).max(20).optional(),
   })
   .openapi("UpdateQuestionInput");
 
