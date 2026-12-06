@@ -6,10 +6,10 @@
  * soft-deleted. The routes check the worksheet owner before they call
  * these functions.
  *
- * Options and answer slots have no own endpoints. They are written only
- * at question creation. The rows are immutable. The insert of a
- * question writes all three tables in one D1 batch, so the rows commit
- * together or not at all.
+ * Options have no own endpoints. They are written only at question
+ * creation. The rows are immutable. The insert of a question writes
+ * all three tables in one D1 batch, so the rows commit together or not
+ * at all.
  */
 
 import { and, eq, isNull } from "drizzle-orm";
@@ -113,6 +113,42 @@ export type UpdateQuestionInput = {
   promptImageUrl?: string | null;
   points?: number;
 };
+
+export type UpdateAnswerSlotInput = {
+  slotIndex: number;
+  slotLabel: string | null;
+  expectedAnswer: string | null;
+};
+
+// Write the label and the expected answer of the matched slot rows of
+// one question in one D1 batch. slot_index, question_id, and
+// created_at stay unchanged.
+export async function updateAnswerSlots(
+  db: Db,
+  questionId: string,
+  slots: UpdateAnswerSlotInput[],
+): Promise<void> {
+  if (slots.length === 0) {
+    return;
+  }
+  // Drizzle types a filtered UPDATE as an Omit of the builder, so the
+  // cast to the batch tuple type is required.
+  const statements = slots.map((slot) =>
+    db
+      .update(questionAnswerSlots)
+      .set({
+        slotLabel: slot.slotLabel,
+        expectedAnswer: slot.expectedAnswer,
+      })
+      .where(
+        and(
+          eq(questionAnswerSlots.questionId, questionId),
+          eq(questionAnswerSlots.slotIndex, slot.slotIndex),
+        ),
+      ),
+  ) as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]];
+  await db.batch(statements);
+}
 
 // Update one active question inside one worksheet. Only the scalar
 // fields change. Options and answer slots stay unchanged.
