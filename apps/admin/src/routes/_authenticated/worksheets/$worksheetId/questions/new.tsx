@@ -648,13 +648,8 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
 
 // At least one option must be correct. The API also rejects other
 // counts, but the form checks before the request goes out. The
-// check runs per checkbox field, so a checkbox write clears the
-// message.
-const hasCorrectOptionValidator = ({
-  fieldApi,
-}: {
-  fieldApi: AnyFieldApi
-}) => {
+// check runs per checkbox field, so a checkbox write clears the message.
+const hasCorrectOptionValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
   const options = fieldApi.form.getFieldValue('options')
   const correctCount = options.filter(
     (option: { isCorrect: boolean }) => option.isCorrect,
@@ -779,11 +774,9 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
                     }}
                   </form.Field>
                   <div className="flex items-center gap-2">
-                    {/* One checkbox per row. The rows are
-                    independent, so the change writes only the
-                    clicked row. The write goes through the form,
-                    because the array field state does not re-render
-                    on nested changes. */}
+                    {/* One checkbox per row. The change writes only the
+                    clicked row. The write goes through the form, because
+                    the array field state does not re-render on changes. */}
                     <form.Field
                       name={`options[${index}].isCorrect`}
                       validators={{
@@ -819,10 +812,9 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
                   </Button>
                 </div>
               ))}
-              {/* One message for the whole checkbox group. A
-              checkbox write sets or clears the error on every row,
-              so the first row holds the group error. The form keeps
-              at least two options, so that row always exists. */}
+              {/* One message for the whole checkbox group. A write
+              sets or clears the error on every row, so the first row
+              holds the group error. That row always exists. */}
               <form.Subscribe
                 selector={(state) =>
                   state.fieldMeta['options[0].isCorrect']?.errors.at(0)
