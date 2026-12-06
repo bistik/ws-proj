@@ -14,13 +14,13 @@ export function Navbar({ user }: { user: User }) {
       <nav className="flex gap-6">
         <Link
           to="/worksheets"
-          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           Worksheets
         </Link>
         <Link
           to="/submissions"
-          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           Submissions
         </Link>
@@ -28,7 +28,7 @@ export function Navbar({ user }: { user: User }) {
       <details className="relative justify-self-end">
         <summary
           role="button"
-          className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-neutral-200 text-sm font-medium"
+          className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-neutral-200 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {user.image ? (
             <img src={user.image} alt="" className="h-9 w-9 rounded-full" />
