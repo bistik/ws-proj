@@ -784,3 +784,245 @@ test('shows a generic error and keeps the single choice values when the request 
   ).toHaveValue('Offline Option 1')
   await expect(page).toHaveURL(questionsUrl(worksheet.id))
 })
+
+// Opens the multiple choice tab of the add question page.
+function multipleChoiceTab(page: Page) {
+  return page.getByRole('tab', { name: /multiple choice/i })
+}
+
+// Marks one option as correct with its checkbox. Multiple choice
+// allows more than one correct option.
+async function checkOptionCorrect(page: Page, index: number) {
+  await optionRows(page)
+    .nth(index)
+    .getByLabel(/correct/i)
+    .check()
+}
+
+// Opens the multiple choice tab and waits for the form to mount.
+// The tab click needs a hydrated page, else the switch never
+// happens. The two initial options are the mount signal of the form.
+async function openMultipleChoiceTab(page: Page) {
+  await waitForHydration(page)
+  await multipleChoiceTab(page).click()
+  await expect(optionRows(page)).toHaveCount(2)
+  await waitForHydration(page)
+}
+
+test('rejects an empty prompt on the multiple choice tab without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Empty Prompt')
+  const worksheet = await createWorksheet(context, 'Multiple Empty Worksheet')
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+  await submitButton(page).click()
+
+  await expect(page.getByText(/enter a prompt/i)).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('rejects a multiple choice submit with no correct option without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple No Correct')
+  const worksheet = await createWorksheet(
+    context,
+    'Multiple No Correct Worksheet',
+  )
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+  await promptField(page).fill('E2E Multiple No Correct Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/at least one|mark one|select one|one correct/i),
+  ).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('shows an inline error for an empty option label on the multiple choice tab', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Empty Label')
+  const worksheet = await createWorksheet(
+    context,
+    'Multiple Empty Label Worksheet',
+  )
+  const posts = await trackPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+  await promptField(page).fill('E2E Multiple Empty Label Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await checkOptionCorrect(page, 0)
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/enter.*label|label.*required|cannot be empty/i),
+  ).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
+test('keeps two options when the remove action runs on the multiple choice tab', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Min Options')
+  const worksheet = await createWorksheet(context, 'Multiple Min Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+
+  await expect(optionRows(page)).toHaveCount(2)
+  // The remove control gives no way to drop below two options.
+  await expect(
+    page.getByRole('button', { name: /remove/i }).first(),
+  ).toBeDisabled()
+
+  await addOptionButton(page).click()
+  await expect(optionRows(page)).toHaveCount(3)
+
+  await page
+    .getByRole('button', { name: /remove/i })
+    .first()
+    .click()
+  await expect(optionRows(page)).toHaveCount(2)
+  await expect(
+    page.getByRole('button', { name: /remove/i }).first(),
+  ).toBeDisabled()
+})
+
+test('stops at twenty options when the add action runs on the multiple choice tab', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Max Options')
+  const worksheet = await createWorksheet(context, 'Multiple Max Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+
+  for (let i = 0; i < 18; i += 1) {
+    await addOptionButton(page).click()
+  }
+  await expect(optionRows(page)).toHaveCount(20)
+
+  // The add control gives no way to grow past twenty options.
+  await expect(addOptionButton(page)).toBeDisabled()
+  await expect(optionRows(page)).toHaveCount(20)
+})
+
+test('creates a multiple choice question with three options, confirms with a toast, and redirects to the worksheet page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Happy')
+  const worksheet = await createWorksheet(context, 'Multiple Happy Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+  await promptField(page).fill('E2E Multiple Choice Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+
+  await addOptionButton(page).click()
+  await fillOption(page, 2, 'Option 3')
+  await checkOptionCorrect(page, 0)
+  await checkOptionCorrect(page, 1)
+
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.questions).toHaveLength(1)
+  expect(body.questions[0]).toMatchObject({
+    questionType: 'multiple_choice',
+    promptText: 'E2E Multiple Choice Prompt',
+    points: 1,
+    position: 1,
+  })
+  expect(body.questions[0].options).toHaveLength(3)
+  expect(body.questions[0].options).toMatchObject([
+    { label: 'Option 1', position: 1, isCorrect: true },
+    { label: 'Option 2', position: 2, isCorrect: true },
+    { label: 'Option 3', position: 3, isCorrect: false },
+  ])
+})
+
+test('disables the submit button and sends only one request during a multiple choice double submit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Double')
+  const worksheet = await createWorksheet(context, 'Multiple Double Worksheet')
+  const posts = await trackPosts(page, 750)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+  await promptField(page).fill('E2E Multiple Double Prompt')
+  await fillOption(page, 0, 'Option 1')
+  await fillOption(page, 1, 'Option 2')
+  await checkOptionCorrect(page, 0)
+  const button = submitButton(page)
+
+  // Two clicks in the same tick, before React re-renders with
+  // disabled. The isSubmitting guard, not the state, blocks the second.
+  await button.evaluate((el) => {
+    const target = el as HTMLButtonElement
+    target.click()
+    target.click()
+  })
+
+  await expect(button).toBeDisabled()
+  await expect(page.getByTestId('add-question-spinner')).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  expect(posts.count).toBe(1)
+})
+
+test('shows a generic error and keeps the multiple choice values when the request fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multiple Offline')
+  const worksheet = await createWorksheet(context, 'Multiple Offline Worksheet')
+  await abortPosts(page)
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultipleChoiceTab(page)
+  await promptField(page).fill('E2E Multiple Offline Prompt')
+  await fillOption(page, 0, 'Offline Option 1')
+  await fillOption(page, 1, 'Offline Option 2')
+  await checkOptionCorrect(page, 0)
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue('E2E Multiple Offline Prompt')
+  await expect(
+    optionRows(page)
+      .nth(0)
+      .getByLabel(/option label/i),
+  ).toHaveValue('Offline Option 1')
+  await expect(page).toHaveURL(questionsUrl(worksheet.id))
+})
