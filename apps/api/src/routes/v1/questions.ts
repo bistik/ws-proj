@@ -48,8 +48,8 @@ import { httpError } from "../../http-error";
 import {
   insertQuestion,
   softDeleteQuestion,
-  updateAnswerSlots,
   updateQuestion,
+  updateQuestionWithSlots,
   type InsertQuestionInput,
 } from "../../db/question/mutate-question";
 import {
@@ -538,9 +538,26 @@ questions.openapi(patchQuestionRoute, async (c) => {
 
   // A changed position must not collide with an active question of the
   // worksheet. The unique index reports the collision as an error.
+  // The scalar write and the slot writes run in one D1 batch, so they
+  // commit together or not at all.
+  const slotInput =
+    answerSlots === undefined
+      ? undefined
+      : answerSlots.map((slot) => ({
+          slotIndex: slot.slotIndex,
+          slotLabel: slot.slotLabel ?? null,
+          expectedAnswer: slot.expectedAnswer ?? null,
+        }));
   let updated: QuestionRow | undefined;
   try {
-    updated = await updateQuestion(db, { id, worksheetId, ...scalarInput });
+    updated =
+      slotInput === undefined
+        ? await updateQuestion(db, { id, worksheetId, ...scalarInput })
+        : await updateQuestionWithSlots(
+            db,
+            { id, worksheetId, ...scalarInput },
+            slotInput,
+          );
   } catch (error) {
     if (isPositionConflict(error)) {
       throw duplicatePosition();
@@ -549,18 +566,6 @@ questions.openapi(patchQuestionRoute, async (c) => {
   }
   if (!updated) {
     throw questionNotFound();
-  }
-
-  if (answerSlots !== undefined) {
-    await updateAnswerSlots(
-      db,
-      id,
-      answerSlots.map((slot) => ({
-        slotIndex: slot.slotIndex,
-        slotLabel: slot.slotLabel ?? null,
-        expectedAnswer: slot.expectedAnswer ?? null,
-      })),
-    );
   }
 
   return c.json(await loadQuestionJson(db, updated, "owner"), 200);

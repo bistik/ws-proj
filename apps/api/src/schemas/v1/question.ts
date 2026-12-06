@@ -135,8 +135,9 @@ export const UpdateQuestionInputSchema = z
     promptText: z.string().nullable().optional(),
     promptImageUrl: z.string().nullable().optional(),
     points: z.number().int().min(0).optional().openapi({ example: 5 }),
-    // max 20: one UPDATE binds 4 parameters per row, and D1 allows at
-    // most 100 bound parameters per statement.
+    // max 20: the cap mirrors the create endpoint. Each slot UPDATE is
+    // a separate statement that binds 4 parameters, so the D1
+    // bound-parameter limit per statement does not constrain the length.
     answerSlots: z.array(UpdateAnswerSlotInputSchema).max(20).optional(),
   })
   .openapi("UpdateQuestionInput");
