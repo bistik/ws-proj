@@ -13,6 +13,8 @@ import {
   questionSubmissionAnswers,
   questionSubmissionOptions,
   questionSubmissions,
+  user,
+  worksheet,
   worksheetSubmissions,
 } from "../schema";
 import type { QuestionRow } from "../question/get-question";
@@ -137,6 +139,62 @@ export async function listSubmissionsByWorksheet(
       .select({ count: sql<number>`count(*)` })
       .from(worksheetSubmissions)
       .where(scope),
+  ]);
+
+  return { rows, total: Number(countRow?.count ?? 0) };
+}
+
+// One submission row plus the worksheet title and the submitter name,
+// read through the join with the worksheet and user tables.
+export type OwnedSubmissionRow = {
+  submission: WorksheetSubmissionRow;
+  worksheetTitle: string;
+  submitterName: string;
+};
+
+// List one page of submissions to the active worksheets of one owner.
+// Also count all of them. The join keeps only the rows whose worksheet
+// belongs to the owner. The order sorts by created_at, with the
+// submission rowid as the tiebreaker.
+export async function listSubmissionsToOwnedWorksheets(
+  db: Db,
+  ownerId: string,
+  options: ListSubmissionsOptions,
+): Promise<{ rows: OwnedSubmissionRow[]; total: number }> {
+  const owned = and(eq(worksheet.userId, ownerId), isNull(worksheet.deletedAt));
+
+  // created_at has second precision. The submission rowid breaks the
+  // tie of one second.
+  const orderBy =
+    options.order === "asc"
+      ? [
+          asc(worksheetSubmissions.createdAt),
+          sql`worksheet_submissions.rowid asc`,
+        ]
+      : [
+          desc(worksheetSubmissions.createdAt),
+          sql`worksheet_submissions.rowid desc`,
+        ];
+
+  const [rows, [countRow]] = await Promise.all([
+    db
+      .select({
+        submission: worksheetSubmissions,
+        worksheetTitle: worksheet.title,
+        submitterName: user.name,
+      })
+      .from(worksheetSubmissions)
+      .innerJoin(worksheet, eq(worksheetSubmissions.worksheetId, worksheet.id))
+      .innerJoin(user, eq(worksheetSubmissions.userId, user.id))
+      .where(owned)
+      .orderBy(...orderBy)
+      .limit(options.limit)
+      .offset((options.page - 1) * options.limit),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(worksheetSubmissions)
+      .innerJoin(worksheet, eq(worksheetSubmissions.worksheetId, worksheet.id))
+      .where(owned),
   ]);
 
   return { rows, total: Number(countRow?.count ?? 0) };
