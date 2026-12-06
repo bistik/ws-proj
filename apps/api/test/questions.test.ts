@@ -48,6 +48,8 @@ type Question = {
   promptText: string | null;
   promptImageUrl: string | null;
   points: number;
+  createdAt: string;
+  updatedAt: string;
   options: QuestionOption[];
   answerSlots: AnswerSlot[];
 };
@@ -1492,5 +1494,369 @@ describe("answer slot updates", () => {
     const view = await getOwnerView(alice.token, worksheet.id, question.id);
     expect(view.answerSlots[0].slotLabel).toBe("Answer");
     expect(view.answerSlots[0].expectedAnswer).toBe("Expected 1");
+  });
+});
+
+/**
+ * Option update tests of issue #62.
+ *
+ * The PATCH endpoint accepts an optional options array for choice
+ * questions. The body must list every option of the question, keyed
+ * by id. The update writes the label and the correct mark of the
+ * matched rows. position, question_id, and created_at stay unchanged.
+ * There is no lock after submissions: the API does not regrade
+ * already submitted answers.
+ */
+describe("option updates", () => {
+  // Create one choice question with two options. Option 1 is the
+  // correct one. Return the response body.
+  async function createChoiceQuestion(
+    token: string,
+    worksheetId: string,
+    questionType: "single_choice" | "multiple_choice",
+  ) {
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
+        questionType,
+        promptText: "Pick the right option",
+        points: 1,
+        options: [
+          { label: "Option 1", position: 1, isCorrect: true },
+          { label: "Option 2", position: 2, isCorrect: false },
+        ],
+      }),
+      undefined,
+      env,
+    );
+    expect(res.status, "create must build the choice question").toBe(201);
+    return res.json<Question>();
+  }
+
+  // Fetch the owner view of one question.
+  async function getOwnerView(
+    token: string,
+    worksheetId: string,
+    questionId: string,
+  ) {
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheetId}/questions/${questionId}`,
+        "GET",
+        token,
+      ),
+      undefined,
+      env,
+    );
+    expect(res.status, "owner view must answer 200").toBe(200);
+    return res.json<Question>();
+  }
+
+  test("updates the labels and correct marks of the options", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "multiple_choice",
+    );
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          options: [
+            { id: question.options[0].id, label: "Renamed 1", isCorrect: false },
+            { id: question.options[1].id, label: "Renamed 2", isCorrect: true },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    // The option rows keep their identity and position.
+    expect(body.options).toHaveLength(2);
+    expect(body.options[0].id).toBe(question.options[0].id);
+    expect(body.options[0].position).toBe(1);
+    expect(body.options[0].label).toBe("Renamed 1");
+    expect(body.options[0].isCorrect).toBe(false);
+    expect(body.options[1].id).toBe(question.options[1].id);
+    expect(body.options[1].position).toBe(2);
+    expect(body.options[1].label).toBe("Renamed 2");
+    expect(body.options[1].isCorrect).toBe(true);
+    // The question row keeps its created_at.
+    expect(body.createdAt).toBe(question.createdAt);
+
+    // The owner view shows the new values after the update.
+    const view = await getOwnerView(user.token, worksheet.id, question.id);
+    expect(view.options[0].label).toBe("Renamed 1");
+    expect(view.options[0].isCorrect).toBe(false);
+    expect(view.options[1].label).toBe("Renamed 2");
+    expect(view.options[1].isCorrect).toBe(true);
+  });
+
+  test("moves the correct mark to the other option of a single choice question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "single_choice",
+    );
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          options: [
+            { id: question.options[0].id, label: "Option 1", isCorrect: false },
+            { id: question.options[1].id, label: "Option 2", isCorrect: true },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.options[0].isCorrect).toBe(false);
+    expect(body.options[1].isCorrect).toBe(true);
+
+    const view = await getOwnerView(user.token, worksheet.id, question.id);
+    expect(view.options[0].isCorrect).toBe(false);
+    expect(view.options[1].isCorrect).toBe(true);
+  });
+
+  test("rejects more than one correct option on a single choice question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "single_choice",
+    );
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          options: [
+            { id: question.options[0].id, label: "Option 1", isCorrect: true },
+            { id: question.options[1].id, label: "Option 2", isCorrect: true },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+
+    // A rejected update changes nothing.
+    const view = await getOwnerView(user.token, worksheet.id, question.id);
+    expect(view.options[0].label).toBe("Option 1");
+    expect(view.options[0].isCorrect).toBe(true);
+    expect(view.options[1].label).toBe("Option 2");
+    expect(view.options[1].isCorrect).toBe(false);
+  });
+
+  test("rejects options without a correct option", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const single = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "single_choice",
+    );
+    const multiple = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "multiple_choice",
+    );
+
+    for (const [questionType, question] of [
+      ["single_choice", single],
+      ["multiple_choice", multiple],
+    ] as const) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+          "PATCH",
+          user.token,
+          {
+            options: question.options.map((option) => ({
+              id: option.id,
+              label: option.label,
+              isCorrect: false,
+            })),
+          },
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, questionType).toBe(400);
+
+      // A rejected update changes nothing.
+      const view = await getOwnerView(user.token, worksheet.id, question.id);
+      expect(view.options[0].isCorrect, questionType).toBe(true);
+      expect(view.options[1].isCorrect, questionType).toBe(false);
+    }
+  });
+
+  test("rejects unknown, missing, or duplicate option ids", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "single_choice",
+    );
+    const [first, second] = question.options;
+
+    const cases: Array<[string, unknown[]]> = [
+      [
+        "unknown option id",
+        [
+          { id: "no-such-option", label: "Option 1", isCorrect: true },
+          { id: second.id, label: "Option 2", isCorrect: false },
+        ],
+      ],
+      [
+        "missing option id",
+        [{ id: first.id, label: "Option 1", isCorrect: true }],
+      ],
+      [
+        "duplicate option id",
+        [
+          { id: first.id, label: "Option 1", isCorrect: true },
+          { id: first.id, label: "Option 2", isCorrect: false },
+        ],
+      ],
+    ];
+
+    for (const [reason, options] of cases) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+          "PATCH",
+          user.token,
+          { options },
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, reason).toBe(400);
+
+      // A rejected update changes nothing.
+      const view = await getOwnerView(user.token, worksheet.id, question.id);
+      expect(view.options[0].label, reason).toBe("Option 1");
+      expect(view.options[0].isCorrect, reason).toBe(true);
+      expect(view.options[1].label, reason).toBe("Option 2");
+      expect(view.options[1].isCorrect, reason).toBe(false);
+    }
+  });
+
+  test("rejects an update with an empty option label", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createChoiceQuestion(
+      user.token,
+      worksheet.id,
+      "single_choice",
+    );
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          options: [
+            { id: question.options[0].id, label: "", isCorrect: true },
+            {
+              id: question.options[1].id,
+              label: "Option 2",
+              isCorrect: false,
+            },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects options on a text question", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "My worksheet");
+    const question = await createQuestion(user.token, worksheet.id, 1);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        {
+          options: [
+            { id: "some-option-id", label: "Not allowed", isCorrect: true },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects option updates from a user who does not own the worksheet", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+    const question = await createChoiceQuestion(
+      alice.token,
+      worksheet.id,
+      "single_choice",
+    );
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        bob.token,
+        {
+          options: [
+            { id: question.options[0].id, label: "Bob label", isCorrect: true },
+            {
+              id: question.options[1].id,
+              label: "Option 2",
+              isCorrect: false,
+            },
+          ],
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+
+    // A rejected update changes nothing.
+    const view = await getOwnerView(alice.token, worksheet.id, question.id);
+    expect(view.options[0].label).toBe("Option 1");
+    expect(view.options[0].isCorrect).toBe(true);
+    expect(view.options[1].label).toBe("Option 2");
+    expect(view.options[1].isCorrect).toBe(false);
   });
 });
