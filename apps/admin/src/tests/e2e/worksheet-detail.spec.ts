@@ -37,7 +37,8 @@ async function createQuestion(
     },
   )
   expect(res.status()).toBe(201)
-  return (await res.json()) as { id: string; position: number }
+  const question = (await res.json()) as { id: string; position: number }
+  return { ...question, prompt: promptText }
 }
 
 // The worksheet detail page of one worksheet.
@@ -132,24 +133,8 @@ test('links each question row to the question view page', async ({
   await signUp(context, 'Detail Row Link')
   const worksheet = await createWorksheet(context, 'Row Link Worksheet')
   const questions = [
-    {
-      row: await createQuestion(
-        context,
-        worksheet.id,
-        1,
-        'Row Link Prompt One',
-      ),
-      prompt: 'Row Link Prompt One',
-    },
-    {
-      row: await createQuestion(
-        context,
-        worksheet.id,
-        2,
-        'Row Link Prompt Two',
-      ),
-      prompt: 'Row Link Prompt Two',
-    },
+    await createQuestion(context, worksheet.id, 1, 'Row Link Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Row Link Prompt Two'),
   ]
 
   await page.goto(worksheetUrl(worksheet.id))
@@ -161,7 +146,7 @@ test('links each question row to the question view page', async ({
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute(
       'href',
-      questionUrl(worksheet.id, question.row.id),
+      questionUrl(worksheet.id, question.id),
     )
   }
 })
@@ -225,24 +210,8 @@ test('links each question row to the question edit page', async ({
   await signUp(context, 'Detail Edit Link')
   const worksheet = await createWorksheet(context, 'Edit Link Worksheet')
   const questions = [
-    {
-      row: await createQuestion(
-        context,
-        worksheet.id,
-        1,
-        'Edit Link Prompt One',
-      ),
-      prompt: 'Edit Link Prompt One',
-    },
-    {
-      row: await createQuestion(
-        context,
-        worksheet.id,
-        2,
-        'Edit Link Prompt Two',
-      ),
-      prompt: 'Edit Link Prompt Two',
-    },
+    await createQuestion(context, worksheet.id, 1, 'Edit Link Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Edit Link Prompt Two'),
   ]
 
   await page.goto(worksheetUrl(worksheet.id))
@@ -254,7 +223,7 @@ test('links each question row to the question edit page', async ({
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute(
       'href',
-      editUrl(worksheet.id, question.row.id),
+      editUrl(worksheet.id, question.id),
     )
   }
 })
