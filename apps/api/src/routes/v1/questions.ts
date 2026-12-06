@@ -49,7 +49,7 @@ import {
   insertQuestion,
   softDeleteQuestion,
   updateQuestion,
-  updateQuestionWithSlots,
+  updateQuestionWithRelations,
   type InsertQuestionInput,
 } from "../../db/question/mutate-question";
 import {
@@ -158,6 +158,21 @@ const duplicatePosition = () => httpError(400, "Position already in use");
 // question. Choice questions have no answer slots.
 const answerSlotsNotAllowed = () =>
   httpError(400, "Choice questions have no answer slots");
+
+// Throw 400. Used when the body sends options for a text question.
+// Text questions have no options.
+const optionsNotAllowed = () =>
+  httpError(400, "Text questions have no options");
+
+// Throw 400. Used when the body does not list the active options of
+// the question exactly once. The labels and correct marks are updated
+// in place, so the body must match the option rows by id.
+const invalidOptions = (reason: string) =>
+  httpError(400, `Invalid options: ${reason}`);
+
+// Throw 400. Used when the correct-option count does not match the
+// question type. The rules are the same as in the create endpoint.
+const invalidCorrectOptions = (message: string) => httpError(400, message);
 
 // Throw 400. Used when the body does not list the active slots of the
 // question exactly once. The slots are replaced as a whole, so the
@@ -432,18 +447,29 @@ const patchQuestionRoute = createRoute({
   summary: "Update one question of an owned worksheet",
   description:
     "Only the worksheet owner may update questions. The scalar fields " +
-    "change. The options stay unchanged. A text question (short_text, " +
-    "multi_text) also accepts answerSlots: the body must list every " +
-    "active slot of the question, keyed by slot_index. The update " +
-    "writes the slot label and the expected answer of the matched " +
-    "slot rows. slot_index, question_id, and created_at stay " +
-    "unchanged. A choice question rejects answerSlots with 400. The " +
-    "API does not regrade: already submitted answers keep their " +
-    "recorded result in question_submissions_answers. The points " +
-    "become read-only after the first submission: a changed points " +
-    "value answers 400 when the question has submissions. The same " +
-    "points value stays allowed. The response is the owner view with " +
-    "the answers.",
+    "change. A text question (short_text, multi_text) also accepts " +
+    "answerSlots: the body must list every active slot of the " +
+    "question, keyed by slot_index. The update writes the slot label " +
+    "and the expected answer of the matched slot rows. slot_index, " +
+    "question_id, and created_at stay unchanged. A choice question " +
+    "rejects answerSlots with 400. A choice question " +
+    "(single_choice, multiple_choice) also accepts options: the body " +
+    "must list every active option of the question, keyed by id. The " +
+    "update writes the label and the correct mark of the matched " +
+    "option rows. The number of options and their order stay " +
+    "unchanged: adding, removing, and reordering options is not " +
+    "supported. id, position, question_id, and created_at stay " +
+    "unchanged. A text question rejects options with 400. The " +
+    "correct-mark rules are the same as in the create endpoint: " +
+    "exactly one correct option on a single_choice question, at " +
+    "least one on a multiple_choice question. The API does not " +
+    "regrade: already submitted answers keep their recorded result " +
+    "in question_submissions_answers and " +
+    "question_submission_options, also after a correct mark change. " +
+    "The points become read-only after the first submission: a " +
+    "changed points value answers 400 when the question has " +
+    "submissions. The same points value stays allowed. The response " +
+    "is the owner view with the answers.",
   security,
   request: {
     params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
@@ -462,9 +488,14 @@ const patchQuestionRoute = createRoute({
         "The body fails validation: a negative position, a negative " +
         "points value, an invalid field type, an answerSlots body that " +
         "does not list every active slot of a text question exactly " +
-        "once, an unknown slot_index, answerSlots on a choice question, " +
-        "a position that an active question already uses, or a changed " +
-        "points value of a question that already has submissions.",
+        "once, an unknown slot_index, answerSlots on a choice " +
+        "question, an options body that does not list every active " +
+        "option of a choice question exactly once, an unknown or " +
+        "duplicate option id, an empty option label, a correct-mark " +
+        "count that does not match the question type, options on a " +
+        "text question, a position that an active question already " +
+        "uses, or a changed points value of a question that already " +
+        "has submissions.",
     },
     401: {
       description: "No authenticated session.",
@@ -514,9 +545,12 @@ questions.openapi(patchQuestionRoute, async (c) => {
   // The answer slots are replaceable as a whole. The body must list
   // every active slot of the question exactly once, keyed by
   // slot_index. A choice question rejects answerSlots with 400.
-  const { answerSlots, ...scalarInput } = input;
+  const { answerSlots, options, ...scalarInput } = input;
   if (answerSlots !== undefined) {
-    if (row.questionType === "single_choice" || row.questionType === "multiple_choice") {
+    if (
+      row.questionType === "single_choice" ||
+      row.questionType === "multiple_choice"
+    ) {
       throw answerSlotsNotAllowed();
     }
     const slots = await listQuestionAnswerSlots(db, id);
@@ -536,10 +570,51 @@ questions.openapi(patchQuestionRoute, async (c) => {
     }
   }
 
+  // The options are updated in place. The body must list every active
+  // option of the question exactly once, keyed by id. A text question
+  // rejects options with 400.
+  if (options !== undefined) {
+    if (
+      row.questionType === "short_text" ||
+      row.questionType === "multi_text"
+    ) {
+      throw optionsNotAllowed();
+    }
+    const activeOptions = await listQuestionOptions(db, id);
+    const activeIds = new Set(activeOptions.map((option) => option.id));
+    const bodyIds = new Set<string>();
+    for (const option of options) {
+      if (!activeIds.has(option.id)) {
+        throw invalidOptions("unknown option id");
+      }
+      if (bodyIds.has(option.id)) {
+        throw invalidOptions("duplicate option id");
+      }
+      bodyIds.add(option.id);
+    }
+    if (bodyIds.size !== activeIds.size) {
+      throw invalidOptions("the body must list every active option");
+    }
+    // The same rules as the create endpoint: a single_choice question
+    // requires exactly one correct option, a multiple_choice question
+    // requires at least one.
+    const correctCount = options.filter((option) => option.isCorrect).length;
+    if (row.questionType === "single_choice" && correctCount !== 1) {
+      throw invalidCorrectOptions(
+        "single_choice questions require exactly one correct option.",
+      );
+    }
+    if (row.questionType === "multiple_choice" && correctCount < 1) {
+      throw invalidCorrectOptions(
+        "multiple_choice questions require at least one correct option.",
+      );
+    }
+  }
+
   // A changed position must not collide with an active question of the
   // worksheet. The unique index reports the collision as an error.
-  // The scalar write and the slot writes run in one D1 batch, so they
-  // commit together or not at all.
+  // The scalar write, the slot writes, and the option writes run in
+  // one D1 batch, so they commit together or not at all.
   const slotInput =
     answerSlots === undefined
       ? undefined
@@ -548,16 +623,26 @@ questions.openapi(patchQuestionRoute, async (c) => {
           slotLabel: slot.slotLabel ?? null,
           expectedAnswer: slot.expectedAnswer ?? null,
         }));
+  const optionInput =
+    options === undefined
+      ? undefined
+      : options.map((option) => ({
+          id: option.id,
+          label: option.label,
+          isCorrect: option.isCorrect,
+        }));
   let updated: QuestionRow | undefined;
   try {
-    updated =
-      slotInput === undefined
-        ? await updateQuestion(db, { id, worksheetId, ...scalarInput })
-        : await updateQuestionWithSlots(
-            db,
-            { id, worksheetId, ...scalarInput },
-            slotInput,
-          );
+    if (slotInput === undefined && optionInput === undefined) {
+      updated = await updateQuestion(db, { id, worksheetId, ...scalarInput });
+    } else {
+      updated = await updateQuestionWithRelations(
+        db,
+        { id, worksheetId, ...scalarInput },
+        slotInput ?? [],
+        optionInput ?? [],
+      );
+    }
   } catch (error) {
     if (isPositionConflict(error)) {
       throw duplicatePosition();

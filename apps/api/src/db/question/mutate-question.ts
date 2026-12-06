@@ -6,10 +6,12 @@
  * soft-deleted. The routes check the worksheet owner before they call
  * these functions.
  *
- * Options have no own endpoints. They are written only at question
- * creation. The rows are immutable. Every write that touches a
- * question and its answer slots runs in one D1 batch, so the rows
- * commit together or not at all.
+ * Options have no own endpoints. They are written at question
+ * creation, and their label and correct mark are updated through the
+ * question update endpoint. A question row keeps its id, so submitted
+ * answers still reference it after an update. Every write that
+ * touches a question, its answer slots, and its options runs in one
+ * D1 batch, so the rows commit together or not at all.
  */
 
 import { and, eq, isNull } from "drizzle-orm";
@@ -120,14 +122,21 @@ export type UpdateAnswerSlotInput = {
   expectedAnswer: string | null;
 };
 
-// Update the scalar fields of one question and the labels and
-// expected answers of its answer slots in one D1 batch. The writes
-// commit together or not at all. Returns undefined when the question
-// row is missing or soft-deleted.
-export async function updateQuestionWithSlots(
+export type UpdateOptionInput = {
+  id: string;
+  label: string;
+  isCorrect: boolean;
+};
+
+// Update the scalar fields of one question, the labels and expected
+// answers of its answer slots, and the labels and correct marks of its
+// options in one D1 batch. The writes commit together or not at all.
+// Returns undefined when the question row is missing or soft-deleted.
+export async function updateQuestionWithRelations(
   db: Db,
   input: UpdateQuestionInput,
   slots: UpdateAnswerSlotInput[],
+  options: UpdateOptionInput[] = [],
 ): Promise<QuestionRow | undefined> {
   const questionUpdate = buildQuestionUpdate(db, input);
   // Drizzle types a filtered UPDATE as an Omit of the builder, so the
@@ -145,6 +154,20 @@ export async function updateQuestionWithSlots(
           and(
             eq(questionAnswerSlots.questionId, input.id),
             eq(questionAnswerSlots.slotIndex, slot.slotIndex),
+          ),
+        ),
+    ),
+    ...options.map((option) =>
+      db
+        .update(questionOptions)
+        .set({
+          label: option.label,
+          isCorrect: option.isCorrect,
+        })
+        .where(
+          and(
+            eq(questionOptions.questionId, input.id),
+            eq(questionOptions.id, option.id),
           ),
         ),
     ),
