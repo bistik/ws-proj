@@ -37,7 +37,8 @@ async function createQuestion(
     },
   )
   expect(res.status()).toBe(201)
-  return (await res.json()) as { id: string; position: number }
+  const question = (await res.json()) as { id: string; position: number }
+  return { ...question, prompt: promptText }
 }
 
 // The worksheet detail page of one worksheet.
@@ -48,6 +49,11 @@ function worksheetUrl(worksheetId: string) {
 // The question view page of one question.
 function questionUrl(worksheetId: string, questionId: string) {
   return `/worksheets/${worksheetId}/questions/${questionId}`
+}
+
+// The question edit page of one question.
+function editUrl(worksheetId: string, questionId: string) {
+  return `/worksheets/${worksheetId}/questions/${questionId}/edit`
 }
 
 test('shows the worksheet title as the page heading', async ({
@@ -127,24 +133,8 @@ test('links each question row to the question view page', async ({
   await signUp(context, 'Detail Row Link')
   const worksheet = await createWorksheet(context, 'Row Link Worksheet')
   const questions = [
-    {
-      row: await createQuestion(
-        context,
-        worksheet.id,
-        1,
-        'Row Link Prompt One',
-      ),
-      prompt: 'Row Link Prompt One',
-    },
-    {
-      row: await createQuestion(
-        context,
-        worksheet.id,
-        2,
-        'Row Link Prompt Two',
-      ),
-      prompt: 'Row Link Prompt Two',
-    },
+    await createQuestion(context, worksheet.id, 1, 'Row Link Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Row Link Prompt Two'),
   ]
 
   await page.goto(worksheetUrl(worksheet.id))
@@ -156,7 +146,7 @@ test('links each question row to the question view page', async ({
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute(
       'href',
-      questionUrl(worksheet.id, question.row.id),
+      questionUrl(worksheet.id, question.id),
     )
   }
 })
@@ -191,4 +181,103 @@ test('shows a not-found state for an unknown worksheet', async ({
   await page.goto(worksheetUrl(crypto.randomUUID()))
 
   await expect(page.getByText(/not found/i)).toBeVisible()
+})
+
+test('shows the action column header after points', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Action Header')
+  const worksheet = await createWorksheet(context, 'Action Header Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Action Header Prompt')
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const table = page.getByRole('table')
+  await expect(table.locator('thead th')).toHaveText([
+    'Position',
+    'Prompt',
+    'Type',
+    'Points',
+    'Action',
+  ])
+})
+
+test('links each question row to the question edit page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Edit Link')
+  const worksheet = await createWorksheet(context, 'Edit Link Worksheet')
+  const questions = [
+    await createQuestion(context, worksheet.id, 1, 'Edit Link Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Edit Link Prompt Two'),
+  ]
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const table = page.getByRole('table')
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    const link = row.getByRole('link', { name: 'Edit', exact: true })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute(
+      'href',
+      editUrl(worksheet.id, question.id),
+    )
+  }
+})
+
+test('shows the edit placeholder page for an edit link', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Edit Page')
+  const worksheet = await createWorksheet(context, 'Edit Page Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'Edit Page Prompt',
+  )
+
+  await page.goto(editUrl(worksheet.id, question.id))
+
+  await expect(
+    page.getByRole('heading', { name: 'Edit question' }),
+  ).toBeVisible()
+})
+
+test('shows the question view page at the existing URL', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail View Route')
+  const worksheet = await createWorksheet(context, 'View Route Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'View Route Prompt',
+  )
+
+  await page.goto(questionUrl(worksheet.id, question.id))
+
+  await expect(
+    page.getByRole('heading', { name: 'View Route Prompt' }),
+  ).toBeVisible()
+})
+
+test('spans the empty state row across all columns', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Empty Row')
+  const worksheet = await createWorksheet(context, 'Empty Row Worksheet')
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const cell = page.getByRole('table').locator('tbody td')
+  await expect(cell).toHaveText('No questions yet.')
+  await expect(cell).toHaveAttribute('colspan', '5')
 })
