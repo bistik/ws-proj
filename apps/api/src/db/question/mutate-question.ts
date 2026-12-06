@@ -10,8 +10,8 @@
  * creation, and their label and correct mark are updated through the
  * question update endpoint. A question row keeps its id, so submitted
  * answers still reference it after an update. Every write that
- * touches a question and its answer slots runs in one D1 batch, so
- * the rows commit together or not at all.
+ * touches a question, its answer slots, and its options runs in one
+ * D1 batch, so the rows commit together or not at all.
  */
 
 import { and, eq, isNull } from "drizzle-orm";

@@ -153,7 +153,7 @@ export const UpdateQuestionInputSchema = z
     // bound-parameter limit per statement does not constrain the length.
     answerSlots: z.array(UpdateAnswerSlotInputSchema).max(20).optional(),
     // max 20: the cap mirrors the create endpoint. Each option UPDATE
-    // is a separate statement that binds 3 parameters, so the D1
+    // is a separate statement that binds 4 parameters, so the D1
     // bound-parameter limit per statement does not constrain the length.
     options: z.array(UpdateQuestionOptionInputSchema).max(20).optional(),
   })
