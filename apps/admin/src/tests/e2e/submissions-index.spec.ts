@@ -109,12 +109,17 @@ test('lists the submissions of the worksheet with the submitter, status, and sub
   await expect(rowA.getByText('-')).toBeVisible()
 
   // The submitted date is a plain ISO prefix, like the created date
-  // of the worksheets table. It matches the UTC date of today.
-  const today = new Date().toISOString().slice(0, 10)
+  // of the worksheets table. A run that crosses midnight UTC between
+  // the submit and this check can show the date of yesterday.
+  const day = 24 * 60 * 60 * 1000
+  const now = Date.now()
+  const dates = [now, now - day]
+    .map((ms) => new Date(ms).toISOString().slice(0, 10))
+    .join('|')
   const rowB = page.getByRole('row', { name: /Learner Ben/ })
   await expect(rowB).toBeVisible()
   await expect(rowB.getByText(/graded/i)).toBeVisible()
-  await expect(rowB.getByText(today)).toBeVisible()
+  await expect(rowB.getByText(new RegExp(dates))).toBeVisible()
 })
 
 test('shows only the submissions of the opened worksheet', async ({

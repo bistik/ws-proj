@@ -16,11 +16,9 @@ export type Submission = {
   gradedAt: string | null
 }
 
-// Server only. Forwards the incoming cookie header to the API. The
-// API lists the submissions of one worksheet: the owner sees all
-// rows, every other user sees the own row only. The limit of 100
-// matches the API maximum, so the table shows up to 100 rows. Null on
-// an API error, so the page can show an empty table.
+// Server only. Forwards the cookie header to the API. The API lists
+// the rows of the owner, or the own row of any other user. Returns
+// null on an API error, so the page can show an empty table.
 export const listSubmissions = createServerFn({ method: 'GET' })
   .validator((input: { worksheetId: string }) => input)
   .handler(async ({ data }) => {
