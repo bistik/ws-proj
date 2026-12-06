@@ -300,7 +300,8 @@ const listSubmissionsRoute = createRoute({
   description:
     "The worksheet owner sees all submissions of the worksheet. Every " +
     "other user sees the own submissions only. One attempt per " +
-    "worksheet, so one user holds at most one row.",
+    "worksheet, so one user holds at most one row. Each row holds the " +
+    "submitter name.",
   security,
   request: { params: WorksheetIdParamsSchema, query: ListQuerySchema },
   responses: {
@@ -340,7 +341,15 @@ submissions.openapi(listSubmissionsRoute, async (c) => {
     order,
   });
   return c.json(
-    { submissions: rows.map(toHeaderJson), page, limit, total },
+    {
+      submissions: rows.map(({ submission, submitterName }) => ({
+        ...toHeaderJson(submission),
+        submitterName,
+      })),
+      page,
+      limit,
+      total,
+    },
     200,
   );
 });

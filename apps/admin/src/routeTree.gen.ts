@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedSubmissionsIndexRouteImport } from './routes/_authenticated/submissions/index'
+import { Route as AuthenticatedSubmissionsWorksheetIdRouteImport } from './routes/_authenticated/submissions/$worksheetId'
 import { Route as AuthenticatedWorksheetsIndexRouteImport } from './routes/_authenticated/worksheets/index'
 import { Route as AuthenticatedWorksheetsNewRouteImport } from './routes/_authenticated/worksheets/new'
 import { Route as AuthenticatedWorksheetsWorksheetIdIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/index'
@@ -50,6 +51,12 @@ const AuthenticatedSubmissionsIndexRoute =
   AuthenticatedSubmissionsIndexRouteImport.update({
     id: '/submissions/',
     path: '/submissions/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSubmissionsWorksheetIdRoute =
+  AuthenticatedSubmissionsWorksheetIdRouteImport.update({
+    id: '/submissions/$worksheetId',
+    path: '/submissions/$worksheetId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedWorksheetsIndexRoute =
@@ -94,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
   '/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/submissions/': typeof AuthenticatedSubmissionsIndexRoute
   '/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
@@ -107,6 +115,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
   '/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/submissions': typeof AuthenticatedSubmissionsIndexRoute
   '/worksheets': typeof AuthenticatedWorksheetsIndexRoute
@@ -122,6 +131,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
   '/_authenticated/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/_authenticated/submissions/': typeof AuthenticatedSubmissionsIndexRoute
   '/_authenticated/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/dashboard'
+    | '/submissions/$worksheetId'
     | '/worksheets/new'
     | '/submissions/'
     | '/worksheets/'
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/dashboard'
+    | '/submissions/$worksheetId'
     | '/worksheets/new'
     | '/submissions'
     | '/worksheets'
@@ -164,6 +176,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/_authenticated/dashboard'
+    | '/_authenticated/submissions/$worksheetId'
     | '/_authenticated/worksheets/new'
     | '/_authenticated/submissions/'
     | '/_authenticated/worksheets/'
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSubmissionsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/submissions/$worksheetId': {
+      id: '/_authenticated/submissions/$worksheetId'
+      path: '/submissions/$worksheetId'
+      fullPath: '/submissions/$worksheetId'
+      preLoaderRoute: typeof AuthenticatedSubmissionsWorksheetIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/worksheets/': {
       id: '/_authenticated/worksheets/'
       path: '/worksheets'
@@ -271,6 +291,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedSubmissionsWorksheetIdRoute: typeof AuthenticatedSubmissionsWorksheetIdRoute
   AuthenticatedWorksheetsNewRoute: typeof AuthenticatedWorksheetsNewRoute
   AuthenticatedSubmissionsIndexRoute: typeof AuthenticatedSubmissionsIndexRoute
   AuthenticatedWorksheetsIndexRoute: typeof AuthenticatedWorksheetsIndexRoute
@@ -282,6 +303,8 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedSubmissionsWorksheetIdRoute:
+    AuthenticatedSubmissionsWorksheetIdRoute,
   AuthenticatedWorksheetsNewRoute: AuthenticatedWorksheetsNewRoute,
   AuthenticatedSubmissionsIndexRoute: AuthenticatedSubmissionsIndexRoute,
   AuthenticatedWorksheetsIndexRoute: AuthenticatedWorksheetsIndexRoute,

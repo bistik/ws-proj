@@ -13,6 +13,7 @@ import {
   questionSubmissionAnswers,
   questionSubmissionOptions,
   questionSubmissions,
+  user,
   worksheetSubmissions,
 } from "../schema";
 import type { QuestionRow } from "../question/get-question";
@@ -103,13 +104,20 @@ export type ListSubmissionsOptions = {
   order: "asc" | "desc";
 };
 
+// One submission row plus the submitter name, read through the join
+// with the user table.
+export type SubmissionWithNameRow = {
+  submission: WorksheetSubmissionRow;
+  submitterName: string;
+};
+
 // List one page of submissions of one worksheet. Also count all of
 // them. The order sorts by created_at, with rowid as the tiebreaker.
 export async function listSubmissionsByWorksheet(
   db: Db,
   worksheetId: string,
   options: ListSubmissionsOptions,
-): Promise<{ rows: WorksheetSubmissionRow[]; total: number }> {
+): Promise<{ rows: SubmissionWithNameRow[]; total: number }> {
   const scope =
     options.forUserId === undefined
       ? eq(worksheetSubmissions.worksheetId, worksheetId)
@@ -118,17 +126,28 @@ export async function listSubmissionsByWorksheet(
           eq(worksheetSubmissions.userId, options.forUserId),
         );
 
-  // created_at has second precision. rowid breaks the tie of one
-  // second.
+  // created_at has second precision. The submission rowid breaks the
+  // tie of one second. The column is named because the join adds a
+  // second rowid source.
   const orderBy =
     options.order === "asc"
-      ? [asc(worksheetSubmissions.createdAt), sql`rowid asc`]
-      : [desc(worksheetSubmissions.createdAt), sql`rowid desc`];
+      ? [
+          asc(worksheetSubmissions.createdAt),
+          sql`worksheet_submissions.rowid asc`,
+        ]
+      : [
+          desc(worksheetSubmissions.createdAt),
+          sql`worksheet_submissions.rowid desc`,
+        ];
 
   const [rows, [countRow]] = await Promise.all([
     db
-      .select()
+      .select({
+        submission: worksheetSubmissions,
+        submitterName: user.name,
+      })
       .from(worksheetSubmissions)
+      .innerJoin(user, eq(worksheetSubmissions.userId, user.id))
       .where(scope)
       .orderBy(...orderBy)
       .limit(options.limit)

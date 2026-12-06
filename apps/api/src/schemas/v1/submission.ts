@@ -209,10 +209,16 @@ export const ResultViewSchema = z
   })
   .openapi("ResultView");
 
+// One submission row of the list response. The header grows by the
+// submitter name.
+export const SubmissionListRowSchema = SubmissionHeaderSchema.extend({
+  submitterName: z.string().openapi({ example: "Learner Amy" }),
+}).openapi("SubmissionListRow");
+
 // Body of the submissions list response.
 export const SubmissionListSchema = z
   .object({
-    submissions: z.array(SubmissionHeaderSchema),
+    submissions: z.array(SubmissionListRowSchema),
     page: z.number().int().min(1),
     limit: z.number().int().min(1).max(100),
     total: z.number().int().min(0),
