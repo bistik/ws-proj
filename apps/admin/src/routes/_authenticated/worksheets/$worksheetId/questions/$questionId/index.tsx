@@ -9,7 +9,7 @@ import type {
 } from '#/server/questions/get-question'
 
 export const Route = createFileRoute(
-  '/_authenticated/worksheets/$worksheetId/questions/$questionId',
+  '/_authenticated/worksheets/$worksheetId/questions/$questionId/',
 )({
   loader: async ({ params }) => {
     // Both calls are independent. The worksheet title fills the

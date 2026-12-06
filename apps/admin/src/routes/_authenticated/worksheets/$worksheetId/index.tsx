@@ -31,7 +31,8 @@ function questionTypeLabel(question: Question) {
 }
 
 // One table row. The prompt text is the link to the question view
-// page, so each row reaches that page.
+// page, so each row reaches that page. The Edit link is the link to
+// the question edit page.
 function QuestionRow({
   worksheetId,
   question,
@@ -53,6 +54,15 @@ function QuestionRow({
       </td>
       <td className="px-4 py-2">{questionTypeLabel(question)}</td>
       <td className="px-4 py-2">{question.points}</td>
+      <td className="px-4 py-2">
+        <Link
+          to="/worksheets/$worksheetId/questions/$questionId/edit"
+          params={{ worksheetId, questionId: question.id }}
+          className="hover:underline"
+        >
+          Edit
+        </Link>
+      </td>
     </tr>
   )
 }
@@ -106,12 +116,13 @@ function Worksheet() {
             <th className="border-b px-4 py-2">Prompt</th>
             <th className="border-b px-4 py-2">Type</th>
             <th className="border-b px-4 py-2">Points</th>
+            <th className="border-b px-4 py-2">Action</th>
           </tr>
         </thead>
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={5}>
                 No questions yet.
               </td>
             </tr>
