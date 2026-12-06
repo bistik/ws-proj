@@ -1,0 +1,471 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
+
+import { signUp } from '../sign-up'
+import { ADMIN_URL, API_URL } from '../urls'
+
+// Creates a worksheet through the API with the session of the
+// context. Returns the created row so a test can use the id.
+async function createWorksheet(context: BrowserContext, title: string) {
+  const res = await context.request.post(`${API_URL}/api/v1/worksheets`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; title: string }
+}
+
+// Creates one question through the API with the session of the
+// context. The body holds all question fields, so a test can create
+// any question type. Returns the created row so a test can use the id.
+async function createQuestion(
+  context: BrowserContext,
+  worksheetId: string,
+  body: Record<string, unknown>,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: body,
+    },
+  )
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; position: number }
+}
+
+// Starts one submission with the session of the context. The owner
+// becomes the learner. Returns the header so a test can save answers.
+async function startSubmission(context: BrowserContext, worksheetId: string) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/submissions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect([200, 201]).toContain(res.status())
+  return (await res.json()) as { id: string }
+}
+
+// Saves one text answer for a question. This engages the points lock
+// of the question.
+async function saveTextAnswer(
+  context: BrowserContext,
+  worksheetId: string,
+  submissionId: string,
+  questionId: string,
+  slotId: string,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/submissions/${submissionId}/questions/${questionId}`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: { answers: [{ slotId, answerText: 'E2E answer' }] },
+    },
+  )
+  expect(res.status()).toBe(200)
+}
+
+// Fetches one question with the session of the context. Returns the
+// full row, so a test can read the answer slot ids.
+async function getQuestion(context: BrowserContext, url: string) {
+  const res = await context.request.get(url, { headers: { Origin: ADMIN_URL } })
+  expect(res.status()).toBe(200)
+  return (await res.json()) as {
+    answerSlots: Array<{ id: string }>
+  }
+}
+
+// The edit page of one question.
+function editUrl(worksheetId: string, questionId: string) {
+  return `/worksheets/${worksheetId}/questions/${questionId}/edit`
+}
+
+// The question view page of one question.
+function questionUrl(worksheetId: string, questionId: string) {
+  return `/worksheets/${worksheetId}/questions/${questionId}`
+}
+
+// The prompt field of the edit form. The label is the anchor.
+function promptField(page: Page) {
+  return page.getByLabel(/prompt text/i)
+}
+
+// The points field of the edit form. The label is the anchor.
+function pointsField(page: Page) {
+  return page.getByLabel(/points/i)
+}
+
+// The position field of the edit form. The label is the anchor.
+function positionField(page: Page) {
+  return page.getByLabel(/position/i)
+}
+
+// The submit button of the edit form.
+function submitButton(page: Page) {
+  return page.getByRole('button', { name: /save/i })
+}
+
+// The breadcrumb of the page.
+function breadcrumb(page: Page) {
+  return page.getByRole('navigation', { name: 'Breadcrumb' })
+}
+
+// React attaches its props to the form only after hydration. Before
+// that, a fill never reaches the form state, and a click submits the
+// form natively.
+async function waitForHydration(page: Page) {
+  await page.waitForFunction(() => {
+    const form = document.querySelector('form')
+    return (
+      form !== null &&
+      Object.keys(form).some((key) => key.startsWith('__reactProps$'))
+    )
+  })
+}
+
+// Watches the POST requests the browser makes and records their
+// bodies. The update runs through a server function, which the
+// browser sends as one POST. The devtools pipe /__tsd is not
+// traffic, so it is not counted. The delay slows each request, so a
+// test can act while one runs.
+async function trackPostBodies(page: Page, delayMs = 0) {
+  const bodies: string[] = []
+  await page.route('**/*', async (route) => {
+    const request = route.request()
+    const isTraffic =
+      request.method() === 'POST' && !request.url().includes('/__tsd/')
+    if (!isTraffic) {
+      await route.continue()
+      return
+    }
+    bodies.push(request.postData() ?? '')
+    if (delayMs > 0) {
+      await page.waitForTimeout(delayMs)
+    }
+    await route.continue()
+  })
+  return {
+    get count() {
+      return bodies.length
+    },
+    bodies,
+  }
+}
+
+// Aborts every POST the browser makes, like a network failure.
+async function abortPosts(page: Page) {
+  await page.route('**/*', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await route.abort('connectionfailed')
+  })
+}
+
+test('shows the form pre-filled with the current values for a short text question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Prefill')
+  const worksheet = await createWorksheet(context, 'Edit Prefill Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Prefill Prompt',
+    points: 3,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+
+  await expect(promptField(page)).toHaveValue('E2E Edit Prefill Prompt')
+  await expect(pointsField(page)).toHaveValue('3')
+  await expect(positionField(page)).toHaveValue('1')
+})
+
+test('shows the breadcrumb with the worksheet link, the question link, and the title', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Breadcrumb')
+  const worksheet = await createWorksheet(context, 'Edit Breadcrumb Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Breadcrumb Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+
+  const nav = breadcrumb(page)
+  const worksheetLink = nav.getByRole('link', {
+    name: 'Edit Breadcrumb Worksheet',
+  })
+  await expect(worksheetLink).toBeVisible()
+  await expect(worksheetLink).toHaveAttribute(
+    'href',
+    `/worksheets/${worksheet.id}`,
+  )
+
+  const questionLink = nav.getByRole('link', { name: 'Question', exact: true })
+  await expect(questionLink).toBeVisible()
+  await expect(questionLink).toHaveAttribute(
+    'href',
+    questionUrl(worksheet.id, question.id),
+  )
+
+  // The title is the last crumb. It is plain text, not a link.
+  await expect(nav).toContainText('E2E Edit Breadcrumb Prompt')
+  await expect(
+    nav.getByRole('link', {
+      name: 'E2E Edit Breadcrumb Prompt',
+      exact: true,
+    }),
+  ).toHaveCount(0)
+})
+
+test('rejects an empty prompt without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Empty Prompt')
+  const worksheet = await createWorksheet(context, 'Edit Empty Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Empty Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/enter a prompt|required|cannot be empty/i),
+  ).toBeVisible()
+  // Validation blocks the submit before it starts, so the submit
+  // state never turns on. The button check polls for a window, so a
+  // request that slipped through would still fail the test.
+  await expect(submitButton(page)).toBeEnabled()
+  expect(posts.count).toBe(0)
+})
+
+test('updates a short text question, confirms with a toast, and redirects to the question view', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Happy')
+  const worksheet = await createWorksheet(context, 'Edit Happy Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Original Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Edit Updated Prompt')
+  await pointsField(page).fill('4')
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+  expect(posts.count).toBe(1)
+
+  // The request body holds all three new values. The prompt text and
+  // the field names must appear in it.
+  expect(posts.bodies[0]).toContain('E2E Edit Updated Prompt')
+  expect(posts.bodies[0]).toContain('position')
+  expect(posts.bodies[0]).toContain('points')
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body).toMatchObject({
+    promptText: 'E2E Edit Updated Prompt',
+    points: 4,
+    position: 2,
+  })
+})
+
+test('disables the submit button and sends only one request during a double submit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Double')
+  const worksheet = await createWorksheet(context, 'Edit Double Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Double Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  const posts = await trackPostBodies(page, 750)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Edit Double Updated Prompt')
+  const button = submitButton(page)
+
+  // Two clicks in the same tick, before React re-renders with
+  // disabled. The submit guard, not the state, blocks the second.
+  await button.evaluate((el) => {
+    const target = el as HTMLButtonElement
+    target.click()
+    target.click()
+  })
+
+  await expect(button).toBeDisabled()
+  await expect(page.getByTestId('save-question-spinner')).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+  expect(posts.count).toBe(1)
+})
+
+test('shows a generic error and keeps the form values when the request fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Offline')
+  const worksheet = await createWorksheet(context, 'Edit Offline Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Offline Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  await abortPosts(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Edit Offline Updated Prompt')
+  await pointsField(page).fill('5')
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue('E2E Edit Offline Updated Prompt')
+  await expect(pointsField(page)).toHaveValue('5')
+  await expect(positionField(page)).toHaveValue('2')
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
+test('shows the API error when another question already uses the position', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Position Taken')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Position Taken Worksheet',
+  )
+  const first = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Position Taken First',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  const second = await createQuestion(context, worksheet.id, {
+    position: 2,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Position Taken Second',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  await page.goto(editUrl(worksheet.id, second.id))
+  await waitForHydration(page)
+  await positionField(page).fill('1')
+  await submitButton(page).click()
+
+  // The API answers 400 with its own message, and the form shows it
+  // instead of the generic wording.
+  await expect(page.getByText(/position already in use/i)).toBeVisible()
+  await expect(page).toHaveURL(editUrl(worksheet.id, second.id))
+  await expect(promptField(page)).toHaveValue('E2E Edit Position Taken Second')
+
+  // The first question still holds position 1.
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${first.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(await res.json()).toMatchObject({ position: 1 })
+})
+
+test('shows the API error when the points are locked by a submission', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Locked Points')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Locked Points Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Locked Points Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  // One saved answer of any learner locks the points of the question.
+  const submission = await startSubmission(context, worksheet.id)
+  const saved = await getQuestion(
+    context,
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+  )
+  await saveTextAnswer(
+    context,
+    worksheet.id,
+    submission.id,
+    question.id,
+    saved.answerSlots[0].id,
+  )
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await pointsField(page).fill('5')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/points are read-only/i)).toBeVisible()
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
+test('shows a note instead of the form for a question of another type', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Other Type')
+  const worksheet = await createWorksheet(context, 'Edit Other Type Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multi_text',
+    promptText: 'E2E Edit Other Type Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1, slotLabel: 'A', expectedAnswer: 'B' }],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+
+  await expect(page.getByText(/separate issue/i)).toBeVisible()
+  await expect(submitButton(page)).toHaveCount(0)
+})
