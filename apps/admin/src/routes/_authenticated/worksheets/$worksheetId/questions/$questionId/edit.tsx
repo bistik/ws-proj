@@ -1,17 +1,22 @@
 import { useForm } from '@tanstack/react-form'
-import type { AnyFieldApi } from '@tanstack/react-form'
 import { Loader2Icon } from 'lucide-react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { z } from 'zod'
 
+import {
+  pointsSchema,
+  positionSchema,
+  promptSchema,
+  renderPointsField,
+  renderPositionField,
+  renderPromptField,
+} from '#/components/questions/question-fields'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
 import { getQuestion } from '#/server/questions/get-question'
 import type { QuestionDetail } from '#/server/questions/get-question'
 import { updateQuestion } from '#/server/questions/update-question'
 import { getWorksheet } from '#/server/worksheets/get-worksheet'
+import type { WorksheetResult } from '#/server/worksheets/get-worksheet'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit',
@@ -83,7 +88,7 @@ function BackToWorksheet({
   worksheet,
 }: {
   worksheetId: string
-  worksheet: { status: string; worksheet?: { title: string } }
+  worksheet: WorksheetResult
 }) {
   return (
     <p className="mt-4">
@@ -97,98 +102,6 @@ function BackToWorksheet({
           : 'Back to worksheet'}
       </Link>
     </p>
-  )
-}
-
-// The prompt text field body. Same rules as the create form: trim
-// first, then at least 1 character.
-const promptSchema = z.string().trim().min(1, 'Enter a prompt.')
-
-// Same rules as the API points: a whole number, 0 or more. The type
-// message covers a cleared field, which sends NaN.
-const pointsSchema = z
-  .number({ message: 'Enter a number.' })
-  .int('Points must be a whole number.')
-  .min(0, 'Points must be 0 or more.')
-
-// Same rules as the API position: a whole number, 1 or more.
-const positionSchema = z
-  .number({ message: 'Enter a number.' })
-  .int('Position must be a whole number.')
-  .min(1, 'Position must be 1 or more.')
-
-// The prompt text field body of the edit form.
-function renderPromptField(field: AnyFieldApi) {
-  const issue = field.state.meta.errors.at(0)
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor="prompt">Prompt text</Label>
-      <Input
-        id="prompt"
-        name="prompt"
-        defaultValue={field.state.value}
-        onBlur={(event) => {
-          field.handleChange(event.target.value)
-          field.handleBlur()
-        }}
-        onChange={(event) => field.handleChange(event.target.value)}
-      />
-      {issue ? (
-        <p className="text-destructive text-sm">{issue.message}</p>
-      ) : null}
-    </div>
-  )
-}
-
-// The points field body of the edit form.
-function renderPointsField(field: AnyFieldApi) {
-  const issue = field.state.meta.errors.at(0)
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor="points">Points</Label>
-      <Input
-        id="points"
-        name="points"
-        type="number"
-        min={0}
-        step={1}
-        defaultValue={Number.isNaN(field.state.value) ? '' : field.state.value}
-        onBlur={(event) => {
-          field.handleChange(event.target.valueAsNumber)
-          field.handleBlur()
-        }}
-        onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-      />
-      {issue ? (
-        <p className="text-destructive text-sm">{issue.message}</p>
-      ) : null}
-    </div>
-  )
-}
-
-// The position field body of the edit form.
-function renderPositionField(field: AnyFieldApi) {
-  const issue = field.state.meta.errors.at(0)
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor="position">Position</Label>
-      <Input
-        id="position"
-        name="position"
-        type="number"
-        min={1}
-        step={1}
-        defaultValue={Number.isNaN(field.state.value) ? '' : field.state.value}
-        onBlur={(event) => {
-          field.handleChange(event.target.valueAsNumber)
-          field.handleBlur()
-        }}
-        onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-      />
-      {issue ? (
-        <p className="text-destructive text-sm">{issue.message}</p>
-      ) : null}
-    </div>
   )
 }
 
@@ -213,7 +126,7 @@ function ShortTextEditForm({
     },
     onSubmit: async ({ value }) => {
       try {
-        const updated = await updateQuestion({
+        const result = await updateQuestion({
           data: {
             worksheetId,
             questionId,
@@ -222,8 +135,10 @@ function ShortTextEditForm({
             position: value.position,
           },
         })
-        if (!updated) {
-          toast.error('Save question failed. Try again.')
+        if (result.status === 'error') {
+          // The API message covers the causes a retry cannot fix,
+          // like a duplicate position. Null shows the generic wording.
+          toast.error(result.message ?? 'Save question failed. Try again.')
           return
         }
         toast.success('Question saved')

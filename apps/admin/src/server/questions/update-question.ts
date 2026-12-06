@@ -25,7 +25,7 @@ export type UpdateQuestionInput = {
 }
 
 // Parses a JSON response body, or null when the body is not valid
-// JSON. This keeps the "null on any error" promise of the handler.
+// JSON. This keeps a throw from leaving the handler.
 async function parseJsonBody<T>(res: Response): Promise<T | null> {
   try {
     return (await res.json()) as T
@@ -38,12 +38,19 @@ async function parseJsonBody<T>(res: Response): Promise<T | null> {
   }
 }
 
+// The outcome of one update attempt. On failure, message holds the
+// error text of the API when the body carries one, for example
+// "Position already in use". Null means the generic retry wording.
+export type UpdateQuestionResult =
+  | { status: 'ok'; question: Question }
+  | { status: 'error'; message: string | null }
+
 // Server only. Forwards the incoming cookie header to the API and
-// patches the scalar fields of one question. Null on any error, so
-// the page can show a message and keep the values.
+// patches the scalar fields of one question. On error the result
+// carries the API message when present, so the page can show it.
 export const updateQuestion = createServerFn({ method: 'POST' })
   .validator((input: UpdateQuestionInput) => input)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<UpdateQuestionResult> => {
     const cookie = getRequest().headers.get('cookie')
     let res: Response
     try {
@@ -64,13 +71,21 @@ export const updateQuestion = createServerFn({ method: 'POST' })
       )
     } catch (error) {
       console.error('update question failed: the API request threw', error)
-      return null
+      return { status: 'error', message: null }
     }
     if (!res.ok) {
       console.error(
         `update question failed: the API answered ${res.status} ${res.statusText}`,
       )
-      return null
+      // The API answers every error with the ErrorSchema body
+      // { "error": "<message>" }. A 400 carries the actionable
+      // causes: a duplicate position or locked points.
+      const body = await parseJsonBody<{ error?: unknown }>(res)
+      const message = typeof body?.error === 'string' ? body.error : null
+      return { status: 'error', message }
     }
-    return parseJsonBody<Question>(res)
+    const question = await parseJsonBody<Question>(res)
+    return question
+      ? { status: 'ok', question }
+      : { status: 'error', message: null }
   })

@@ -34,6 +34,46 @@ async function createQuestion(
   return (await res.json()) as { id: string; position: number }
 }
 
+// Starts one submission with the session of the context. The owner
+// becomes the learner. Returns the header so a test can save answers.
+async function startSubmission(context: BrowserContext, worksheetId: string) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/submissions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect([200, 201]).toContain(res.status())
+  return (await res.json()) as { id: string }
+}
+
+// Saves one text answer for a question. This engages the points lock
+// of the question.
+async function saveTextAnswer(
+  context: BrowserContext,
+  worksheetId: string,
+  submissionId: string,
+  questionId: string,
+  slotId: string,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/submissions/${submissionId}/questions/${questionId}`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: { answers: [{ slotId, answerText: 'E2E answer' }] },
+    },
+  )
+  expect(res.status()).toBe(200)
+}
+
+// Fetches one question with the session of the context. Returns the
+// full row, so a test can read the answer slot ids.
+async function getQuestion(context: BrowserContext, url: string) {
+  const res = await context.request.get(url, { headers: { Origin: ADMIN_URL } })
+  expect(res.status()).toBe(200)
+  return (await res.json()) as {
+    answerSlots: Array<{ id: string }>
+  }
+}
+
 // The edit page of one question.
 function editUrl(worksheetId: string, questionId: string) {
   return `/worksheets/${worksheetId}/questions/${questionId}/edit`
@@ -210,7 +250,10 @@ test('rejects an empty prompt without sending a request', async ({
   await expect(
     page.getByText(/enter a prompt|required|cannot be empty/i),
   ).toBeVisible()
-  await page.waitForTimeout(300)
+  // Validation blocks the submit before it starts, so the submit
+  // state never turns on. The button check polls for a window, so a
+  // request that slipped through would still fail the test.
+  await expect(submitButton(page)).toBeEnabled()
   expect(posts.count).toBe(0)
 })
 
@@ -321,6 +364,89 @@ test('shows a generic error and keeps the form values when the request fails', a
   await expect(promptField(page)).toHaveValue('E2E Edit Offline Updated Prompt')
   await expect(pointsField(page)).toHaveValue('5')
   await expect(positionField(page)).toHaveValue('2')
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
+test('shows the API error when another question already uses the position', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Position Taken')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Position Taken Worksheet',
+  )
+  const first = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Position Taken First',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  const second = await createQuestion(context, worksheet.id, {
+    position: 2,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Position Taken Second',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  await page.goto(editUrl(worksheet.id, second.id))
+  await waitForHydration(page)
+  await positionField(page).fill('1')
+  await submitButton(page).click()
+
+  // The API answers 400 with its own message, and the form shows it
+  // instead of the generic wording.
+  await expect(page.getByText(/position already in use/i)).toBeVisible()
+  await expect(page).toHaveURL(editUrl(worksheet.id, second.id))
+  await expect(promptField(page)).toHaveValue('E2E Edit Position Taken Second')
+
+  // The first question still holds position 1.
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${first.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(await res.json()).toMatchObject({ position: 1 })
+})
+
+test('shows the API error when the points are locked by a submission', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Locked Points')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Locked Points Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Edit Locked Points Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  // One saved answer of any learner locks the points of the question.
+  const submission = await startSubmission(context, worksheet.id)
+  const saved = await getQuestion(
+    context,
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+  )
+  await saveTextAnswer(
+    context,
+    worksheet.id,
+    submission.id,
+    question.id,
+    saved.answerSlots[0].id,
+  )
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await pointsField(page).fill('5')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/points are read-only/i)).toBeVisible()
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
 
