@@ -4,20 +4,22 @@ import { getRequest } from '@tanstack/react-start/server'
 import { API_URL } from '#/lib/auth'
 
 // One option of a choice question. The owner view contains isCorrect.
+// isCorrect is absent when the field is not set.
 export type QuestionOption = {
   id: string
   label: string
   position: number
-  isCorrect: boolean
+  isCorrect?: boolean
 }
 
 // One answer slot of a text question. The owner view contains
-// expectedAnswer.
+// expectedAnswer. expectedAnswer is absent when the field is not set,
+// and null when the slot has no expected answer.
 export type QuestionAnswerSlot = {
   id: string
   slotIndex: number
   slotLabel: string | null
-  expectedAnswer: string | null
+  expectedAnswer?: string | null
 }
 
 // One question, owner view. See QuestionSchema in the API for the

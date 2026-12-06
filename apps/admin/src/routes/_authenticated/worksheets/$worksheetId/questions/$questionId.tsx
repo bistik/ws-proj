@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { getWorksheet } from '#/server/worksheets/get-worksheet'
+import type { WorksheetResult } from '#/server/worksheets/get-worksheet'
 import { getQuestion } from '#/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
@@ -84,20 +85,60 @@ function OptionItem({ option }: { option: QuestionOption }) {
 }
 
 // One answer slot row. The slot label falls back to the slot index.
+// The expected answer line is hidden when the field is not set. A
+// null expected answer shows as none.
 function AnswerSlotItem({ slot }: { slot: QuestionAnswerSlot }) {
   return (
     <li className="py-1">
       {slot.slotLabel ?? `Slot ${slot.slotIndex}`}
-      <span className="ml-2 text-neutral-500">
-        Expected answer: {slot.expectedAnswer ?? 'none'}
-      </span>
+      {slot.expectedAnswer === undefined ? null : (
+        <span className="ml-2 text-neutral-500">
+          Expected answer: {slot.expectedAnswer ?? 'none'}
+        </span>
+      )}
     </li>
+  )
+}
+
+// The link back to the worksheet page. The worksheet title is the
+// link text when the worksheet loaded, plain text otherwise.
+function BackToWorksheet({
+  worksheetId,
+  worksheet,
+}: {
+  worksheetId: string
+  worksheet: WorksheetResult
+}) {
+  return (
+    <p className="mt-4">
+      <Link
+        to="/worksheets/$worksheetId"
+        params={{ worksheetId }}
+        className="text-sm font-medium underline"
+      >
+        {worksheet.status === 'ok'
+          ? worksheet.worksheet.title
+          : 'Back to worksheet'}
+      </Link>
+    </p>
   )
 }
 
 function QuestionView() {
   const { worksheetId } = Route.useParams()
   const { worksheet, question } = Route.useLoaderData()
+
+  // The wording matches the worksheet page for the same input.
+  if (worksheet.status === 'not-found') {
+    return (
+      <div className="p-8">
+        <h1 className="text-4xl font-bold">Worksheet not found</h1>
+        <p className="mt-2 text-sm text-neutral-500">
+          The worksheet does not exist, was deleted, or belongs to another user.
+        </p>
+      </div>
+    )
+  }
 
   if (question.status === 'not-found') {
     return (
@@ -107,39 +148,19 @@ function QuestionView() {
           The question does not exist, was deleted, or belongs to another
           worksheet.
         </p>
-        <p className="mt-4">
-          <Link
-            to="/worksheets/$worksheetId"
-            params={{ worksheetId }}
-            className="text-sm font-medium underline"
-          >
-            {worksheet.status === 'ok'
-              ? worksheet.worksheet.title
-              : 'Back to worksheet'}
-          </Link>
-        </p>
+        <BackToWorksheet worksheetId={worksheetId} worksheet={worksheet} />
       </div>
     )
   }
 
-  if (question.status === 'error' || worksheet.status !== 'ok') {
+  if (question.status === 'error' || worksheet.status === 'error') {
     return (
       <div className="p-8">
         <h1 className="text-4xl font-bold">Question</h1>
         <p className="mt-2 text-sm text-destructive">
           Could not load the question. Try again.
         </p>
-        <p className="mt-4">
-          <Link
-            to="/worksheets/$worksheetId"
-            params={{ worksheetId }}
-            className="text-sm font-medium underline"
-          >
-            {worksheet.status === 'ok'
-              ? worksheet.worksheet.title
-              : 'Back to worksheet'}
-          </Link>
-        </p>
+        <BackToWorksheet worksheetId={worksheetId} worksheet={worksheet} />
       </div>
     )
   }
