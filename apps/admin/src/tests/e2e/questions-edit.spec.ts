@@ -557,7 +557,7 @@ test('updates a multi text question, confirms with a toast, and redirects to the
     points: 4,
     position: 2,
   })
-  // The edit form does not send the slots, so the API keeps them.
+  // The form sends the loaded slot values, so they round-trip unchanged.
   expect(body.answerSlots).toMatchObject([
     { slotLabel: 'Slot One', expectedAnswer: 'four' },
     { slotLabel: 'Slot Two', expectedAnswer: 'nine' },

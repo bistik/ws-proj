@@ -149,8 +149,7 @@ function QuestionEditForm({
             promptText: value.promptText.trim(),
             points: value.points,
             position: value.position,
-            // The id is only a React key for the rows. The submit
-            // mapping sends the slotIndex the API keys the row on.
+            // The submit mapping sends the slotIndex the API keys the row on.
             answerSlots: value.slots.map((slot) => ({
               slotIndex: slot.slotIndex,
               slotLabel: slot.slotLabel.trim() || null,
