@@ -12,8 +12,13 @@ import {
   renderPromptField,
 } from '#/components/questions/question-fields'
 import { Button } from '#/components/ui/button'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
 import { getQuestion } from '#/server/questions/get-question'
-import type { QuestionDetail } from '#/server/questions/get-question'
+import type {
+  QuestionAnswerSlot,
+  QuestionDetail,
+} from '#/server/questions/get-question'
 import { updateQuestion } from '#/server/questions/update-question'
 import { getWorksheet } from '#/server/worksheets/get-worksheet'
 import type { WorksheetResult } from '#/server/worksheets/get-worksheet'
@@ -105,9 +110,15 @@ function BackToWorksheet({
   )
 }
 
-// The edit form of a short text question. The API updates the scalar
-// fields only, so the form sends position, promptText, and points.
-function ShortTextEditForm({
+// Sorts the answer slots by slotIndex for display.
+function sortedAnswerSlots(answerSlots: QuestionAnswerSlot[]) {
+  return [...answerSlots].sort((a, b) => a.slotIndex - b.slotIndex)
+}
+
+// The edit form of a question. The API updates the scalar fields and
+// the label and the expected answer of every answer slot. The slot
+// count stays unchanged, so the form renders the slots as fixed rows.
+function QuestionEditForm({
   worksheetId,
   questionId,
   question,
@@ -123,6 +134,11 @@ function ShortTextEditForm({
       promptText: question.promptText ?? '',
       points: question.points,
       position: question.position,
+      slots: sortedAnswerSlots(question.answerSlots).map((slot) => ({
+        slotIndex: slot.slotIndex,
+        slotLabel: slot.slotLabel ?? '',
+        expectedAnswer: slot.expectedAnswer ?? '',
+      })),
     },
     onSubmit: async ({ value }) => {
       try {
@@ -133,6 +149,12 @@ function ShortTextEditForm({
             promptText: value.promptText.trim(),
             points: value.points,
             position: value.position,
+            // The submit mapping sends the slotIndex the API keys the row on.
+            answerSlots: value.slots.map((slot) => ({
+              slotIndex: slot.slotIndex,
+              slotLabel: slot.slotLabel.trim() || null,
+              expectedAnswer: slot.expectedAnswer.trim() || null,
+            })),
           },
         })
         if (result.status === 'error') {
@@ -176,6 +198,67 @@ function ShortTextEditForm({
       </form.Field>
       <form.Field name="position" validators={{ onChange: positionSchema }}>
         {renderPositionField}
+      </form.Field>
+      <form.Field name="slots" mode="array">
+        {(slotsField) => (
+          <div className="grid gap-2">
+            {/* The rows are fixed: the API does not add or remove
+            slots, so the key is the slot index. */}
+            {slotsField.state.value.map((slot, index) => (
+              <div
+                key={slot.slotIndex}
+                data-testid="answer-slot-row"
+                className="grid gap-2 rounded border p-3"
+              >
+                <form.Field name={`slots[${index}].slotLabel`}>
+                  {(field) => (
+                    <div className="grid gap-2">
+                      <Label htmlFor={`slot-${index}-label`}>
+                        Answer label
+                      </Label>
+                      <Input
+                        id={`slot-${index}-label`}
+                        name={`slot-${index}-label`}
+                        defaultValue={field.state.value}
+                        onBlur={(event) => {
+                          // A change before hydration never reaches
+                          // the form state. The blur syncs the input
+                          // value as a catch.
+                          field.handleChange(event.target.value)
+                          field.handleBlur()
+                        }}
+                        onChange={(event) =>
+                          field.handleChange(event.target.value)
+                        }
+                      />
+                    </div>
+                  )}
+                </form.Field>
+                <form.Field name={`slots[${index}].expectedAnswer`}>
+                  {(field) => (
+                    <div className="grid gap-2">
+                      <Label htmlFor={`slot-${index}-answer`}>
+                        Expected answer
+                      </Label>
+                      <Input
+                        id={`slot-${index}-answer`}
+                        name={`slot-${index}-answer`}
+                        defaultValue={field.state.value}
+                        onBlur={(event) => {
+                          field.handleChange(event.target.value)
+                          field.handleBlur()
+                        }}
+                        onChange={(event) =>
+                          field.handleChange(event.target.value)
+                        }
+                      />
+                    </div>
+                  )}
+                </form.Field>
+              </div>
+            ))}
+          </div>
+        )}
       </form.Field>
       {/* form.Subscribe gives the submit state, so the page needs no
       local state for it. */}
@@ -249,8 +332,9 @@ function EditQuestion() {
         title={title}
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
-      {current.questionType === 'short_text' ? (
-        <ShortTextEditForm
+      {current.questionType === 'short_text' ||
+      current.questionType === 'multi_text' ? (
+        <QuestionEditForm
           worksheetId={worksheetId}
           questionId={questionId}
           question={current}

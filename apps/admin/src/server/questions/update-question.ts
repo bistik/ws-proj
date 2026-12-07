@@ -14,14 +14,24 @@ export type Question = {
   points: number
 }
 
-// The scalar fields the edit form sends. Options and answer slots
-// stay unchanged, so they are not part of the input.
+// One answer slot the edit form sends. slotIndex keys the row to
+// the slot the API updates. The label and the answer are nullable,
+// like the API input.
+export type UpdateQuestionSlotInput = {
+  slotIndex: number
+  slotLabel: string | null
+  expectedAnswer: string | null
+}
+
+// The fields the edit form sends: the scalar fields, plus the label
+// and the expected answer of every answer slot of a text question.
 export type UpdateQuestionInput = {
   worksheetId: string
   questionId: string
   position: number
   promptText: string
   points: number
+  answerSlots?: UpdateQuestionSlotInput[]
 }
 
 // Parses a JSON response body, or null when the body is not valid
@@ -66,6 +76,9 @@ export const updateQuestion = createServerFn({ method: 'POST' })
             position: data.position,
             promptText: data.promptText,
             points: data.points,
+            ...(data.answerSlots
+              ? { answerSlots: data.answerSlots }
+              : {}),
           }),
         },
       )
