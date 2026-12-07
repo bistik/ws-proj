@@ -23,8 +23,19 @@ export type UpdateQuestionSlotInput = {
   expectedAnswer: string | null
 }
 
+// One option the edit form sends. The id keys the row to the option
+// the API updates in place. The label and the correct mark change,
+// the order and the count stay unchanged.
+export type UpdateQuestionOptionInput = {
+  id: string
+  label: string
+  isCorrect: boolean
+}
+
 // The fields the edit form sends: the scalar fields, plus the label
-// and the expected answer of every answer slot of a text question.
+// and the expected answer of every answer slot of a text question,
+// plus the label and the correct mark of every option of a choice
+// question.
 export type UpdateQuestionInput = {
   worksheetId: string
   questionId: string
@@ -32,6 +43,7 @@ export type UpdateQuestionInput = {
   promptText: string
   points: number
   answerSlots?: UpdateQuestionSlotInput[]
+  options?: UpdateQuestionOptionInput[]
 }
 
 // Parses a JSON response body, or null when the body is not valid
@@ -79,6 +91,7 @@ export const updateQuestion = createServerFn({ method: 'POST' })
             ...(data.answerSlots
               ? { answerSlots: data.answerSlots }
               : {}),
+            ...(data.options ? { options: data.options } : {}),
           }),
         },
       )

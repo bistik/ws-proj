@@ -4,6 +4,8 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import {
+  isCorrectValidator,
+  optionLabelSchema,
   pointsSchema,
   positionSchema,
   promptSchema,
@@ -18,6 +20,7 @@ import { getQuestion } from '#/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
   QuestionDetail,
+  QuestionOption,
 } from '#/server/questions/get-question'
 import { updateQuestion } from '#/server/questions/update-question'
 import { getWorksheet } from '#/server/worksheets/get-worksheet'
@@ -115,6 +118,11 @@ function sortedAnswerSlots(answerSlots: QuestionAnswerSlot[]) {
   return [...answerSlots].sort((a, b) => a.slotIndex - b.slotIndex)
 }
 
+// Sorts the options by position for display.
+function sortedOptions(options: QuestionOption[]) {
+  return [...options].sort((a, b) => a.position - b.position)
+}
+
 // The edit form of a question. The API updates the scalar fields and
 // the label and the expected answer of every answer slot. The slot
 // count stays unchanged, so the form renders the slots as fixed rows.
@@ -129,16 +137,36 @@ function QuestionEditForm({
 }) {
   const navigate = useNavigate()
 
+  // Text questions edit their answer slots. A choice question has
+  // no slots, and the API rejects an answerSlots body for one.
+  const hasSlots =
+    question.questionType === 'short_text' ||
+    question.questionType === 'multi_text'
+
+  // A choice question edits its options in place: the body must list
+  // every active option keyed by id. The count and the order stay
+  // unchanged, so the rows are fixed.
+  const hasOptions = question.questionType === 'single_choice'
+
   const form = useForm({
     defaultValues: {
       promptText: question.promptText ?? '',
       points: question.points,
       position: question.position,
-      slots: sortedAnswerSlots(question.answerSlots).map((slot) => ({
-        slotIndex: slot.slotIndex,
-        slotLabel: slot.slotLabel ?? '',
-        expectedAnswer: slot.expectedAnswer ?? '',
-      })),
+      slots: hasSlots
+        ? sortedAnswerSlots(question.answerSlots).map((slot) => ({
+            slotIndex: slot.slotIndex,
+            slotLabel: slot.slotLabel ?? '',
+            expectedAnswer: slot.expectedAnswer ?? '',
+          }))
+        : [],
+      options: hasOptions
+        ? sortedOptions(question.options).map((option) => ({
+            id: option.id,
+            label: option.label,
+            isCorrect: option.isCorrect ?? false,
+          }))
+        : [],
     },
     onSubmit: async ({ value }) => {
       try {
@@ -150,11 +178,27 @@ function QuestionEditForm({
             points: value.points,
             position: value.position,
             // The submit mapping sends the slotIndex the API keys the row on.
-            answerSlots: value.slots.map((slot) => ({
-              slotIndex: slot.slotIndex,
-              slotLabel: slot.slotLabel.trim() || null,
-              expectedAnswer: slot.expectedAnswer.trim() || null,
-            })),
+            // A choice question sends no answerSlots key at all.
+            ...(hasSlots
+              ? {
+                  answerSlots: value.slots.map((slot) => ({
+                    slotIndex: slot.slotIndex,
+                    slotLabel: slot.slotLabel.trim() || null,
+                    expectedAnswer: slot.expectedAnswer.trim() || null,
+                  })),
+                }
+              : {}),
+            // The submit mapping sends the option id the API keys the
+            // row on. A text question sends no options key at all.
+            ...(hasOptions
+              ? {
+                  options: value.options.map((option) => ({
+                    id: option.id,
+                    label: option.label.trim(),
+                    isCorrect: option.isCorrect,
+                  })),
+                }
+              : {}),
           },
         })
         if (result.status === 'error') {
@@ -199,67 +243,185 @@ function QuestionEditForm({
       <form.Field name="position" validators={{ onChange: positionSchema }}>
         {renderPositionField}
       </form.Field>
-      <form.Field name="slots" mode="array">
-        {(slotsField) => (
-          <div className="grid gap-2">
-            {/* The rows are fixed: the API does not add or remove
-            slots, so the key is the slot index. */}
-            {slotsField.state.value.map((slot, index) => (
-              <div
-                key={slot.slotIndex}
-                data-testid="answer-slot-row"
-                className="grid gap-2 rounded border p-3"
-              >
-                <form.Field name={`slots[${index}].slotLabel`}>
-                  {(field) => (
-                    <div className="grid gap-2">
-                      <Label htmlFor={`slot-${index}-label`}>
-                        Answer label
-                      </Label>
-                      <Input
-                        id={`slot-${index}-label`}
-                        name={`slot-${index}-label`}
-                        defaultValue={field.state.value}
-                        onBlur={(event) => {
-                          // A change before hydration never reaches
-                          // the form state. The blur syncs the input
-                          // value as a catch.
-                          field.handleChange(event.target.value)
-                          field.handleBlur()
+      {hasSlots ? (
+        <form.Field name="slots" mode="array">
+          {(slotsField) => (
+            <div className="grid gap-2">
+              {/* The rows are fixed: the API does not add or remove
+              slots, so the key is the slot index. */}
+              {slotsField.state.value.map((slot, index) => (
+                <div
+                  key={slot.slotIndex}
+                  data-testid="answer-slot-row"
+                  className="grid gap-2 rounded border p-3"
+                >
+                  <form.Field name={`slots[${index}].slotLabel`}>
+                    {(field) => (
+                      <div className="grid gap-2">
+                        <Label htmlFor={`slot-${index}-label`}>
+                          Answer label
+                        </Label>
+                        <Input
+                          id={`slot-${index}-label`}
+                          name={`slot-${index}-label`}
+                          defaultValue={field.state.value}
+                          onBlur={(event) => {
+                            // A change before hydration never reaches
+                            // the form state. The blur syncs the input
+                            // value as a catch.
+                            field.handleChange(event.target.value)
+                            field.handleBlur()
+                          }}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                        />
+                      </div>
+                    )}
+                  </form.Field>
+                  <form.Field name={`slots[${index}].expectedAnswer`}>
+                    {(field) => (
+                      <div className="grid gap-2">
+                        <Label htmlFor={`slot-${index}-answer`}>
+                          Expected answer
+                        </Label>
+                        <Input
+                          id={`slot-${index}-answer`}
+                          name={`slot-${index}-answer`}
+                          defaultValue={field.state.value}
+                          onBlur={(event) => {
+                            field.handleChange(event.target.value)
+                            field.handleBlur()
+                          }}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                        />
+                      </div>
+                    )}
+                  </form.Field>
+                </div>
+              ))}
+            </div>
+          )}
+        </form.Field>
+      ) : null}
+      {hasOptions ? (
+        <form.Field name="options" mode="array">
+          {(optionsField) => {
+            const options = optionsField.state.value
+            return (
+              <div className="grid gap-2">
+                {/* The rows are fixed: the API updates the option rows
+                in place and does not add, remove, or reorder them, so
+                the key is the option id. */}
+                {options.map((option, index) => (
+                  <div
+                    key={option.id}
+                    data-testid="option-row"
+                    className="grid gap-2 rounded border p-3"
+                  >
+                    <form.Field
+                      name={`options[${index}].label`}
+                      validators={{ onChange: optionLabelSchema }}
+                    >
+                      {(field) => {
+                        const issue = field.state.meta.errors.at(0)
+                        return (
+                          <div className="grid gap-2">
+                            <Label htmlFor={`option-${index}-label`}>
+                              Option label
+                            </Label>
+                            <Input
+                              id={`option-${index}-label`}
+                              name={`option-${index}-label`}
+                              defaultValue={field.state.value}
+                              onBlur={(event) => {
+                                field.handleChange(event.target.value)
+                                field.handleBlur()
+                              }}
+                              onChange={(event) =>
+                                field.handleChange(event.target.value)
+                              }
+                            />
+                            {issue ? (
+                              <p className="text-destructive text-sm">
+                                {issue.message}
+                              </p>
+                            ) : null}
+                          </div>
+                        )
+                      }}
+                    </form.Field>
+                    <div className="flex items-center gap-2">
+                      {/* One radio per row, one name for all rows, so
+                      the browser treats them as one group. The change
+                      writes every row, so the other radios clear and
+                      exactly one option stays correct. The write goes
+                      through the form, because the array field state
+                      does not re-render on nested changes. */}
+                      <form.Field
+                        name={`options[${index}].isCorrect`}
+                        validators={{
+                          onChange: isCorrectValidator,
+                          // The radio writes update the option list of
+                          // the array field, so a row change re-runs
+                          // the count check too.
+                          onChangeListenTo: ['options'],
                         }}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value)
-                        }
-                      />
+                      >
+                        {(field) => (
+                          <input
+                            id={`option-${index}-correct`}
+                            name="single-choice-correct"
+                            type="radio"
+                            checked={field.state.value}
+                            onBlur={() => field.handleBlur()}
+                            onChange={() => {
+                              // One write of the whole option list, read
+                              // from the live form state. The render
+                              // closure can be stale after a label
+                              // fill, and a stale write would reset
+                              // the labels. The per-row writes would
+                              // run the count check mid-sequence and
+                              // leave the stale "no correct option"
+                              // error on the rows the write unchecks.
+                              const current = form.getFieldValue('options')
+                              form.setFieldValue(
+                                'options',
+                                current.map((_row, rowIndex) => ({
+                                  ..._row,
+                                  isCorrect: rowIndex === index,
+                                })),
+                              )
+                            }}
+                          />
+                        )}
+                      </form.Field>
+                      <Label htmlFor={`option-${index}-correct`}>Correct</Label>
                     </div>
-                  )}
-                </form.Field>
-                <form.Field name={`slots[${index}].expectedAnswer`}>
-                  {(field) => (
-                    <div className="grid gap-2">
-                      <Label htmlFor={`slot-${index}-answer`}>
-                        Expected answer
-                      </Label>
-                      <Input
-                        id={`slot-${index}-answer`}
-                        name={`slot-${index}-answer`}
-                        defaultValue={field.state.value}
-                        onBlur={(event) => {
-                          field.handleChange(event.target.value)
-                          field.handleBlur()
-                        }}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value)
-                        }
-                      />
-                    </div>
-                  )}
-                </form.Field>
+                  </div>
+                ))}
+                {/* One message for the whole radio group. A radio write
+                sets or clears the error on every row, so the first row
+                holds the group error. The edit rows are fixed, so that
+                row always exists. */}
+                <form.Subscribe
+                  selector={(state) =>
+                    state.fieldMeta['options[0].isCorrect']?.errors.at(0)
+                  }
+                >
+                  {(correctIssue) =>
+                    correctIssue ? (
+                      <p className="text-destructive text-sm">{correctIssue}</p>
+                    ) : null
+                  }
+                </form.Subscribe>
               </div>
-            ))}
-          </div>
-        )}
-      </form.Field>
+            )
+          }}
+        </form.Field>
+      ) : null}
       {/* form.Subscribe gives the submit state, so the page needs no
       local state for it. */}
       <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -333,7 +495,8 @@ function EditQuestion() {
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
       {current.questionType === 'short_text' ||
-      current.questionType === 'multi_text' ? (
+      current.questionType === 'multi_text' ||
+      current.questionType === 'single_choice' ? (
         <QuestionEditForm
           worksheetId={worksheetId}
           questionId={questionId}
