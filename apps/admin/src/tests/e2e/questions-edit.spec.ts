@@ -695,12 +695,13 @@ test('updates a single choice question, confirms with a toast, and redirects to 
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
-  // The request body holds the three new scalar values. The form
-  // does not touch the options, so the key must not appear in it.
+  // The request body holds the scalar values and the option rows.
+  // The loaded labels and correct marks go out unchanged, so the
+  // options round-trip.
   expect(posts.bodies[0]).toContain('E2E Choice Edit Updated Prompt')
   expect(posts.bodies[0]).toContain('position')
   expect(posts.bodies[0]).toContain('points')
-  expect(posts.bodies[0]).not.toContain('options')
+  expect(posts.bodies[0]).toContain('options')
 
   const res = await context.request.get(
     `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
@@ -757,6 +758,128 @@ test('shows a generic error and keeps the form values when the single choice sav
   await expect(pointsField(page)).toHaveValue('5')
   await expect(positionField(page)).toHaveValue('2')
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
+test('shows the option rows pre-filled with the labels and the correct mark for a single choice question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Choice Options Prefill')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Choice Options Prefill Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E Choice Edit Options Prefill Prompt',
+    points: 1,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+      { label: 'Option C', position: 3, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+
+  const rows = page.getByTestId('option-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0).getByLabel('Option label')).toHaveValue('Option A')
+  await expect(rows.nth(1).getByLabel('Option label')).toHaveValue('Option B')
+  await expect(rows.nth(2).getByLabel('Option label')).toHaveValue('Option C')
+
+  // Exactly the first option carries the correct mark.
+  await expect(rows.nth(0).getByLabel('Correct')).toBeChecked()
+  await expect(rows.nth(1).getByLabel('Correct')).not.toBeChecked()
+  await expect(rows.nth(2).getByLabel('Correct')).not.toBeChecked()
+})
+
+test('rejects an empty option label without sending a request for a single choice question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Choice Empty Option')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Choice Empty Option Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E Choice Edit Empty Option Prompt',
+    points: 1,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await page.getByTestId('option-row').nth(1).getByLabel('Option label').fill('')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/enter an option label/i)).toBeVisible()
+  await expect(submitButton(page)).toBeEnabled()
+  expect(posts.count).toBe(0)
+})
+
+test('updates the option labels and the correct mark of a single choice question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Choice Options')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Choice Options Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E Choice Edit Options Prompt',
+    points: 1,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+      { label: 'Option C', position: 3, isCorrect: false },
+    ],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  const rows = page.getByTestId('option-row')
+  await rows.nth(0).getByLabel('Option label').fill('Choice One')
+  await rows.nth(2).getByLabel('Option label').fill('Choice Three')
+  // The correct mark moves from the first to the third option.
+  await rows.nth(2).getByLabel('Correct').check()
+  await submitButton(page).click()
+
+  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+  expect(posts.count).toBe(1)
+
+  // The request body holds the new labels and the options key.
+  expect(posts.bodies[0]).toContain('Choice One')
+  expect(posts.bodies[0]).toContain('Choice Three')
+  expect(posts.bodies[0]).toContain('options')
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  // The labels and the correct mark changed in place. The count and
+  // the order stay unchanged.
+  expect(body.options).toMatchObject([
+    { label: 'Choice One', position: 1, isCorrect: false },
+    { label: 'Option B', position: 2, isCorrect: false },
+    { label: 'Choice Three', position: 3, isCorrect: true },
+  ])
 })
 
 test('updates the answer label and the expected answer of a short text question', async ({
