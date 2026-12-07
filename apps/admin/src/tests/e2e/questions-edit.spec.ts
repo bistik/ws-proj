@@ -760,6 +760,155 @@ test('shows a generic error and keeps the form values when the single choice sav
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
 
+test('shows the form pre-filled with the current values for a multiple choice question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit MC Prefill')
+  const worksheet = await createWorksheet(context, 'Edit MC Prefill Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 2,
+    questionType: 'multiple_choice',
+    promptText: 'E2E MC Edit Prefill Prompt',
+    points: 3,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+
+  await expect(promptField(page)).toHaveValue('E2E MC Edit Prefill Prompt')
+  await expect(pointsField(page)).toHaveValue('3')
+  await expect(positionField(page)).toHaveValue('2')
+  // The placeholder note for the types without a form must not show.
+  await expect(page.getByText(/separate issue/i)).toHaveCount(0)
+})
+
+test('rejects an empty prompt without sending a request for a multiple choice question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit MC Empty Prompt')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit MC Empty Prompt Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multiple_choice',
+    promptText: 'E2E MC Edit Empty Prompt',
+    points: 1,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/enter a prompt|required|cannot be empty/i),
+  ).toBeVisible()
+  await expect(submitButton(page)).toBeEnabled()
+  expect(posts.count).toBe(0)
+})
+
+test('updates a multiple choice question, confirms with a toast, and redirects to the question view', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit MC Happy')
+  const worksheet = await createWorksheet(context, 'Edit MC Happy Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multiple_choice',
+    promptText: 'E2E MC Edit Original Prompt',
+    points: 1,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E MC Edit Updated Prompt')
+  await pointsField(page).fill('4')
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+  expect(posts.count).toBe(1)
+
+  // The request body holds all three new values. The prompt text and
+  // the field names must appear in it.
+  expect(posts.bodies[0]).toContain('E2E MC Edit Updated Prompt')
+  expect(posts.bodies[0]).toContain('position')
+  expect(posts.bodies[0]).toContain('points')
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body).toMatchObject({
+    promptText: 'E2E MC Edit Updated Prompt',
+    points: 4,
+    position: 2,
+  })
+  // The form does not touch the options, so they round-trip unchanged.
+  expect(body.options).toMatchObject([
+    { label: 'Option A', position: 1, isCorrect: true },
+    { label: 'Option B', position: 2, isCorrect: false },
+  ])
+})
+
+test('shows a generic error and keeps the form values when the multiple choice save fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit MC Offline')
+  const worksheet = await createWorksheet(context, 'Edit MC Offline Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multiple_choice',
+    promptText: 'E2E MC Edit Offline Prompt',
+    points: 1,
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+  await abortPosts(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E MC Edit Offline Updated Prompt')
+  await pointsField(page).fill('5')
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue(
+    'E2E MC Edit Offline Updated Prompt',
+  )
+  await expect(pointsField(page)).toHaveValue('5')
+  await expect(positionField(page)).toHaveValue('2')
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
 test('shows the option rows pre-filled with the labels and the correct mark for a single choice question', async ({
   context,
   page,
@@ -986,7 +1135,7 @@ test('updates the slot labels and the expected answers of a multi text question'
   ])
 })
 
-test('shows a note instead of the form for a question type without a form', async ({
+test('shows the form instead of the note for a multiple choice question', async ({
   context,
   page,
 }) => {
@@ -1002,6 +1151,7 @@ test('shows a note instead of the form for a question type without a form', asyn
 
   await page.goto(editUrl(worksheet.id, question.id))
 
-  await expect(page.getByText(/separate issue/i)).toBeVisible()
-  await expect(submitButton(page)).toHaveCount(0)
+  // All four types have a form now, so the note must be gone.
+  await expect(page.getByText(/separate issue/i)).toHaveCount(0)
+  await expect(submitButton(page)).toBeVisible()
 })
