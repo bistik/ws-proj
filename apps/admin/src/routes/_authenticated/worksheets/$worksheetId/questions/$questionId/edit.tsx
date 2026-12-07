@@ -129,16 +129,24 @@ function QuestionEditForm({
 }) {
   const navigate = useNavigate()
 
+  // Text questions edit their answer slots. A choice question has
+  // no slots, and the API rejects an answerSlots body for one.
+  const hasSlots =
+    question.questionType === 'short_text' ||
+    question.questionType === 'multi_text'
+
   const form = useForm({
     defaultValues: {
       promptText: question.promptText ?? '',
       points: question.points,
       position: question.position,
-      slots: sortedAnswerSlots(question.answerSlots).map((slot) => ({
-        slotIndex: slot.slotIndex,
-        slotLabel: slot.slotLabel ?? '',
-        expectedAnswer: slot.expectedAnswer ?? '',
-      })),
+      slots: hasSlots
+        ? sortedAnswerSlots(question.answerSlots).map((slot) => ({
+            slotIndex: slot.slotIndex,
+            slotLabel: slot.slotLabel ?? '',
+            expectedAnswer: slot.expectedAnswer ?? '',
+          }))
+        : [],
     },
     onSubmit: async ({ value }) => {
       try {
@@ -150,11 +158,16 @@ function QuestionEditForm({
             points: value.points,
             position: value.position,
             // The submit mapping sends the slotIndex the API keys the row on.
-            answerSlots: value.slots.map((slot) => ({
-              slotIndex: slot.slotIndex,
-              slotLabel: slot.slotLabel.trim() || null,
-              expectedAnswer: slot.expectedAnswer.trim() || null,
-            })),
+            // A choice question sends no answerSlots key at all.
+            ...(hasSlots
+              ? {
+                  answerSlots: value.slots.map((slot) => ({
+                    slotIndex: slot.slotIndex,
+                    slotLabel: slot.slotLabel.trim() || null,
+                    expectedAnswer: slot.expectedAnswer.trim() || null,
+                  })),
+                }
+              : {}),
           },
         })
         if (result.status === 'error') {
@@ -199,8 +212,9 @@ function QuestionEditForm({
       <form.Field name="position" validators={{ onChange: positionSchema }}>
         {renderPositionField}
       </form.Field>
-      <form.Field name="slots" mode="array">
-        {(slotsField) => (
+      {hasSlots ? (
+        <form.Field name="slots" mode="array">
+          {(slotsField) => (
           <div className="grid gap-2">
             {/* The rows are fixed: the API does not add or remove
             slots, so the key is the slot index. */}
@@ -260,6 +274,7 @@ function QuestionEditForm({
           </div>
         )}
       </form.Field>
+      ) : null}
       {/* form.Subscribe gives the submit state, so the page needs no
       local state for it. */}
       <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -333,7 +348,8 @@ function EditQuestion() {
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
       {current.questionType === 'short_text' ||
-      current.questionType === 'multi_text' ? (
+      current.questionType === 'multi_text' ||
+      current.questionType === 'single_choice' ? (
         <QuestionEditForm
           worksheetId={worksheetId}
           questionId={questionId}
