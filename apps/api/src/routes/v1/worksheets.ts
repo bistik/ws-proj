@@ -118,6 +118,7 @@ const createWorksheetRoute = createRoute({
     400: {
       description:
         "The title is missing, empty, or longer than 255 characters.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",
@@ -200,6 +201,7 @@ const patchRoute = createRoute({
       description:
         "The title is empty or longer than 255 characters, or the body " +
         "is empty.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",

@@ -329,6 +329,7 @@ const createQuestionRoute = createRoute({
         "answer slots, more than 20 options, more than 20 answer slots, a " +
         "position that an active question already uses, the worksheet " +
         "already holds 50 questions, or the worksheet is published.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",
@@ -509,6 +510,7 @@ const patchQuestionRoute = createRoute({
         "text question, a position that an active question already " +
         "uses, or a changed points value of a question that already " +
         "has submissions, or the worksheet is published.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",
