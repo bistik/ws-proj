@@ -4,6 +4,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import {
+  hasCorrectOptionValidator,
   isCorrectValidator,
   optionLabelSchema,
   pointsSchema,
@@ -123,9 +124,9 @@ function sortedOptions(options: QuestionOption[]) {
   return [...options].sort((a, b) => a.position - b.position)
 }
 
-// The edit form of a question. The API updates the scalar fields and
-// the label and the expected answer of every answer slot. The slot
-// count stays unchanged, so the form renders the slots as fixed rows.
+// The edit form of a question. The API updates the scalar fields,
+// the answer slots, and the options. The slot and option counts stay
+// unchanged, so the form renders the rows as fixed.
 function QuestionEditForm({
   worksheetId,
   questionId,
@@ -145,8 +146,12 @@ function QuestionEditForm({
 
   // A choice question edits its options in place: the body must list
   // every active option keyed by id. The count and the order stay
-  // unchanged, so the rows are fixed.
-  const hasOptions = question.questionType === 'single_choice'
+  // unchanged, so the rows are fixed. A single choice question uses
+  // one radio group, a multiple choice question uses per-row
+  // checkboxes.
+  const hasOptions =
+    question.questionType === 'single_choice' ||
+    question.questionType === 'multiple_choice'
 
   const form = useForm({
     defaultValues: {
@@ -354,49 +359,78 @@ function QuestionEditForm({
                       }}
                     </form.Field>
                     <div className="flex items-center gap-2">
-                      {/* One radio per row, one name for all rows, so
-                      the browser treats them as one group. The change
-                      writes every row, so the other radios clear and
-                      exactly one option stays correct. The write goes
-                      through the form, because the array field state
-                      does not re-render on nested changes. */}
+                      {/* The Correct control follows the question type:
+                      one radio group for single choice, one checkbox
+                      per row for multiple choice. */}
                       <form.Field
                         name={`options[${index}].isCorrect`}
                         validators={{
-                          onChange: isCorrectValidator,
-                          // The radio writes update the option list of
-                          // the array field, so a row change re-runs
+                          onChange:
+                            question.questionType === 'single_choice'
+                              ? isCorrectValidator
+                              : hasCorrectOptionValidator,
+                          // The control writes update the option list
+                          // of the array field, so a row change re-runs
                           // the count check too.
                           onChangeListenTo: ['options'],
                         }}
                       >
-                        {(field) => (
-                          <input
-                            id={`option-${index}-correct`}
-                            name="single-choice-correct"
-                            type="radio"
-                            checked={field.state.value}
-                            onBlur={() => field.handleBlur()}
-                            onChange={() => {
-                              // One write of the whole option list, read
-                              // from the live form state. The render
-                              // closure can be stale after a label
-                              // fill, and a stale write would reset
-                              // the labels. The per-row writes would
-                              // run the count check mid-sequence and
-                              // leave the stale "no correct option"
-                              // error on the rows the write unchecks.
-                              const current = form.getFieldValue('options')
-                              form.setFieldValue(
-                                'options',
-                                current.map((_row, rowIndex) => ({
-                                  ..._row,
-                                  isCorrect: rowIndex === index,
-                                })),
-                              )
-                            }}
-                          />
-                        )}
+                        {(field) =>
+                          question.questionType === 'single_choice' ? (
+                            <input
+                              id={`option-${index}-correct`}
+                              name="single-choice-correct"
+                              type="radio"
+                              checked={field.state.value}
+                              onBlur={() => field.handleBlur()}
+                              onChange={() => {
+                                // One write of the whole option list, read
+                                // from the live form state. The render
+                                // closure can be stale after a label
+                                // fill, and a stale write would reset
+                                // the labels. The per-row writes would
+                                // run the count check mid-sequence and
+                                // leave the stale "no correct option"
+                                // error on the rows the write unchecks.
+                                const current = form.getFieldValue('options')
+                                form.setFieldValue(
+                                  'options',
+                                  current.map((_row, rowIndex) => ({
+                                    ..._row,
+                                    isCorrect: rowIndex === index,
+                                  })),
+                                )
+                              }}
+                            />
+                          ) : (
+                            <input
+                              id={`option-${index}-correct`}
+                              name={`option-${index}-correct`}
+                              type="checkbox"
+                              checked={field.state.value}
+                              onBlur={() => field.handleBlur()}
+                              onChange={(event) => {
+                                // One write of the whole option list, read
+                                // from the live form state. The write
+                                // re-runs the count check of every row,
+                                // so a stale "no correct option" error
+                                // clears.
+                                const current = form.getFieldValue('options')
+                                form.setFieldValue(
+                                  'options',
+                                  current.map((row, rowIndex) =>
+                                    rowIndex === index
+                                      ? {
+                                          ...row,
+                                          isCorrect: event.target.checked,
+                                        }
+                                      : row,
+                                  ),
+                                )
+                              }}
+                            />
+                          )
+                        }
                       </form.Field>
                       <Label htmlFor={`option-${index}-correct`}>Correct</Label>
                     </div>
@@ -494,19 +528,13 @@ function EditQuestion() {
         title={title}
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
-      {current.questionType === 'short_text' ||
-      current.questionType === 'multi_text' ||
-      current.questionType === 'single_choice' ? (
-        <QuestionEditForm
-          worksheetId={worksheetId}
-          questionId={questionId}
-          question={current}
-        />
-      ) : (
-        <p className="mt-4 text-sm text-neutral-500">
-          Editing this question type comes in a separate issue.
-        </p>
-      )}
+      {/* All four question types have a form now. A multiple choice
+      question edits the scalar fields only. */}
+      <QuestionEditForm
+        worksheetId={worksheetId}
+        questionId={questionId}
+        question={current}
+      />
     </div>
   )
 }
