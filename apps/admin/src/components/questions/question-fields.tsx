@@ -33,8 +33,13 @@ export const optionLabelSchema = z
 // Exactly one option of a single choice question must be correct. The
 // API also rejects other counts, but the form checks before the
 // request goes out. The check runs per radio field, so a radio write
-// clears the message.
-export const isCorrectValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
+// clears the message. The return type is wide, so the two count
+// validators share one signature.
+export const isCorrectValidator = ({
+  fieldApi,
+}: {
+  fieldApi: AnyFieldApi
+}): string | undefined => {
   const options = fieldApi.form.getFieldValue('options')
   const correctCount = options.filter(
     (option: { isCorrect: boolean }) => option.isCorrect,
@@ -43,6 +48,25 @@ export const isCorrectValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
     return
   }
   return 'Mark exactly one option as correct.'
+}
+
+// At least one option of a multiple choice question must be correct.
+// The API also rejects other counts, but the form checks before the
+// request goes out. The check runs per checkbox field, so a checkbox
+// write clears the message.
+export const hasCorrectOptionValidator = ({
+  fieldApi,
+}: {
+  fieldApi: AnyFieldApi
+}): string | undefined => {
+  const options = fieldApi.form.getFieldValue('options')
+  const correctCount = options.filter(
+    (option: { isCorrect: boolean }) => option.isCorrect,
+  ).length
+  if (correctCount >= 1) {
+    return
+  }
+  return 'Mark at least one option as correct.'
 }
 
 // The first validation message of a field, or nothing.

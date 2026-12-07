@@ -1,5 +1,4 @@
 import { useForm } from '@tanstack/react-form'
-import type { AnyFieldApi } from '@tanstack/react-form'
 import { Loader2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -7,6 +6,7 @@ import { toast } from 'sonner'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import {
+  hasCorrectOptionValidator,
   isCorrectValidator,
   optionLabelSchema,
   pointsSchema,
@@ -567,19 +567,8 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
   )
 }
 
-// At least one option must be correct. The API also rejects other
-// counts, but the form checks before the request goes out. The
-// check runs per checkbox field, so a checkbox write clears the message.
-const hasCorrectOptionValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
-  const options = fieldApi.form.getFieldValue('options')
-  const correctCount = options.filter(
-    (option: { isCorrect: boolean }) => option.isCorrect,
-  ).length
-  if (correctCount >= 1) {
-    return
-  }
-  return 'Mark at least one option as correct.'
-}
+// At least one option must be correct. The validator lives in
+// question-fields.tsx, so create and edit share it.
 
 // The multiple choice tab holds at least two and at most twenty
 // options. The API allows one option; the form is stricter.
@@ -715,9 +704,25 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
                           type="checkbox"
                           checked={field.state.value}
                           onBlur={() => field.handleBlur()}
-                          onChange={(event) =>
-                            field.handleChange(event.target.checked)
-                          }
+                          onChange={(event) => {
+                            // One write of the whole option list, read
+                            // from the live form state. The write
+                            // re-runs the count check of every row,
+                            // so a stale "no correct option" error
+                            // clears.
+                            const current = form.getFieldValue('options')
+                            form.setFieldValue(
+                              'options',
+                              current.map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? {
+                                      ...row,
+                                      isCorrect: event.target.checked,
+                                    }
+                                  : row,
+                              ),
+                            )
+                          }}
                         />
                       )}
                     </form.Field>
