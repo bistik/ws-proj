@@ -398,9 +398,7 @@ function QuestionEditForm({
                           />
                         )}
                       </form.Field>
-                      <Label htmlFor={`option-${index}-correct`}>
-                        Correct
-                      </Label>
+                      <Label htmlFor={`option-${index}-correct`}>Correct</Label>
                     </div>
                   </div>
                 ))}
@@ -415,9 +413,7 @@ function QuestionEditForm({
                 >
                   {(correctIssue) =>
                     correctIssue ? (
-                      <p className="text-destructive text-sm">
-                        {correctIssue}
-                      </p>
+                      <p className="text-destructive text-sm">{correctIssue}</p>
                     ) : null
                   }
                 </form.Subscribe>
