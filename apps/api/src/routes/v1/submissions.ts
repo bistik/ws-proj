@@ -437,6 +437,7 @@ const saveAnswerRoute = createRoute({
       description:
         "The body fails validation, the submission is not in " +
         "progress, or the answer keys do not match the question type.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",
@@ -581,6 +582,7 @@ const submitRoute = createRoute({
       description:
         "The body fails validation, the submission is not in " +
         "progress, or an entry is invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",

@@ -27,20 +27,33 @@ export async function insertWorksheet(
   return row;
 }
 
-export type UpdateTitleInput = {
+export type UpdateWorksheetInput = {
   id: string;
   userId: string;
-  title: string;
+  title?: string;
+  isPublished?: boolean;
 };
 
-// Update the title of one active worksheet of one owner.
-export async function updateWorksheetTitle(
+// Update the title and the publish flag of one active worksheet of one
+// owner. Only the fields the input has change. The publish flag sets
+// and unsets at any time.
+export async function updateWorksheet(
   db: Db,
-  input: UpdateTitleInput,
+  input: UpdateWorksheetInput,
 ): Promise<WorksheetRow | undefined> {
+  const patch: Partial<typeof worksheet.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+  if (input.title !== undefined) {
+    patch.title = input.title;
+  }
+  if (input.isPublished !== undefined) {
+    patch.isPublished = input.isPublished;
+  }
+
   const [row] = await db
     .update(worksheet)
-    .set({ title: input.title, updatedAt: new Date() })
+    .set(patch)
     .where(
       and(
         eq(worksheet.id, input.id),

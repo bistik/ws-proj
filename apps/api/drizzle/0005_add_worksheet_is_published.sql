@@ -1,0 +1,1 @@
+ALTER TABLE `worksheet` ADD `is_published` integer DEFAULT false NOT NULL;
