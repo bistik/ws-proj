@@ -143,9 +143,9 @@ function QuestionEditForm({
     question.questionType === 'short_text' ||
     question.questionType === 'multi_text'
 
-  // A choice question edits its options in place: the body must list
-  // every active option keyed by id. The count and the order stay
-  // unchanged, so the rows are fixed.
+  // A single choice question edits its options in place: the body
+  // must list every active option keyed by id. A multiple choice
+  // question sends no options key, so the API keeps them unchanged.
   const hasOptions = question.questionType === 'single_choice'
 
   const form = useForm({
@@ -494,19 +494,13 @@ function EditQuestion() {
         title={title}
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
-      {current.questionType === 'short_text' ||
-      current.questionType === 'multi_text' ||
-      current.questionType === 'single_choice' ? (
-        <QuestionEditForm
-          worksheetId={worksheetId}
-          questionId={questionId}
-          question={current}
-        />
-      ) : (
-        <p className="mt-4 text-sm text-neutral-500">
-          Editing this question type comes in a separate issue.
-        </p>
-      )}
+      {/* All four question types have a form now. A multiple choice
+      question edits the scalar fields only. */}
+      <QuestionEditForm
+        worksheetId={worksheetId}
+        questionId={questionId}
+        question={current}
+      />
     </div>
   )
 }
