@@ -450,6 +450,156 @@ test('shows the API error when the points are locked by a submission', async ({
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
 
+test('shows the form pre-filled with the current values for a multi text question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Multi Prefill')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Multi Prefill Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 2,
+    questionType: 'multi_text',
+    promptText: 'E2E Multi Edit Prefill Prompt',
+    points: 3,
+    answerSlots: [
+      { slotIndex: 1, slotLabel: 'Slot One', expectedAnswer: 'four' },
+      { slotIndex: 2, slotLabel: 'Slot Two', expectedAnswer: 'nine' },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+
+  await expect(promptField(page)).toHaveValue('E2E Multi Edit Prefill Prompt')
+  await expect(pointsField(page)).toHaveValue('3')
+  await expect(positionField(page)).toHaveValue('2')
+})
+
+test('rejects an empty prompt without sending a request for a multi text question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Multi Empty Prompt')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Multi Empty Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multi_text',
+    promptText: 'E2E Multi Edit Empty Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1, slotLabel: 'A', expectedAnswer: 'B' }],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/enter a prompt|required|cannot be empty/i),
+  ).toBeVisible()
+  await expect(submitButton(page)).toBeEnabled()
+  expect(posts.count).toBe(0)
+})
+
+test('updates a multi text question, confirms with a toast, and redirects to the question view', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Multi Happy')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Multi Happy Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multi_text',
+    promptText: 'E2E Multi Edit Original Prompt',
+    points: 1,
+    answerSlots: [
+      { slotIndex: 1, slotLabel: 'Slot One', expectedAnswer: 'four' },
+      { slotIndex: 2, slotLabel: 'Slot Two', expectedAnswer: 'nine' },
+    ],
+  })
+  const posts = await trackPostBodies(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Multi Edit Updated Prompt')
+  await pointsField(page).fill('4')
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+  expect(posts.count).toBe(1)
+
+  // The request body holds all three new values. The prompt text and
+  // the field names must appear in it.
+  expect(posts.bodies[0]).toContain('E2E Multi Edit Updated Prompt')
+  expect(posts.bodies[0]).toContain('position')
+  expect(posts.bodies[0]).toContain('points')
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body).toMatchObject({
+    promptText: 'E2E Multi Edit Updated Prompt',
+    points: 4,
+    position: 2,
+  })
+  // The edit form does not send the slots, so the API keeps them.
+  expect(body.answerSlots).toMatchObject([
+    { slotLabel: 'Slot One', expectedAnswer: 'four' },
+    { slotLabel: 'Slot Two', expectedAnswer: 'nine' },
+  ])
+})
+
+test('shows a generic error and keeps the form values when the multi text save fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Multi Offline')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Multi Offline Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multi_text',
+    promptText: 'E2E Multi Edit Offline Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1, slotLabel: 'A', expectedAnswer: 'B' }],
+  })
+  await abortPosts(page)
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Multi Edit Offline Updated Prompt')
+  await pointsField(page).fill('5')
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/failed|error|unavailable|try again/i),
+  ).toBeVisible()
+  await expect(promptField(page)).toHaveValue(
+    'E2E Multi Edit Offline Updated Prompt',
+  )
+  await expect(pointsField(page)).toHaveValue('5')
+  await expect(positionField(page)).toHaveValue('2')
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
 test('shows a note instead of the form for a question of another type', async ({
   context,
   page,
@@ -458,10 +608,10 @@ test('shows a note instead of the form for a question of another type', async ({
   const worksheet = await createWorksheet(context, 'Edit Other Type Worksheet')
   const question = await createQuestion(context, worksheet.id, {
     position: 1,
-    questionType: 'multi_text',
+    questionType: 'single_choice',
     promptText: 'E2E Edit Other Type Prompt',
     points: 1,
-    answerSlots: [{ slotIndex: 1, slotLabel: 'A', expectedAnswer: 'B' }],
+    options: [{ label: 'Option A', position: 1, isCorrect: true }],
   })
 
   await page.goto(editUrl(worksheet.id, question.id))
