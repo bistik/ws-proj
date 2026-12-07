@@ -3,11 +3,12 @@ import type { AnyFieldApi } from '@tanstack/react-form'
 import { Loader2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import {
+  isCorrectValidator,
+  optionLabelSchema,
   pointsSchema,
   promptSchema,
   renderPointsField,
@@ -343,24 +344,6 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
       </form.Subscribe>
     </form>
   )
-}
-
-// The label of one single choice option. Trim first, then at least
-// 1 character.
-const optionLabelSchema = z.string().trim().min(1, 'Enter an option label.')
-
-// Exactly one option must be correct. The API also rejects other
-// counts, but the form checks before the request goes out. The
-// check runs per radio field, so a radio write clears the message.
-const isCorrectValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
-  const options = fieldApi.form.getFieldValue('options')
-  const correctCount = options.filter(
-    (option: { isCorrect: boolean }) => option.isCorrect,
-  ).length
-  if (correctCount === 1) {
-    return
-  }
-  return 'Mark exactly one option as correct.'
 }
 
 // The single choice tab holds at least two and at most twenty

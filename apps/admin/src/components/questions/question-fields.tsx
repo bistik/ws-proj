@@ -23,6 +23,28 @@ export const positionSchema = z
   .int('Position must be a whole number.')
   .min(1, 'Position must be 1 or more.')
 
+// The label of one choice option. Trim first, then at least
+// 1 character.
+export const optionLabelSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter an option label.')
+
+// Exactly one option of a single choice question must be correct. The
+// API also rejects other counts, but the form checks before the
+// request goes out. The check runs per radio field, so a radio write
+// clears the message.
+export const isCorrectValidator = ({ fieldApi }: { fieldApi: AnyFieldApi }) => {
+  const options = fieldApi.form.getFieldValue('options')
+  const correctCount = options.filter(
+    (option: { isCorrect: boolean }) => option.isCorrect,
+  ).length
+  if (correctCount === 1) {
+    return
+  }
+  return 'Mark exactly one option as correct.'
+}
+
 // The first validation message of a field, or nothing.
 function FieldError({ field }: { field: AnyFieldApi }) {
   const issue = field.state.meta.errors.at(0)
