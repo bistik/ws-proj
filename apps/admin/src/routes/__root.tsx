@@ -37,8 +37,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         {children}
-        <Toaster />
-        {/* Bottom-left, away from the bottom-right toaster. */}
+        <Toaster position="top-center" />
+        {/* Bottom-left, away from the top-center toaster. */}
         <TanStackDevtools
           config={{
             position: 'bottom-left',
