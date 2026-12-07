@@ -567,9 +567,6 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
   )
 }
 
-// At least one option must be correct. The validator lives in
-// question-fields.tsx, so create and edit share it.
-
 // The multiple choice tab holds at least two and at most twenty
 // options. The API allows one option; the form is stricter.
 const MIN_MULTIPLE_CHOICE_OPTIONS = 2

@@ -1307,6 +1307,7 @@ test('shows the form instead of the note for a multiple choice question', async 
   })
 
   await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
 
   // All four types have a form now, so the note must be gone.
   await expect(page.getByText(/separate issue/i)).toHaveCount(0)
