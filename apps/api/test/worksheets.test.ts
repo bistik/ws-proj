@@ -12,6 +12,7 @@ type Worksheet = {
   id: string;
   title: string;
   userId: string;
+  isPublished: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -73,6 +74,51 @@ async function createWorksheet(token: string, title: string) {
     env,
   );
   expect(res.status, "POST /api/v1/worksheets must create the worksheet").toBe(201);
+  return res.json<Worksheet>();
+}
+
+// Create one short text question. Return the response body.
+async function createQuestion(token: string, worksheetId: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
+      questionType: "short_text",
+      promptText: "Prompt",
+      points: 1,
+      answerSlots: [
+        {
+          slotIndex: 1,
+          slotLabel: "Answer",
+          expectedAnswer: "Expected",
+        },
+      ],
+    }),
+    undefined,
+    env,
+  );
+  expect(
+    res.status,
+    "POST /api/v1/worksheets/{id}/questions must create the question",
+  ).toBe(201);
+  return res.json<{ id: string }>();
+}
+
+// Publish or unpublish one worksheet. Return the worksheet from the
+// response body.
+async function setPublished(
+  token: string,
+  worksheetId: string,
+  isPublished: boolean,
+) {
+  const res = await app.request(
+    authRequest(`/api/v1/worksheets/${worksheetId}`, "PATCH", token, {
+      isPublished,
+    }),
+    undefined,
+    env,
+  );
+  expect(res.status, "PATCH /api/v1/worksheets/{id} must set isPublished").toBe(
+    200,
+  );
   return res.json<Worksheet>();
 }
 
@@ -429,5 +475,212 @@ describe("worksheets", () => {
     );
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe("worksheet publish flag", () => {
+  test("returns isPublished false for a new worksheet", async () => {
+    const user = await signUp();
+
+    const worksheet = await createWorksheet(user.token, "Publish target");
+
+    expect(worksheet.isPublished).toBe(false);
+  });
+
+  test("sets isPublished to true and back to false with PATCH", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Publish target");
+
+    const published = await setPublished(user.token, worksheet.id, true);
+    expect(published.isPublished).toBe(true);
+
+    const unpublished = await setPublished(user.token, worksheet.id, false);
+    expect(unpublished.isPublished).toBe(false);
+  });
+
+  test("returns isPublished in the list and detail views", async () => {
+    const user = await signUp();
+    const draft = await createWorksheet(user.token, "Draft");
+    const publishedSheet = await createWorksheet(user.token, "Published");
+    await setPublished(user.token, publishedSheet.id, true);
+
+    const list = await app.request(
+      authRequest("/api/v1/worksheets", "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(list.status).toBe(200);
+    const listBody = await list.json<ListResponse>();
+    const byId = new Map(
+      listBody.worksheets.map((sheet) => [sheet.id, sheet.isPublished]),
+    );
+    expect(byId.get(draft.id)).toBe(false);
+    expect(byId.get(publishedSheet.id)).toBe(true);
+
+    const detail = await app.request(
+      authRequest(`/api/v1/worksheets/${publishedSheet.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(detail.status).toBe(200);
+    const detailBody = await detail.json<Worksheet>();
+    expect(detailBody.isPublished).toBe(true);
+  });
+
+  test("accepts a title and isPublished in one PATCH", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Old title");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        title: "New title",
+        isPublished: true,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.title).toBe("New title");
+    expect(body.isPublished).toBe(true);
+  });
+
+  test("rejects a question create with 400 while published", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Lock create");
+    await setPublished(user.token, worksheet.id, true);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        questionType: "short_text",
+        promptText: "Prompt",
+        points: 1,
+        answerSlots: [
+          {
+            slotIndex: 1,
+            slotLabel: "Answer",
+            expectedAnswer: "Expected",
+          },
+        ],
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    const body = await res.json<{ error: string }>();
+    expect(body.error).toMatch(/published/i);
+  });
+
+  test("rejects a question update with 400 while published", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Lock update");
+    const question = await createQuestion(user.token, worksheet.id);
+    await setPublished(user.token, worksheet.id, true);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        { promptText: "New prompt" },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    const body = await res.json<{ error: string }>();
+    expect(body.error).toMatch(/published/i);
+  });
+
+  test("rejects a question delete with 400 while published", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Lock delete");
+    const question = await createQuestion(user.token, worksheet.id);
+    await setPublished(user.token, worksheet.id, true);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    const body = await res.json<{ error: string }>();
+    expect(body.error).toMatch(/published/i);
+  });
+
+  test("still updates the title while published", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Old title");
+    await setPublished(user.token, worksheet.id, true);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        title: "New title",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.title).toBe("New title");
+  });
+
+  test("allows question create, update, and delete again after unpublish", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Lock cycle");
+    const question = await createQuestion(user.token, worksheet.id);
+    await setPublished(user.token, worksheet.id, true);
+    await setPublished(user.token, worksheet.id, false);
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
+        questionType: "short_text",
+        promptText: "Prompt",
+        points: 1,
+        answerSlots: [
+          {
+            slotIndex: 1,
+            slotLabel: "Answer",
+            expectedAnswer: "Expected",
+          },
+        ],
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json<{ id: string }>();
+
+    const updateRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        user.token,
+        { promptText: "New prompt" },
+      ),
+      undefined,
+      env,
+    );
+    expect(updateRes.status).toBe(200);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${created.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
   });
 });
