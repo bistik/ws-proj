@@ -105,9 +105,9 @@ function BackToWorksheet({
   )
 }
 
-// The edit form of a short text question. The API updates the scalar
-// fields only, so the form sends position, promptText, and points.
-function ShortTextEditForm({
+// The edit form of a question. The API updates the scalar fields
+// only, so the form sends position, promptText, and points.
+function QuestionEditForm({
   worksheetId,
   questionId,
   question,
@@ -249,8 +249,9 @@ function EditQuestion() {
         title={title}
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
-      {current.questionType === 'short_text' ? (
-        <ShortTextEditForm
+      {current.questionType === 'short_text' ||
+      current.questionType === 'multi_text' ? (
+        <QuestionEditForm
           worksheetId={worksheetId}
           questionId={questionId}
           question={current}
