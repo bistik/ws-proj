@@ -24,7 +24,7 @@ import { httpError } from "../../http-error";
 import {
   insertWorksheet,
   softDeleteWorksheet,
-  updateWorksheetTitle,
+  updateWorksheet,
 } from "../../db/worksheet/mutate-worksheet";
 import type { Env } from "./session";
 import {
@@ -32,6 +32,7 @@ import {
   IdParamsSchema,
   ListQuerySchema,
   TitleInputSchema,
+  UpdateWorksheetInputSchema,
   WorksheetListSchema,
   WorksheetSchema,
 } from "../../schemas/v1/worksheet";
@@ -57,6 +58,7 @@ function toWorksheetJson(row: WorksheetRow) {
     id: row.id,
     title: row.title,
     userId: row.userId,
+    isPublished: row.isPublished,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -173,13 +175,20 @@ const patchRoute = createRoute({
   method: "patch",
   path: "/{id}",
   tags: ["worksheets"],
-  summary: "Update the title of one worksheet",
+  summary: "Update the title or the publish flag of one worksheet",
+  description:
+    "Accepts an optional title and an optional isPublished flag. At " +
+    "least one field must be present. The flag sets and unsets at any " +
+    "time. While isPublished is true, the question endpoints reject " +
+    "every question create, update, and delete of this worksheet with " +
+    "400. The title update of this endpoint and the delete endpoint " +
+    "stay allowed while published.",
   security,
   request: {
     params: IdParamsSchema,
     body: {
       required: true,
-      content: { "application/json": { schema: TitleInputSchema } },
+      content: { "application/json": { schema: UpdateWorksheetInputSchema } },
     },
   },
   responses: {
@@ -189,7 +198,8 @@ const patchRoute = createRoute({
     },
     400: {
       description:
-        "The title is missing, empty, or longer than 255 characters.",
+        "The title is empty or longer than 255 characters, or the body " +
+        "is empty.",
     },
     401: {
       description: "No authenticated session.",
@@ -205,12 +215,13 @@ const patchRoute = createRoute({
 
 worksheets.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const { title } = c.req.valid("json");
+  const { title, isPublished } = c.req.valid("json");
   const db = c.get("db");
-  const row = await updateWorksheetTitle(db, {
+  const row = await updateWorksheet(db, {
     id,
     userId: c.get("userId"),
     title,
+    isPublished,
   });
   if (!row) {
     throw notFound();
@@ -223,7 +234,9 @@ const deleteRoute = createRoute({
   path: "/{id}",
   tags: ["worksheets"],
   summary: "Soft delete one worksheet",
-  description: "Sets deleted_at. The worksheet disappears from all responses.",
+  description:
+    "Sets deleted_at. The worksheet disappears from all responses. " +
+    "The delete stays allowed while the worksheet is published.",
   security,
   request: { params: IdParamsSchema },
   responses: {

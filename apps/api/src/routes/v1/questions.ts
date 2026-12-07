@@ -137,6 +137,12 @@ async function loadQuestionJson(db: Db, row: QuestionRow, view: View) {
   return toQuestionJson(row, options, answerSlots, view);
 }
 
+// Throw 400. Used when the worksheet is published. The publish flag is
+// the lock switch for the question set: the owner cannot create,
+// update, or delete questions while it is set.
+const worksheetPublished = () =>
+  httpError(400, "The worksheet is published and its questions cannot change");
+
 // Throw 400. Used when the worksheet already holds the maximum number
 // of questions.
 const tooManyQuestions = () =>
@@ -300,8 +306,9 @@ const createQuestionRoute = createRoute({
     "The position is optional. When the body omits it, the API assigns " +
     "the largest active position of the worksheet plus 1. An explicit " +
     "position inserts at that exact position. Two active questions of " +
-    "one worksheet cannot share a position. The response is the " +
-    "owner view with the answers.",
+    "one worksheet cannot share a position. A published worksheet " +
+    "rejects the create with 400. The response is the owner view with " +
+    "the answers.",
   security,
   request: {
     params: WorksheetIdParamsSchema,
@@ -320,8 +327,8 @@ const createQuestionRoute = createRoute({
         "The body fails validation: a missing field, an invalid question " +
         "type, a choice question without options, a text question without " +
         "answer slots, more than 20 options, more than 20 answer slots, a " +
-        "position that an active question already uses, or the worksheet " +
-        "already holds 50 questions.",
+        "position that an active question already uses, the worksheet " +
+        "already holds 50 questions, or the worksheet is published.",
     },
     401: {
       description: "No authenticated session.",
@@ -350,6 +357,11 @@ questions.openapi(createQuestionRoute, async (c) => {
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
+  }
+
+  // The publish flag locks the question set.
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
   }
 
   // Limit the number of active questions per worksheet.
@@ -462,7 +474,8 @@ const patchQuestionRoute = createRoute({
     "unchanged. A text question rejects options with 400. The " +
     "correct-mark rules are the same as in the create endpoint: " +
     "exactly one correct option on a single_choice question, at " +
-    "least one on a multiple_choice question. The API does not " +
+    "least one on a multiple_choice question. A published worksheet " +
+    "rejects the update with 400. The API does not " +
     "regrade: already submitted answers keep their recorded result " +
     "in question_submissions_answers and " +
     "question_submission_options, also after a correct mark change. " +
@@ -495,7 +508,7 @@ const patchQuestionRoute = createRoute({
         "count that does not match the question type, options on a " +
         "text question, a position that an active question already " +
         "uses, or a changed points value of a question that already " +
-        "has submissions.",
+        "has submissions, or the worksheet is published.",
     },
     401: {
       description: "No authenticated session.",
@@ -525,6 +538,11 @@ questions.openapi(patchQuestionRoute, async (c) => {
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
+  }
+
+  // The publish flag locks the question set.
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
   }
 
   const row = await findActiveQuestion(db, worksheetId, id);
@@ -663,13 +681,18 @@ const deleteQuestionRoute = createRoute({
   summary: "Soft delete one question of an owned worksheet",
   description:
     "Only the worksheet owner may delete questions. Sets deleted_at. " +
-    "The question disappears from all responses.",
+    "The question disappears from all responses. A published " +
+    "worksheet rejects the delete with 400.",
   security,
   request: {
     params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
   },
   responses: {
     204: { description: "The question was deleted. The body is empty." },
+    400: {
+      description: "The worksheet is published.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
     401: {
       description: "No authenticated session.",
       content: { "application/json": { schema: ErrorSchema } },
@@ -697,6 +720,11 @@ questions.openapi(deleteQuestionRoute, async (c) => {
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
+  }
+
+  // The publish flag locks the question set.
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
   }
 
   const row = await softDeleteQuestion(db, { id, worksheetId });

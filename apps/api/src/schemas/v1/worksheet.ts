@@ -34,6 +34,33 @@ export const TitleInputSchema = z
   })
   .openapi("TitleInput");
 
+// Body of the worksheet update endpoint. Title and publish flag are
+// each optional. At least one field must be present.
+export const UpdateWorksheetInputSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(255)
+      .optional()
+      .openapi({ example: "My worksheet" }),
+    isPublished: z
+      .boolean()
+      .optional()
+      .openapi({
+        example: true,
+        description:
+          "Set to publish the worksheet, unset to unpublish it. Both " +
+          "work at any time. Title update and delete stay allowed " +
+          "while published.",
+      }),
+  })
+  .refine((body) => body.title !== undefined || body.isPublished !== undefined, {
+    message: "At least one of title and isPublished is required",
+  })
+  .openapi("UpdateWorksheetInput");
+
 // Query parameters of the list endpoint.
 export const ListQuerySchema = z.object({
   page: z.coerce
@@ -61,6 +88,11 @@ export const WorksheetSchema = z
     id: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
     title: z.string().openapi({ example: "My worksheet" }),
     userId: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    isPublished: z.boolean().openapi({
+      example: false,
+      description:
+        "While true, the API rejects question mutations of the worksheet.",
+    }),
     createdAt: z.string().openapi({ format: "date-time" }),
     updatedAt: z.string().openapi({ format: "date-time" }),
   })

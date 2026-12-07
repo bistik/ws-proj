@@ -92,11 +92,16 @@ export const account = sqliteTable(
 );
 
 // A worksheet belongs to one user. A null deleted_at means the row is active.
+// is_published is the lock switch for the question set: while it is true,
+// the API rejects question mutations of the worksheet.
 export const worksheet = sqliteTable(
   "worksheet",
   {
     id: text("id").primaryKey(),
     title: text("title").notNull(),
+    isPublished: integer("is_published", { mode: "boolean" })
+      .notNull()
+      .default(false),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
