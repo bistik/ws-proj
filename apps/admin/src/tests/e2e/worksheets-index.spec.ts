@@ -165,6 +165,24 @@ test('shows a create worksheet action above the table', async ({
   await expect(page.getByRole('table')).toBeVisible()
 })
 
+test('hides the add question link in the menu of a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Published Menu User')
+  const worksheet = await createWorksheet(context, 'Published Menu Worksheet')
+  await publishWorksheet(context, worksheet.id)
+
+  await page.goto('/worksheets')
+
+  const row = page.getByRole('row', { name: /published menu worksheet/i })
+  await row.getByRole('button', { name: /actions/i }).click()
+
+  const menu = page.getByRole('menu')
+  await expect(menu.getByText('Edit worksheet')).toBeVisible()
+  await expect(menu.getByText('Add question')).toBeHidden()
+})
+
 test('opens a row menu with edit and add question links', async ({
   context,
   page,

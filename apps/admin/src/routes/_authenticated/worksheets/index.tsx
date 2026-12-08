@@ -50,14 +50,18 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
             >
               Edit worksheet
             </Link>
-            <Link
-              role="menuitem"
-              to="/worksheets/$worksheetId/questions/new"
-              params={{ worksheetId: worksheet.id }}
-              className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
-            >
-              Add question
-            </Link>
+            {/* The API rejects question changes while the worksheet is
+            published, so the link shows only for a draft. */}
+            {!worksheet.isPublished ? (
+              <Link
+                role="menuitem"
+                to="/worksheets/$worksheetId/questions/new"
+                params={{ worksheetId: worksheet.id }}
+                className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
+              >
+                Add question
+              </Link>
+            ) : null}
           </div>
         </details>
       </td>
