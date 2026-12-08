@@ -5,9 +5,9 @@ import { z } from 'zod'
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
-import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { createWorksheet } from '@/server/worksheets/create-worksheet'
 
 export const Route = createFileRoute('/_authenticated/worksheets/new')({

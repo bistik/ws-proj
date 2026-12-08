@@ -1,12 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
-import { getWorksheet } from '#/server/worksheets/get-worksheet'
-import type { WorksheetResult } from '#/server/worksheets/get-worksheet'
-import { getQuestion } from '#/server/questions/get-question'
+import { getWorksheet } from '@/server/worksheets/get-worksheet'
+import type { WorksheetResult } from '@/server/worksheets/get-worksheet'
+import { getQuestion } from '@/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
   QuestionOption,
-} from '#/server/questions/get-question'
+} from '@/server/questions/get-question'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/',

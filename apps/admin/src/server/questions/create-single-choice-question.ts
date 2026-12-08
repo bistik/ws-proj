@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
-import { API_URL } from '#/lib/auth'
+import { API_URL } from '@/lib/auth'
 
 // The created question, owner view. See QuestionSchema in the API
 // for the full shape.

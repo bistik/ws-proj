@@ -13,19 +13,19 @@ import {
   renderPointsField,
   renderPositionField,
   renderPromptField,
-} from '#/components/questions/question-fields'
-import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
-import { getQuestion } from '#/server/questions/get-question'
+} from '@/components/questions/question-fields'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { getQuestion } from '@/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
   QuestionDetail,
   QuestionOption,
-} from '#/server/questions/get-question'
-import { updateQuestion } from '#/server/questions/update-question'
-import { getWorksheet } from '#/server/worksheets/get-worksheet'
-import type { WorksheetResult } from '#/server/worksheets/get-worksheet'
+} from '@/server/questions/get-question'
+import { updateQuestion } from '@/server/questions/update-question'
+import { getWorksheet } from '@/server/worksheets/get-worksheet'
+import type { WorksheetResult } from '@/server/worksheets/get-worksheet'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit',
