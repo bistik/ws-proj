@@ -13,14 +13,14 @@ import {
   promptSchema,
   renderPointsField,
   renderPromptField,
-} from '#/components/questions/question-fields'
-import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
-import { createMultiTextQuestion } from '#/server/questions/create-multi-text-question'
-import { createMultipleChoiceQuestion } from '#/server/questions/create-multiple-choice-question'
-import { createShortTextQuestion } from '#/server/questions/create-short-text-question'
-import { createSingleChoiceQuestion } from '#/server/questions/create-single-choice-question'
+} from '@/components/questions/question-fields'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { createMultiTextQuestion } from '@/server/questions/create-multi-text-question'
+import { createMultipleChoiceQuestion } from '@/server/questions/create-multiple-choice-question'
+import { createShortTextQuestion } from '@/server/questions/create-short-text-question'
+import { createSingleChoiceQuestion } from '@/server/questions/create-single-choice-question'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/new',

@@ -3,8 +3,8 @@
 import type { AnyFieldApi } from '@tanstack/react-form'
 import { z } from 'zod'
 
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 // The API also allows no prompt, but the form requires one. Trim
 // first, then at least 1 character.
