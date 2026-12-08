@@ -84,7 +84,7 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
     },
     onSubmit: async ({ value }) => {
       try {
-        const question = await createShortTextQuestion({
+        const result = await createShortTextQuestion({
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
@@ -93,8 +93,11 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
             expectedAnswer: value.expectedAnswer.trim() || null,
           },
         })
-        if (!question) {
-          toast.error('Add question failed. Try again.')
+        if (result.status === 'error') {
+          // The API message covers the causes a retry cannot fix,
+          // like a published worksheet. Null shows the generic
+          // wording.
+          toast.error(result.message ?? 'Add question failed. Try again.')
           return
         }
         toast.success('Question created')
@@ -195,7 +198,7 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
     },
     onSubmit: async ({ value }) => {
       try {
-        const question = await createMultiTextQuestion({
+        const result = await createMultiTextQuestion({
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
@@ -208,8 +211,11 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
             })),
           },
         })
-        if (!question) {
-          toast.error('Add question failed. Try again.')
+        if (result.status === 'error') {
+          // The API message covers the causes a retry cannot fix,
+          // like a published worksheet. Null shows the generic
+          // wording.
+          toast.error(result.message ?? 'Add question failed. Try again.')
           return
         }
         toast.success('Question created')
@@ -373,7 +379,7 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
     },
     onSubmit: async ({ value }) => {
       try {
-        const question = await createSingleChoiceQuestion({
+        const result = await createSingleChoiceQuestion({
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
@@ -386,8 +392,11 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
             })),
           },
         })
-        if (!question) {
-          toast.error('Add question failed. Try again.')
+        if (result.status === 'error') {
+          // The API message covers the causes a retry cannot fix,
+          // like a published worksheet. Null shows the generic
+          // wording.
+          toast.error(result.message ?? 'Add question failed. Try again.')
           return
         }
         toast.success('Question created')
@@ -585,7 +594,7 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
     },
     onSubmit: async ({ value }) => {
       try {
-        const question = await createMultipleChoiceQuestion({
+        const result = await createMultipleChoiceQuestion({
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
@@ -598,8 +607,11 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
             })),
           },
         })
-        if (!question) {
-          toast.error('Add question failed. Try again.')
+        if (result.status === 'error') {
+          // The API message covers the causes a retry cannot fix,
+          // like a published worksheet. Null shows the generic
+          // wording.
+          toast.error(result.message ?? 'Add question failed. Try again.')
           return
         }
         toast.success('Question created')
