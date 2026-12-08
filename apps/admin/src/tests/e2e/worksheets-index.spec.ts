@@ -70,7 +70,7 @@ test('shows the publish state of each row as Yes or No', async ({
 }) => {
   await signUp(context, 'Publish Column User')
   const published = await createWorksheet(context, 'Published Row')
-  const draft = await createWorksheet(context, 'Draft Row')
+  await createWorksheet(context, 'Draft Row')
   await publishWorksheet(context, published.id)
 
   await page.goto('/worksheets')
