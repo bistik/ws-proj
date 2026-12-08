@@ -6,6 +6,7 @@ import { API_URL } from '#/lib/auth'
 export type Worksheet = {
   id: string
   title: string
+  isPublished: boolean
   createdAt: string
 }
 
