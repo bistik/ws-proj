@@ -5,12 +5,12 @@ import { z } from 'zod'
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
-import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
-import { getWorksheet } from '#/server/worksheets/get-worksheet'
-import type { Worksheet } from '#/server/worksheets/get-worksheet'
-import { updateWorksheet } from '#/server/worksheets/update-worksheet'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { getWorksheet } from '@/server/worksheets/get-worksheet'
+import type { Worksheet } from '@/server/worksheets/get-worksheet'
+import { updateWorksheet } from '@/server/worksheets/update-worksheet'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/edit',

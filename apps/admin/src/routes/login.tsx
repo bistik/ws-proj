@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { SignInForm } from '#/components/sign-in-form'
+import { SignInForm } from '@/components/sign-in-form'
 
 // Accepts a relative path only: one leading slash, not two, and no
 // backslash. Any other value is ignored. This blocks an open redirect.
