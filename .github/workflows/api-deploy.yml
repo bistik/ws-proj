@@ -1,0 +1,41 @@
+# Deploys the API Worker on pushes to main that change the API, the
+# workflow file, or the lockfile. Deploy stays independent of the pull
+# request test workflow, the same as the admin deploy.
+name: API Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-deploy.yml"
+      - "pnpm-lock.yaml"
+
+jobs:
+  deploy:
+    name: Wrangler
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Reads the pnpm version from the packageManager field in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Needs the CLOUDFLARE_API_TOKEN secret with permission to deploy
+      # Workers on the account.
+      - name: Deploy the API Worker
+        run: pnpm --filter api run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
