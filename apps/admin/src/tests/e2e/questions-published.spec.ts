@@ -58,9 +58,11 @@ async function waitForHydration(page: Page) {
 
 // Opens the single choice tab and waits for the form to mount. The
 // tab click needs a hydrated page, else the switch never happens.
+// The two initial options are the mount signal of the form.
 async function openSingleChoiceTab(page: Page) {
   await waitForHydration(page)
   await page.getByRole('tab', { name: /single choice/i }).click()
+  await expect(page.getByTestId('option-row')).toHaveCount(2)
   await waitForHydration(page)
 }
 
