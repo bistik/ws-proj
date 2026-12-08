@@ -28,6 +28,7 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
           {worksheet.title}
         </Link>
       </td>
+      <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
       <td className="px-4 py-2">{createdDate(worksheet)}</td>
       <td className="px-4 py-2 text-right">
         <details className="relative inline-block">
@@ -49,14 +50,18 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
             >
               Edit worksheet
             </Link>
-            <Link
-              role="menuitem"
-              to="/worksheets/$worksheetId/questions/new"
-              params={{ worksheetId: worksheet.id }}
-              className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
-            >
-              Add question
-            </Link>
+            {/* The API rejects question changes while the worksheet is
+            published, so the link shows only for a draft. */}
+            {!worksheet.isPublished ? (
+              <Link
+                role="menuitem"
+                to="/worksheets/$worksheetId/questions/new"
+                params={{ worksheetId: worksheet.id }}
+                className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
+              >
+                Add question
+              </Link>
+            ) : null}
           </div>
         </details>
       </td>
@@ -89,6 +94,7 @@ function Worksheets() {
         <thead>
           <tr>
             <th className="border-b px-4 py-2">Title</th>
+            <th className="border-b px-4 py-2">Is Published?</th>
             <th className="border-b px-4 py-2">Created</th>
             <th className="w-24 border-b px-4 py-2" />
           </tr>
@@ -96,7 +102,7 @@ function Worksheets() {
         <tbody>
           {worksheets.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={3}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
                 No worksheets yet.
               </td>
             </tr>

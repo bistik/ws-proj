@@ -25,6 +25,16 @@ async function deleteWorksheet(context: BrowserContext, id: string) {
   expect(res.status()).toBe(204)
 }
 
+// Publishes one worksheet through the API with the session of the
+// context, so a test can check the publish column.
+async function publishWorksheet(context: BrowserContext, id: string) {
+  const res = await context.request.patch(
+    `${API_URL}/api/v1/worksheets/${id}`,
+    { headers: { Origin: ADMIN_URL }, data: { isPublished: true } },
+  )
+  expect(res.status()).toBe(200)
+}
+
 test('lists the worksheets of the user in a table', async ({
   context,
   page,
@@ -44,11 +54,32 @@ test('lists the worksheets of the user in a table', async ({
     table.getByRole('columnheader', { name: /created/i }),
   ).toBeVisible()
   await expect(
+    table.getByRole('columnheader', { name: /is published/i }),
+  ).toBeVisible()
+  await expect(
     table.getByRole('cell', { name: 'Algebra Basics' }),
   ).toBeVisible()
   await expect(
     table.getByRole('cell', { name: 'Geometry Warmups' }),
   ).toBeVisible()
+})
+
+test('shows the publish state of each row as Yes or No', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Publish Column User')
+  const published = await createWorksheet(context, 'Published Row')
+  await createWorksheet(context, 'Draft Row')
+  await publishWorksheet(context, published.id)
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  const publishedRow = table.getByRole('row', { name: /published row/i })
+  const draftRow = table.getByRole('row', { name: /draft row/i })
+  await expect(publishedRow.getByRole('cell', { name: 'Yes' })).toBeVisible()
+  await expect(draftRow.getByRole('cell', { name: 'No' })).toBeVisible()
 })
 
 test('hides a soft-deleted worksheet from the table', async ({
@@ -132,6 +163,24 @@ test('shows a create worksheet action above the table', async ({
     .or(page.getByRole('button', { name: /create.*worksheet/i }))
   await expect(createAction.first()).toBeVisible()
   await expect(page.getByRole('table')).toBeVisible()
+})
+
+test('hides the add question link in the menu of a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Published Menu User')
+  const worksheet = await createWorksheet(context, 'Published Menu Worksheet')
+  await publishWorksheet(context, worksheet.id)
+
+  await page.goto('/worksheets')
+
+  const row = page.getByRole('row', { name: /published menu worksheet/i })
+  await row.getByRole('button', { name: /actions/i }).click()
+
+  const menu = page.getByRole('menu')
+  await expect(menu.getByText('Edit worksheet')).toBeVisible()
+  await expect(menu.getByText('Add question')).toBeHidden()
 })
 
 test('opens a row menu with edit and add question links', async ({
