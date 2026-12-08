@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import type { Worksheet } from '#/server/worksheets/get-worksheet'
-import { listWorksheets } from '#/lib/worksheets'
+import { listWorksheets } from '#/server/worksheets/list-worksheets'
 
 export const Route = createFileRoute('/_authenticated/submissions/')({
   loader: () => listWorksheets(),
