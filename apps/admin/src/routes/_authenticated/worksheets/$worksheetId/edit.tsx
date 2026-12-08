@@ -57,9 +57,19 @@ function WorksheetEditForm({
             isPublished: value.isPublished,
           },
         })
+        if (result.status === 'not-found') {
+          // The worksheet was deleted while the form was open. The
+          // detail page shows the not-found state, like the loader
+          // does.
+          await navigate({
+            to: '/worksheets/$worksheetId',
+            params: { worksheetId },
+          })
+          return
+        }
         if (result.status === 'error') {
-          // The API message covers the causes a retry cannot fix,
-          // like a title over 255 characters. Null shows the generic
+          // A 400 message covers the causes a retry cannot fix, like
+          // a title over 255 characters. Null shows the generic
           // wording.
           toast.error(result.message ?? 'Save worksheet failed. Try again.')
           return

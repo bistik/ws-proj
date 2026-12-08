@@ -71,8 +71,7 @@ function submitButton(page: Page) {
 
 // Watches the POST requests the browser makes and records their
 // bodies. The update runs through a server function, which the
-// browser sends as one POST. The devtools pipe /__tsd is not
-// traffic, so it is not counted.
+// browser sends as one POST. /__tsd is not counted.
 async function trackPostBodies(page: Page) {
   const bodies: string[] = []
   await page.route('**/*', async (route) => {
@@ -239,5 +238,22 @@ test('shows a not-found state for a deleted worksheet', async ({
 
   await page.goto(editUrl(worksheet.id))
 
+  await expect(page.getByText(/not found/i)).toBeVisible()
+})
+
+test('shows a not-found state when the worksheet is deleted before save', async ({
+  context,
+  page,
+}) => {
+  // The name must not contain the words of the assertion regex below.
+  await signUp(context, 'Race Delete User')
+  const worksheet = await createWorksheet(context, 'Race Delete Worksheet')
+
+  await page.goto(editUrl(worksheet.id))
+  await waitForHydration(page)
+  await deleteWorksheet(context, worksheet.id)
+  await submitButton(page).click()
+
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
   await expect(page.getByText(/not found/i)).toBeVisible()
 })

@@ -13,11 +13,12 @@ export type UpdateWorksheetInput = {
   isPublished: boolean
 }
 
-// The outcome of one update attempt. On failure, message holds the
-// error text of the API when the body carries one. Null means the
+// The outcome of one update attempt. Message holds the API error
+// text for a 400, so the form shows the cause. Null means the
 // generic retry wording.
 export type UpdateWorksheetResult =
   | { status: 'ok'; worksheet: Worksheet }
+  | { status: 'not-found' }
   | { status: 'error'; message: string | null }
 
 // Parses a JSON response body, or null when the body is not valid
@@ -35,9 +36,8 @@ async function parseJsonBody<T>(res: Response): Promise<T | null> {
 }
 
 // Server only. Forwards the incoming cookie header to the API and
-// patches the title and the publish flag of one worksheet. On error
-// the result carries the API message when present, so the page can
-// show it.
+// patches the title and the publish flag of one worksheet. A 404
+// maps to the not-found status, like getWorksheet does.
 export const updateWorksheet = createServerFn({ method: 'POST' })
   .validator((input: UpdateWorksheetInput) => input)
   .handler(async ({ data }): Promise<UpdateWorksheetResult> => {
@@ -62,15 +62,21 @@ export const updateWorksheet = createServerFn({ method: 'POST' })
       console.error('update worksheet failed: the API request threw', error)
       return { status: 'error', message: null }
     }
+    if (res.status === 404) {
+      return { status: 'not-found' }
+    }
     if (!res.ok) {
       console.error(
         `update worksheet failed: the API answered ${res.status} ${res.statusText}`,
       )
-      // The API answers every error with the ErrorSchema body
-      // { "error": "<message>" }. A 400 carries the actionable
-      // causes: an empty title or a title over 255 characters.
+      // Only a 400 body is user facing. Its causes are actionable,
+      // like an empty title or a title over 255 characters. Other
+      // statuses show the generic wording.
       const body = await parseJsonBody<{ error?: unknown }>(res)
-      const message = typeof body?.error === 'string' ? body.error : null
+      const message =
+        res.status === 400 && typeof body?.error === 'string'
+          ? body.error
+          : null
       return { status: 'error', message }
     }
     const worksheet = await parseJsonBody<Worksheet>(res)
