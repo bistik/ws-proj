@@ -25,7 +25,7 @@ export function Navbar({ user }: { user: User }) {
           Submissions
         </Link>
       </nav>
-      <details className="relative justify-self-end">
+      <details data-actions-menu className="relative justify-self-end">
         <summary
           role="button"
           className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-neutral-200 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"

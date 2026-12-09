@@ -102,12 +102,13 @@ function QuestionRow({
       <td className="px-4 py-2">
         {/* The actions menu is a details/summary pair like the
         worksheets table, so the links work before hydration. */}
-        <details ref={menuRef} className="relative inline-block">
+        <details ref={menuRef} data-actions-menu className="relative inline-block">
           <summary
             role="button"
+            aria-label="Actions"
             className="cursor-pointer list-none rounded px-2 py-1 text-sm hover:bg-neutral-100"
           >
-            Actions
+            ⋯
           </summary>
           <div
             role="menu"
@@ -120,7 +121,7 @@ function QuestionRow({
                 role="menuitem"
                 to="/worksheets/$worksheetId/questions/$questionId/edit"
                 params={{ worksheetId, questionId: question.id }}
-                className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
+                className="block rounded px-2 py-1 text-sm text-neutral-900 hover:bg-neutral-100"
               >
                 Edit question
               </Link>
@@ -130,7 +131,7 @@ function QuestionRow({
                 role="menuitem"
                 type="button"
                 onClick={openConfirm}
-                className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-neutral-100"
+                className="block w-full rounded px-2 py-1 text-left text-sm text-neutral-900 hover:bg-neutral-100"
               >
                 Delete question
               </button>

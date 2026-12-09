@@ -31,12 +31,13 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
       <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
       <td className="px-4 py-2">{createdDate(worksheet)}</td>
       <td className="px-4 py-2 text-right">
-        <details className="relative inline-block">
+        <details data-actions-menu className="relative inline-block">
           <summary
             role="button"
+            aria-label="Actions"
             className="cursor-pointer list-none rounded px-2 py-1 text-sm hover:bg-neutral-100"
           >
-            Actions
+            ⋯
           </summary>
           <div
             role="menu"
