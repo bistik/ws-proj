@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type { MouseEvent } from 'react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
@@ -17,6 +17,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/',
@@ -57,12 +63,11 @@ function QuestionRow({
   isPublished: boolean
 }) {
   const router = useRouter()
-  const menuRef = useRef<HTMLDetailsElement>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   function openConfirm() {
-    if (menuRef.current) menuRef.current.open = false
+    // Selecting the item already closes the menu.
     setConfirmOpen(true)
   }
 
@@ -100,43 +105,35 @@ function QuestionRow({
       <td className="px-4 py-2">{questionTypeLabel(question)}</td>
       <td className="px-4 py-2">{question.points}</td>
       <td className="px-4 py-2">
-        {/* The actions menu is a details/summary pair like the
-        worksheets table, so the links work before hydration. */}
-        <details ref={menuRef} className="relative inline-block">
-          <summary
-            role="button"
-            className="cursor-pointer list-none rounded px-2 py-1 text-sm hover:bg-neutral-100"
+        {/* The actions menu is a shadcn dropdown like the worksheets
+        table, so it opens only after hydration. */}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger
+            aria-label="Actions"
+            className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            Actions
-          </summary>
-          <div
-            role="menu"
-            className="absolute right-0 z-10 mt-1 w-40 rounded-md border bg-white p-1 text-left shadow-lg"
-          >
+            ⋯
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
             {/* The API rejects question changes while the worksheet is
             published, so the link shows only for a draft. */}
             {!isPublished ? (
-              <Link
-                role="menuitem"
-                to="/worksheets/$worksheetId/questions/$questionId/edit"
-                params={{ worksheetId, questionId: question.id }}
-                className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
-              >
-                Edit question
-              </Link>
+              <DropdownMenuItem asChild>
+                <Link
+                  to="/worksheets/$worksheetId/questions/$questionId/edit"
+                  params={{ worksheetId, questionId: question.id }}
+                >
+                  Edit question
+                </Link>
+              </DropdownMenuItem>
             ) : null}
             {!isPublished ? (
-              <button
-                role="menuitem"
-                type="button"
-                onClick={openConfirm}
-                className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-neutral-100"
-              >
+              <DropdownMenuItem onSelect={openConfirm}>
                 Delete question
-              </button>
+              </DropdownMenuItem>
             ) : null}
-          </div>
-        </details>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>

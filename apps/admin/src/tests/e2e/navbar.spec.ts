@@ -2,11 +2,15 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
+import { waitForHydration } from '../hydration'
 import { API_URL } from '../urls'
 
 // The avatar in the navbar is the trigger button of the user menu.
+// The trigger needs hydration, so the wait comes before the click.
 async function openUserMenu(page: Page) {
-  await page.getByRole('banner').getByRole('button').click()
+  const trigger = page.getByRole('banner').getByRole('button')
+  await waitForHydration(page, trigger)
+  await trigger.click()
 }
 
 // /dashboard is the only authenticated page today.
@@ -27,11 +31,12 @@ test('opens the user menu from the navbar avatar', async ({
   await page.goto('/dashboard')
   await openUserMenu(page)
 
-  // The dashboard heading also shows the name. Scope to the banner.
-  const navbar = page.getByRole('banner')
-  await expect(navbar.getByText('Menu User')).toBeVisible()
-  await expect(navbar.getByText(email)).toBeVisible()
-  await expect(navbar.getByRole('link', { name: /logout/i })).toBeVisible()
+  // The menu content is portaled, so scope to the open menu and not
+  // to the banner or to the dashboard heading.
+  const menu = page.getByRole('menu')
+  await expect(menu.getByText('Menu User')).toBeVisible()
+  await expect(menu.getByText(email)).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /logout/i })).toBeVisible()
 })
 
 test('signs the user out from the navbar menu', async ({ context, page }) => {
@@ -39,7 +44,7 @@ test('signs the user out from the navbar menu', async ({ context, page }) => {
 
   await page.goto('/dashboard')
   await openUserMenu(page)
-  await page.getByRole('link', { name: /logout/i }).click()
+  await page.getByRole('menuitem', { name: /logout/i }).click()
 
   await expect(page).toHaveURL(/\/login$/)
 
@@ -58,7 +63,7 @@ test('redirects /dashboard to /login after logout', async ({
 
   await page.goto('/dashboard')
   await openUserMenu(page)
-  await page.getByRole('link', { name: /logout/i }).click()
+  await page.getByRole('menuitem', { name: /logout/i }).click()
   await expect(page).toHaveURL(/\/login$/)
 
   await page.goto('/dashboard')

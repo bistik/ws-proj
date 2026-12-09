@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext } from '@playwright/test'
 
 import { signUp } from '../sign-up'
+import { openActionsMenu } from '../hydration'
 import { ADMIN_URL, API_URL } from '../urls'
 
 // Creates a worksheet through the API with the session of the context.
@@ -176,7 +177,7 @@ test('hides the add question link in the menu of a published worksheet', async (
   await page.goto('/worksheets')
 
   const row = page.getByRole('row', { name: /published menu worksheet/i })
-  await row.getByRole('button', { name: /actions/i }).click()
+  await openActionsMenu(page, row)
 
   const menu = page.getByRole('menu')
   await expect(menu.getByText('Edit worksheet')).toBeVisible()
@@ -193,7 +194,7 @@ test('opens a row menu with edit and add question links', async ({
   await page.goto('/worksheets')
 
   const row = page.getByRole('row', { name: new RegExp(worksheet.title, 'i') })
-  await row.getByRole('button', { name: /actions/i }).click()
+  await openActionsMenu(page, row)
 
   const menu = page.getByRole('menu')
   await expect(menu.getByText('Edit worksheet')).toBeVisible()
