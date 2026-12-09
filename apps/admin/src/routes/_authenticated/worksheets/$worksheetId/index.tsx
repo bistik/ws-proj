@@ -193,13 +193,17 @@ function Worksheet() {
     <div className="p-8">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-4xl font-bold">{worksheet.worksheet.title}</h1>
-        <Link
-          to="/worksheets/$worksheetId/questions/new"
-          params={{ worksheetId }}
-          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
-        >
-          Add question
-        </Link>
+        {/* The API rejects question creation while the worksheet is
+        published, so the link shows only for a draft. */}
+        {!worksheet.worksheet.isPublished ? (
+          <Link
+            to="/worksheets/$worksheetId/questions/new"
+            params={{ worksheetId }}
+            className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+          >
+            Add question
+          </Link>
+        ) : null}
       </div>
       <table className="w-full text-left text-sm">
         <thead>

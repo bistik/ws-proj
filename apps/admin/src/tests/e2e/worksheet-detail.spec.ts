@@ -518,11 +518,6 @@ test('shows no delete action for a published worksheet', async ({
   await expect(
     menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
   ).toHaveCount(0)
-  // The API rejects question changes while the worksheet is
-  // published, so the edit link hides with the delete action.
-  await expect(
-    menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
-  ).toHaveCount(0)
 })
 
 test('hides the edit action in the rows for a published worksheet', async ({
@@ -573,4 +568,27 @@ test('hides the edit action in the rows for a published worksheet', async ({
     // Close the menu, so it does not overlap the next row.
     await row.getByRole('button', { name: 'Actions' }).click()
   }
+})
+
+test('hides the add question link for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Add Published')
+  const worksheet = await createWorksheet(context, 'Add Published Worksheet')
+
+  // A draft shows the link, so the next assertion proves the
+  // published state hides it, and not that the link never exists.
+  await page.goto(worksheetUrl(worksheet.id))
+  const addLink = page.getByRole('link', { name: 'Add question' })
+  await expect(addLink).toBeVisible()
+  await expect(addLink).toHaveAttribute(
+    'href',
+    `/worksheets/${worksheet.id}/questions/new`,
+  )
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  await expect(page.getByRole('link', { name: 'Add question' })).toHaveCount(0)
 })
