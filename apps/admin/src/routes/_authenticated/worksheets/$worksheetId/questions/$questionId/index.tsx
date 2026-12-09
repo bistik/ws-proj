@@ -180,6 +180,19 @@ function QuestionView() {
       />
       <h1 className="text-4xl font-bold">{title}</h1>
       <p className="mt-2 text-sm text-neutral-500">{current.points} points</p>
+      {/* The API rejects question changes while the worksheet is
+      published, so the link shows only for a draft. */}
+      {!worksheet.worksheet.isPublished ? (
+        <p className="mt-4">
+          <Link
+            to="/worksheets/$worksheetId/questions/$questionId/edit"
+            params={{ worksheetId, questionId: current.id }}
+            className="text-sm font-medium underline"
+          >
+            Edit question
+          </Link>
+        </p>
+      ) : null}
       {current.promptImageUrl ? (
         <img
           src={current.promptImageUrl}
