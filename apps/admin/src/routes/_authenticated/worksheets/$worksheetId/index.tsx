@@ -45,8 +45,8 @@ function questionTypeLabel(question: Question) {
 }
 
 // One table row. The prompt text links to the question view page and
-// the Actions menu holds the edit link and the delete action. Delete
-// is hidden while the worksheet is published, because the API rejects it.
+// the Actions menu holds the edit link and the delete action. Both
+// hide while the worksheet is published, because the API rejects it.
 function QuestionRow({
   worksheetId,
   question,
@@ -113,14 +113,18 @@ function QuestionRow({
             role="menu"
             className="absolute right-0 z-10 mt-1 w-40 rounded-md border bg-white p-1 text-left shadow-lg"
           >
-            <Link
-              role="menuitem"
-              to="/worksheets/$worksheetId/questions/$questionId/edit"
-              params={{ worksheetId, questionId: question.id }}
-              className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
-            >
-              Edit question
-            </Link>
+            {/* The API rejects question changes while the worksheet is
+            published, so the link shows only for a draft. */}
+            {!isPublished ? (
+              <Link
+                role="menuitem"
+                to="/worksheets/$worksheetId/questions/$questionId/edit"
+                params={{ worksheetId, questionId: question.id }}
+                className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
+              >
+                Edit question
+              </Link>
+            ) : null}
             {!isPublished ? (
               <button
                 role="menuitem"
@@ -189,13 +193,17 @@ function Worksheet() {
     <div className="p-8">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-4xl font-bold">{worksheet.worksheet.title}</h1>
-        <Link
-          to="/worksheets/$worksheetId/questions/new"
-          params={{ worksheetId }}
-          className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
-        >
-          Add question
-        </Link>
+        {/* The API rejects question creation while the worksheet is
+        published, so the link shows only for a draft. */}
+        {!worksheet.worksheet.isPublished ? (
+          <Link
+            to="/worksheets/$worksheetId/questions/new"
+            params={{ worksheetId }}
+            className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+          >
+            Add question
+          </Link>
+        ) : null}
       </div>
       <table className="w-full text-left text-sm">
         <thead>

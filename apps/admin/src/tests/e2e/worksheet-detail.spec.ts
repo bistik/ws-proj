@@ -518,7 +518,77 @@ test('shows no delete action for a published worksheet', async ({
   await expect(
     menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
   ).toHaveCount(0)
-  await expect(
-    menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
-  ).toBeVisible()
+})
+
+test('hides the edit action in the rows for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Edit Published')
+  const worksheet = await createWorksheet(context, 'Edit Published Worksheet')
+  const questions = [
+    await createQuestion(context, worksheet.id, 1, 'Edit Published Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Edit Published Prompt Two'),
+  ]
+
+  // A draft shows the edit action in every row, so the next
+  // assertion proves the published state hides it, and not that
+  // the action never exists.
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await row.getByRole('button', { name: 'Actions' }).click()
+    const menu = row.getByRole('menu')
+    const link = menu.getByRole('menuitem', {
+      name: 'Edit question',
+      exact: true,
+    })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute(
+      'href',
+      editUrl(worksheet.id, question.id),
+    )
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await expect(row).toBeVisible()
+    await row.getByRole('button', { name: 'Actions' }).click()
+    const menu = row.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await expect(
+      menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
+    ).toHaveCount(0)
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+})
+
+test('hides the add question link for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Add Published')
+  const worksheet = await createWorksheet(context, 'Add Published Worksheet')
+
+  // A draft shows the link, so the next assertion proves the
+  // published state hides it, and not that the link never exists.
+  await page.goto(worksheetUrl(worksheet.id))
+  const addLink = page.getByRole('link', { name: 'Add question' })
+  await expect(addLink).toBeVisible()
+  await expect(addLink).toHaveAttribute(
+    'href',
+    `/worksheets/${worksheet.id}/questions/new`,
+  )
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  await expect(page.getByRole('link', { name: 'Add question' })).toHaveCount(0)
 })
