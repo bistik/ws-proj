@@ -1,10 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type {
-  BrowserContext,
-  ElementHandle,
-  Locator,
-  Page,
-} from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
 import { ADMIN_URL, API_URL } from '../urls'
@@ -79,8 +74,7 @@ async function publishWorksheet(context: BrowserContext, worksheetId: string) {
 async function waitForHydration(page: Page, element: Locator) {
   const handle = await element.elementHandle()
   await page.waitForFunction(
-    (node: ElementHandle | null) =>
-      node !== null &&
+    (node: HTMLElement | SVGElement) =>
       Object.keys(node).some((key) => key.startsWith('__reactProps$')),
     handle,
   )
@@ -249,12 +243,19 @@ test('links each question row to the question edit page', async ({
   const table = page.getByRole('table')
   for (const question of questions) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-    const link = row.getByRole('link', { name: 'Edit', exact: true })
+    await row.getByRole('button', { name: 'Actions' }).click()
+    const menu = row.getByRole('menu')
+    const link = menu.getByRole('menuitem', {
+      name: 'Edit question',
+      exact: true,
+    })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute(
       'href',
       editUrl(worksheet.id, question.id),
     )
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
   }
 })
 
@@ -312,7 +313,7 @@ test('spans the empty state row across all columns', async ({
   await expect(cell).toHaveAttribute('colspan', '5')
 })
 
-test('shows a delete action next to the edit link in each question row', async ({
+test('shows a delete action in the actions menu of each question row', async ({
   context,
   page,
 }) => {
@@ -328,12 +329,17 @@ test('shows a delete action next to the edit link in each question row', async (
   const table = page.getByRole('table')
   for (const question of questions) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await row.getByRole('button', { name: 'Actions' }).click()
+    const menu = row.getByRole('menu')
+    await expect(menu).toBeVisible()
     await expect(
-      row.getByRole('button', { name: 'Delete', exact: true }),
+      menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
     ).toBeVisible()
     await expect(
-      row.getByRole('link', { name: 'Edit', exact: true }),
+      menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
     ).toBeVisible()
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
   }
 })
 
@@ -354,10 +360,18 @@ test('opens the confirm modal on delete and keeps the row after cancel', async (
 
   const table = page.getByRole('table')
   const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-  const deleteButton = row.getByRole('button', { name: 'Delete', exact: true })
-  await expect(deleteButton).toBeVisible()
-  await waitForHydration(page, deleteButton)
-  await deleteButton.click()
+  await row.getByRole('button', { name: 'Actions' }).click()
+  const menu = row.getByRole('menu')
+  const deleteItem = menu.getByRole('menuitem', {
+    name: 'Delete question',
+    exact: true,
+  })
+  await expect(deleteItem).toBeVisible()
+  await waitForHydration(page, deleteItem)
+  await deleteItem.click()
+
+  // Clicking the delete item closes the menu and opens the modal.
+  await expect(menu).toBeHidden()
 
   // The modal states the question title and offers a cancel and a
   // delete button. A plain text confirm prompt is not enough.
@@ -391,16 +405,79 @@ test('removes the row and shows a toast after confirm', async ({
 
   const table = page.getByRole('table')
   const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-  const deleteButton = row.getByRole('button', { name: 'Delete', exact: true })
-  await expect(deleteButton).toBeVisible()
-  await waitForHydration(page, deleteButton)
-  await deleteButton.click()
+  await row.getByRole('button', { name: 'Actions' }).click()
+  const deleteItem = row
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Delete question', exact: true })
+  await expect(deleteItem).toBeVisible()
+  await waitForHydration(page, deleteItem)
+  await deleteItem.click()
 
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: /delete/i }).click()
 
   await expect(page.getByText(/deleted/i)).toBeVisible()
+  await expect(row).toHaveCount(0)
+})
+
+test('keeps the confirm dialog open while the delete request runs', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Delete Pending')
+  const worksheet = await createWorksheet(context, 'Delete Pending Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'Delete Pending Prompt',
+  )
+
+  // The delete runs through a server function, which the browser
+  // sends as one POST. Hold that POST, so the test can check the
+  // pending state before the call answers.
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await gate
+    await route.continue()
+  })
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const row = page
+    .getByRole('table')
+    .locator('tbody tr')
+    .filter({ hasText: question.prompt })
+  await row.getByRole('button', { name: 'Actions' }).click()
+  const deleteItem = row
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Delete question', exact: true })
+  await expect(deleteItem).toBeVisible()
+  await waitForHydration(page, deleteItem)
+  await deleteItem.click()
+
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toBeVisible()
+  const deleteButton = dialog.getByRole('button', { name: /delete/i })
+  await waitForHydration(page, deleteButton)
+  await deleteButton.click()
+
+  // While the request runs, the dialog stays open and the button is
+  // disabled, so a second confirm cannot hit an already deleted row.
+  await expect(dialog).toBeVisible()
+  await expect(deleteButton).toBeDisabled()
+
+  release()
+
+  await expect(dialog).toBeHidden()
   await expect(row).toHaveCount(0)
 })
 
@@ -420,20 +497,28 @@ test('shows no delete action for a published worksheet', async ({
   // A draft shows the delete action, so the next assertion proves the
   // published state hides it, and not that the action never exists.
   await page.goto(worksheetUrl(worksheet.id))
-  const table = page.getByRole('table')
-  const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+  const row = page
+    .getByRole('table')
+    .locator('tbody tr')
+    .filter({ hasText: question.prompt })
+  await row.getByRole('button', { name: 'Actions' }).click()
   await expect(
-    row.getByRole('button', { name: 'Delete', exact: true }),
+    row
+      .getByRole('menu')
+      .getByRole('menuitem', { name: 'Delete question', exact: true }),
   ).toBeVisible()
 
   await publishWorksheet(context, worksheet.id)
   await page.goto(worksheetUrl(worksheet.id))
 
   await expect(row).toBeVisible()
+  await row.getByRole('button', { name: 'Actions' }).click()
+  const menu = row.getByRole('menu')
+  await expect(menu).toBeVisible()
   await expect(
-    row.getByRole('button', { name: 'Delete', exact: true }),
+    menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
   ).toHaveCount(0)
   await expect(
-    row.getByRole('link', { name: 'Edit', exact: true }),
+    menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
   ).toBeVisible()
 })

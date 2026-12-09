@@ -1,12 +1,12 @@
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import type { MouseEvent } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
 import type { Question } from '@/server/questions/create-short-text-question'
-import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +16,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 
 export const Route = createFileRoute(
@@ -45,11 +44,9 @@ function questionTypeLabel(question: Question) {
   return question.questionType.replaceAll('_', ' ')
 }
 
-// One table row. The prompt text is the link to the question view
-// page, so each row reaches that page. The Edit link is the link to
-// the question edit page. The Delete button opens a confirm dialog
-// and then calls the delete server function. Delete is hidden while
-// the worksheet is published, because the API rejects the delete.
+// One table row. The prompt text links to the question view page and
+// the Actions menu holds the edit link and the delete action. Delete
+// is hidden while the worksheet is published, because the API rejects it.
 function QuestionRow({
   worksheetId,
   question,
@@ -60,12 +57,25 @@ function QuestionRow({
   isPublished: boolean
 }) {
   const router = useRouter()
+  const menuRef = useRef<HTMLDetailsElement>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
-  async function handleDelete() {
+  function openConfirm() {
+    if (menuRef.current) menuRef.current.open = false
+    setConfirmOpen(true)
+  }
+
+  async function handleDelete(event: MouseEvent<HTMLButtonElement>) {
+    // Keep the dialog open until the request answers, so a second
+    // confirm cannot hit an already deleted question.
+    event.preventDefault()
+    setDeleting(true)
     const result = await deleteQuestion({
       data: { worksheetId, questionId: question.id },
     })
+    setConfirmOpen(false)
+    setDeleting(false)
     if (result.status === 'ok') {
       toast.success('Question deleted')
       // The list comes from the loader, so a refetch removes the row.
@@ -90,40 +100,56 @@ function QuestionRow({
       <td className="px-4 py-2">{questionTypeLabel(question)}</td>
       <td className="px-4 py-2">{question.points}</td>
       <td className="px-4 py-2">
-        <Link
-          to="/worksheets/$worksheetId/questions/$questionId/edit"
-          params={{ worksheetId, questionId: question.id }}
-          className="hover:underline"
-        >
-          Edit
-        </Link>
-        {!isPublished ? (
-          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="link"
-                className="ml-3 h-auto px-0 py-0 text-sm font-normal"
+        {/* The actions menu is a details/summary pair like the
+        worksheets table, so the links work before hydration. */}
+        <details ref={menuRef} className="relative inline-block">
+          <summary
+            role="button"
+            className="cursor-pointer list-none rounded px-2 py-1 text-sm hover:bg-neutral-100"
+          >
+            Actions
+          </summary>
+          <div
+            role="menu"
+            className="absolute right-0 z-10 mt-1 w-40 rounded-md border bg-white p-1 text-left shadow-lg"
+          >
+            <Link
+              role="menuitem"
+              to="/worksheets/$worksheetId/questions/$questionId/edit"
+              params={{ worksheetId, questionId: question.id }}
+              className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
+            >
+              Edit question
+            </Link>
+            {!isPublished ? (
+              <button
+                role="menuitem"
+                type="button"
+                onClick={openConfirm}
+                className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-neutral-100"
               >
+                Delete question
+              </button>
+            ) : null}
+          </div>
+        </details>
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete question?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Delete “{question.promptText ?? 'Untitled question'}”? This
+                cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDelete} disabled={deleting}>
                 Delete
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete question?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Delete “{question.promptText ?? 'Untitled question'}”? This
-                  cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleDelete}>
-                  Delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        ) : null}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </td>
     </tr>
   )
