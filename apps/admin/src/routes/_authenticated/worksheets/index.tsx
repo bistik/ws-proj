@@ -1,5 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { listWorksheets } from '@/server/worksheets/list-worksheets'
 
@@ -14,8 +20,8 @@ function createdDate(worksheet: Worksheet) {
   return worksheet.createdAt.slice(0, 10)
 }
 
-// One table row. The actions menu is a details/summary pair like the
-// navbar menu, so the links work before hydration.
+// One table row. The actions menu is a shadcn dropdown like the
+// navbar menu, so it opens only after hydration.
 function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
   return (
     <tr className="border-b">
@@ -31,39 +37,36 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
       <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
       <td className="px-4 py-2">{createdDate(worksheet)}</td>
       <td className="px-4 py-2 text-right">
-        <details className="relative inline-block">
-          <summary
-            role="button"
-            className="cursor-pointer list-none rounded px-2 py-1 text-sm hover:bg-neutral-100"
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger
+            aria-label="Actions"
+            className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            Actions
-          </summary>
-          <div
-            role="menu"
-            className="absolute right-0 z-10 mt-1 w-40 rounded-md border bg-white p-1 text-left shadow-lg"
-          >
-            <Link
-              role="menuitem"
-              to="/worksheets/$worksheetId/edit"
-              params={{ worksheetId: worksheet.id }}
-              className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
-            >
-              Edit worksheet
-            </Link>
+            ⋯
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuItem asChild>
+              <Link
+                to="/worksheets/$worksheetId/edit"
+                params={{ worksheetId: worksheet.id }}
+              >
+                Edit worksheet
+              </Link>
+            </DropdownMenuItem>
             {/* The API rejects question changes while the worksheet is
             published, so the link shows only for a draft. */}
             {!worksheet.isPublished ? (
-              <Link
-                role="menuitem"
-                to="/worksheets/$worksheetId/questions/new"
-                params={{ worksheetId: worksheet.id }}
-                className="block rounded px-2 py-1 text-sm hover:bg-neutral-100"
-              >
-                Add question
-              </Link>
+              <DropdownMenuItem asChild>
+                <Link
+                  to="/worksheets/$worksheetId/questions/new"
+                  params={{ worksheetId: worksheet.id }}
+                >
+                  Add question
+                </Link>
+              </DropdownMenuItem>
             ) : null}
-          </div>
-        </details>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </td>
     </tr>
   )
