@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
 
 import { signUp } from '../sign-up'
+import { openActionsMenu, waitForHydration } from '../hydration'
 import { ADMIN_URL, API_URL } from '../urls'
 
 // Creates a worksheet through the API with the session of the
@@ -67,17 +68,6 @@ async function publishWorksheet(context: BrowserContext, worksheetId: string) {
     },
   )
   expect(res.status()).toBe(200)
-}
-
-// React attaches its props to an element only after hydration.
-// Before that, a click never reaches the React handler.
-async function waitForHydration(page: Page, element: Locator) {
-  const handle = await element.elementHandle()
-  await page.waitForFunction(
-    (node: HTMLElement | SVGElement) =>
-      Object.keys(node).some((key) => key.startsWith('__reactProps$')),
-    handle,
-  )
 }
 
 test('shows the worksheet title as the page heading', async ({
@@ -243,8 +233,8 @@ test('links each question row to the question edit page', async ({
   const table = page.getByRole('table')
   for (const question of questions) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-    await row.getByRole('button', { name: 'Actions' }).click()
-    const menu = row.getByRole('menu')
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
     const link = menu.getByRole('menuitem', {
       name: 'Edit question',
       exact: true,
@@ -329,8 +319,8 @@ test('shows a delete action in the actions menu of each question row', async ({
   const table = page.getByRole('table')
   for (const question of questions) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-    await row.getByRole('button', { name: 'Actions' }).click()
-    const menu = row.getByRole('menu')
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
     await expect(
       menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
@@ -360,8 +350,8 @@ test('opens the confirm modal on delete and keeps the row after cancel', async (
 
   const table = page.getByRole('table')
   const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-  await row.getByRole('button', { name: 'Actions' }).click()
-  const menu = row.getByRole('menu')
+  await openActionsMenu(page, row)
+  const menu = page.getByRole('menu')
   const deleteItem = menu.getByRole('menuitem', {
     name: 'Delete question',
     exact: true,
@@ -405,8 +395,8 @@ test('removes the row and shows a toast after confirm', async ({
 
   const table = page.getByRole('table')
   const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-  await row.getByRole('button', { name: 'Actions' }).click()
-  const deleteItem = row
+  await openActionsMenu(page, row)
+  const deleteItem = page
     .getByRole('menu')
     .getByRole('menuitem', { name: 'Delete question', exact: true })
   await expect(deleteItem).toBeVisible()
@@ -456,8 +446,8 @@ test('keeps the confirm dialog open while the delete request runs', async ({
     .getByRole('table')
     .locator('tbody tr')
     .filter({ hasText: question.prompt })
-  await row.getByRole('button', { name: 'Actions' }).click()
-  const deleteItem = row
+  await openActionsMenu(page, row)
+  const deleteItem = page
     .getByRole('menu')
     .getByRole('menuitem', { name: 'Delete question', exact: true })
   await expect(deleteItem).toBeVisible()
@@ -501,9 +491,9 @@ test('shows no delete action for a published worksheet', async ({
     .getByRole('table')
     .locator('tbody tr')
     .filter({ hasText: question.prompt })
-  await row.getByRole('button', { name: 'Actions' }).click()
+  await openActionsMenu(page, row)
   await expect(
-    row
+    page
       .getByRole('menu')
       .getByRole('menuitem', { name: 'Delete question', exact: true }),
   ).toBeVisible()
@@ -512,8 +502,8 @@ test('shows no delete action for a published worksheet', async ({
   await page.goto(worksheetUrl(worksheet.id))
 
   await expect(row).toBeVisible()
-  await row.getByRole('button', { name: 'Actions' }).click()
-  const menu = row.getByRole('menu')
+  await openActionsMenu(page, row)
+  const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
   await expect(
     menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
@@ -538,8 +528,8 @@ test('hides the edit action in the rows for a published worksheet', async ({
   const table = page.getByRole('table')
   for (const question of questions) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
-    await row.getByRole('button', { name: 'Actions' }).click()
-    const menu = row.getByRole('menu')
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
     const link = menu.getByRole('menuitem', {
       name: 'Edit question',
       exact: true,
@@ -559,8 +549,8 @@ test('hides the edit action in the rows for a published worksheet', async ({
   for (const question of questions) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
     await expect(row).toBeVisible()
-    await row.getByRole('button', { name: 'Actions' }).click()
-    const menu = row.getByRole('menu')
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
     await expect(
       menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
