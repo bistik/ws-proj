@@ -518,7 +518,59 @@ test('shows no delete action for a published worksheet', async ({
   await expect(
     menu.getByRole('menuitem', { name: 'Delete question', exact: true }),
   ).toHaveCount(0)
+  // The API rejects question changes while the worksheet is
+  // published, so the edit link hides with the delete action.
   await expect(
     menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
-  ).toBeVisible()
+  ).toHaveCount(0)
+})
+
+test('hides the edit action in the rows for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Edit Published')
+  const worksheet = await createWorksheet(context, 'Edit Published Worksheet')
+  const questions = [
+    await createQuestion(context, worksheet.id, 1, 'Edit Published Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Edit Published Prompt Two'),
+  ]
+
+  // A draft shows the edit action in every row, so the next
+  // assertion proves the published state hides it, and not that
+  // the action never exists.
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await row.getByRole('button', { name: 'Actions' }).click()
+    const menu = row.getByRole('menu')
+    const link = menu.getByRole('menuitem', {
+      name: 'Edit question',
+      exact: true,
+    })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute(
+      'href',
+      editUrl(worksheet.id, question.id),
+    )
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await expect(row).toBeVisible()
+    await row.getByRole('button', { name: 'Actions' }).click()
+    const menu = row.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await expect(
+      menu.getByRole('menuitem', { name: 'Edit question', exact: true }),
+    ).toHaveCount(0)
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
 })
