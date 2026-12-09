@@ -1,8 +1,23 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
+import { toast } from 'sonner'
 
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
+import { deleteQuestion } from '@/server/questions/delete-question'
 import type { Question } from '@/server/questions/create-short-text-question'
+import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/',
@@ -32,14 +47,34 @@ function questionTypeLabel(question: Question) {
 
 // One table row. The prompt text is the link to the question view
 // page, so each row reaches that page. The Edit link is the link to
-// the question edit page.
+// the question edit page. The Delete button opens a confirm dialog
+// and then calls the delete server function. Delete is hidden while
+// the worksheet is published, because the API rejects the delete.
 function QuestionRow({
   worksheetId,
   question,
+  isPublished,
 }: {
   worksheetId: string
   question: Question
+  isPublished: boolean
 }) {
+  const router = useRouter()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  async function handleDelete() {
+    const result = await deleteQuestion({
+      data: { worksheetId, questionId: question.id },
+    })
+    if (result.status === 'ok') {
+      toast.success('Question deleted')
+      // The list comes from the loader, so a refetch removes the row.
+      await router.invalidate()
+      return
+    }
+    toast.error(result.message ?? 'Delete question failed. Try again.')
+  }
+
   return (
     <tr className="border-b">
       <td className="px-4 py-2">{question.position}</td>
@@ -62,6 +97,33 @@ function QuestionRow({
         >
           Edit
         </Link>
+        {!isPublished ? (
+          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="link"
+                className="ml-3 h-auto px-0 py-0 text-sm font-normal"
+              >
+                Delete
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete question?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Delete “{question.promptText ?? 'Untitled question'}”? This
+                  cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete}>
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        ) : null}
       </td>
     </tr>
   )
@@ -132,6 +194,7 @@ function Worksheet() {
                 key={question.id}
                 worksheetId={worksheetId}
                 question={question}
+                isPublished={worksheet.worksheet.isPublished}
               />
             ))
           )}
