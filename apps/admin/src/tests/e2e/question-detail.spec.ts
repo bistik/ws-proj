@@ -39,6 +39,19 @@ async function createQuestion(
   return (await res.json()) as { id: string; position: number }
 }
 
+// Publishes one worksheet through the API with the session of the
+// context, so the question view page runs against a published state.
+async function publishWorksheet(context: BrowserContext, worksheetId: string) {
+  const res = await context.request.patch(
+    `${API_URL}/api/v1/worksheets/${worksheetId}`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: { isPublished: true },
+    },
+  )
+  expect(res.status()).toBe(200)
+}
+
 // The question view page of one question.
 function questionUrl(worksheetId: string, questionId: string) {
   return `/worksheets/${worksheetId}/questions/${questionId}`
@@ -232,6 +245,53 @@ test('shows the points of the question', async ({ context, page }) => {
   await page.goto(questionUrl(worksheet.id, question.id))
 
   await expect(page.getByText('3 points')).toBeVisible()
+})
+
+test('shows the edit question link with the correct href', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Detail Edit Link')
+  const worksheet = await createWorksheet(context, 'Edit Link Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'Edit Link Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+
+  await page.goto(questionUrl(worksheet.id, question.id))
+
+  const link = page.getByRole('link', { name: 'Edit question' })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute(
+    'href',
+    `/worksheets/${worksheet.id}/questions/${question.id}/edit`,
+  )
+})
+
+test('hides the edit question link for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Question Detail Edit Link Published')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Link Published Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'Edit Link Published Prompt',
+    points: 1,
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  await publishWorksheet(context, worksheet.id)
+
+  await page.goto(questionUrl(worksheet.id, question.id))
+
+  await expect(page.getByRole('link', { name: 'Edit question' })).toHaveCount(0)
 })
 
 test('shows an error state with a link back to the worksheet for an unknown question', async ({
