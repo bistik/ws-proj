@@ -41,6 +41,9 @@ Do the steps in order.
 
 ### 2. Accept the red phase
 
+This step saves time. Run only the changed tests. The full suite is too
+slow, especially the end-to-end tests. Step 5 runs the full suite once.
+
 1. List the test files that the red phase added or modified. Run this
    command from the repository root:
 
@@ -48,16 +51,15 @@ Do the steps in order.
    git diff --name-only main...HEAD -- 'apps/api/test' 'apps/admin/src/tests'
    ```
 
-2. Run only those test files from the affected app directory. Do not run
-   the full suite:
+2. Run only those test files from the affected app directory:
 
    ```txt
    pnpm test <test-files>
    ```
 
-3. Each new or modified test must fail. If one passes, stop and ask the
-   user.
-4. Go to the solution work. Continue with step 3.
+3. A new test must fail. Stop and ask the user when a new test passes.
+4. A modified test may pass. The red phase may rewrite a test to remove
+   duplication or change test data.
 
 ### 3. Read the issue
 
@@ -72,7 +74,8 @@ Do the steps in order.
 ### 4. Implement
 
 1. Write the minimum code that makes one test pass.
-2. Run the suite after each change.
+2. Run the tests from step 2 after each change. Do not run the full
+   suite in this step.
 3. For `apps/api`, follow the project structure:
    - Add routes in `src/index.ts`.
    - Add tables in `src/db/schema.ts` when a test fails with `no such table`.
