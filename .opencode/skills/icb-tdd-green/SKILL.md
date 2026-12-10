@@ -57,9 +57,10 @@ slow, especially the end-to-end tests. Step 5 runs the full suite once.
    pnpm test <test-files>
    ```
 
-3. A new test must fail. Stop and ask the user when a new test passes.
-4. A modified test may pass. The red phase may rewrite a test to remove
-   duplication or change test data.
+3. Record the tests that fail. The solution work must make each failing
+   test pass.
+4. A test may pass. The red phase may rewrite a test to remove
+   duplication or change test data. Do not stop for a passing test.
 
 ### 3. Read the issue
 
@@ -73,7 +74,7 @@ slow, especially the end-to-end tests. Step 5 runs the full suite once.
 
 ### 4. Implement
 
-1. Write the minimum code that makes one test pass.
+1. Write the minimum code that makes one failing test pass.
 2. Run the tests from step 2 after each change. Do not run the full
    suite in this step.
 3. For `apps/api`, follow the project structure:
