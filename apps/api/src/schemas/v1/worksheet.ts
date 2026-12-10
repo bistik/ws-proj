@@ -77,12 +77,30 @@ export const ListQuerySchema = z.object({
     .default(10)
     .openapi({ example: 10, description: "Rows per page. 1 to 100." }),
   order: z
-    .enum(["asc", "desc"])
+    .enum(["asc", "desc", "latest_submission"])
     .default("desc")
-    .openapi({ example: "desc", description: "Sort order by creation date." }),
+    .openapi({
+      example: "desc",
+      description:
+        "Sort order by creation date. latest_submission sorts by the " +
+        "newest submission of the worksheet, newest first. Worksheets " +
+        "without a submission sort last.",
+    }),
+  // The transport is a string, so the two string forms are the
+  // values. The route maps them to a boolean.
+  hasSubmissions: z
+    .enum(["true", "false"])
+    .optional()
+    .openapi({
+      example: "true",
+      description:
+        "Set to true to return only worksheets with at least one " +
+        "submission row, in any status.",
+    }),
 });
 
-// One worksheet in a JSON response. deleted_at is internal. It is not here.
+// One worksheet in a JSON response. deleted_at is internal. It is not
+// here. The create, get, and patch routes return this shape.
 export const WorksheetSchema = z
   .object({
     id: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
@@ -98,10 +116,27 @@ export const WorksheetSchema = z
   })
   .openapi("Worksheet");
 
+// One row of the list response. The list handler fills the two
+// submission fields from the submissions of the worksheet.
+export const WorksheetWithSubmissionsSchema = WorksheetSchema.extend({
+  submissionCount: z.number().int().min(0).openapi({
+    example: 2,
+    description: "Submission rows of the worksheet, in any status.",
+  }),
+  latestSubmissionAt: z
+    .string()
+    .nullable()
+    .openapi({
+      example: "2026-12-10T12:00:00.000Z",
+      format: "date-time",
+      description: "Newest submission of the worksheet. Null without one.",
+    }),
+}).openapi("WorksheetWithSubmissions");
+
 // Body of the list response.
 export const WorksheetListSchema = z
   .object({
-    worksheets: z.array(WorksheetSchema),
+    worksheets: z.array(WorksheetWithSubmissionsSchema),
     page: z.number().int().min(1),
     limit: z.number().int().min(1).max(100),
     total: z.number().int().min(0),

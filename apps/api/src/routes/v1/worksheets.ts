@@ -84,15 +84,28 @@ const listRoute = createRoute({
 });
 
 worksheets.openapi(listRoute, async (c) => {
-  const { page, limit, order } = c.req.valid("query");
+  const { page, limit, order, hasSubmissions } = c.req.valid("query");
   const db = c.get("db");
   const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
     page,
     limit,
     order,
+    hasSubmissions: hasSubmissions === undefined ? undefined : hasSubmissions === "true",
   });
   return c.json(
-    { worksheets: rows.map(toWorksheetJson), page, limit, total },
+    {
+      worksheets: rows.map((row) => ({
+        ...toWorksheetJson(row),
+        submissionCount: row.submissionCount,
+        latestSubmissionAt:
+          row.latestSubmissionAt === null
+            ? null
+            : new Date(row.latestSubmissionAt * 1000).toISOString(),
+      })),
+      page,
+      limit,
+      total,
+    },
     200,
   );
 });

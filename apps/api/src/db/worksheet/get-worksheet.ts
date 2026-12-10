@@ -5,8 +5,8 @@
  * returned. Soft-deleted rows (deleted_at is set) are never returned.
  */
 
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { worksheet } from "../schema";
+import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { worksheet, worksheetSubmissions } from "../schema";
 import type { Db } from "../db";
 
 // One row of the worksheet table.
@@ -51,37 +51,91 @@ export async function findActiveWorksheetById(
 export type ListOptions = {
   page: number;
   limit: number;
-  order: "asc" | "desc";
+  order: "asc" | "desc" | "latest_submission";
+  // With true, keep only the worksheets with at least one submission.
+  hasSubmissions?: boolean;
 };
 
-// List one page of active worksheets of one user. Also count all of them.
+// One row of the list query. The submission fields come from the left
+// join on worksheet_submissions.
+export type WorksheetListRow = WorksheetRow & {
+  submissionCount: number;
+  // Unix seconds of the newest submission. Null without one.
+  latestSubmissionAt: number | null;
+};
+
+// List one page of active worksheets of one user, with the submission
+// count and the latest submission date of each worksheet. Also count
+// the worksheets that pass the same filter.
 export async function listActiveWorksheets(
   db: Db,
   userId: string,
   options: ListOptions,
-): Promise<{ rows: WorksheetRow[]; total: number }> {
+): Promise<{ rows: WorksheetListRow[]; total: number }> {
   const active = and(eq(worksheet.userId, userId), isNull(worksheet.deletedAt));
 
-  // created_at has second precision. Add rowid as a tiebreaker so rows
-  // created in the same second keep their insertion order.
-  const orderBy =
-    options.order === "asc"
-      ? [asc(worksheet.createdAt), sql`rowid asc`]
-      : [desc(worksheet.createdAt), sql`rowid desc`];
+  // COUNT never returns null. With no submission row it stays 0, so a
+  // left join keeps the worksheet in the list. MAX returns null then.
+  const submissionCount = sql<number>`count(${worksheetSubmissions.id})`;
+  const latestSubmissionAt = sql<
+    number | null
+  >`max(${worksheetSubmissions.createdAt})`;
 
-  const [rows, [countRow]] = await Promise.all([
+  const submissions = eq(worksheetSubmissions.worksheetId, worksheet.id);
+  const having = options.hasSubmissions ? gt(submissionCount, 0) : undefined;
+
+  // created_at has second precision. Add rowid as a tiebreaker so rows
+  // created in the same second keep their insertion order. A DESC
+  // sort on MAX puts the null groups of the left join last.
+  const orderBy =
+    options.order === "latest_submission"
+      ? [desc(latestSubmissionAt), sql`worksheet.rowid desc`]
+      : options.order === "asc"
+        ? [asc(worksheet.createdAt), sql`worksheet.rowid asc`]
+        : [desc(worksheet.createdAt), sql`worksheet.rowid desc`];
+
+  // Without the filter, a plain count of the worksheet rows is cheaper
+  // than counting the groups of the join. With it, count the groups
+  // that pass the same having clause, so the pagination total stays
+  // correct.
+  const countQuery = options.hasSubmissions
+    ? db
+        .select({ count: sql<number>`count(*)` })
+        .from(
+          db
+            .select({ one: sql<number>`1` })
+            .from(worksheet)
+            .leftJoin(worksheetSubmissions, submissions)
+            .where(active)
+            .groupBy(worksheet.id)
+            .having(having)
+            .as("groups"),
+        )
+    : db.select({ count: sql<number>`count(*)` }).from(worksheet).where(active);
+
+  const [groups, [countRow]] = await Promise.all([
     db
-      .select()
+      .select({
+        worksheet: worksheet,
+        submissionCount: submissionCount,
+        latestSubmissionAt: latestSubmissionAt,
+      })
       .from(worksheet)
+      .leftJoin(worksheetSubmissions, submissions)
       .where(active)
+      .groupBy(worksheet.id)
+      .having(having)
       .orderBy(...orderBy)
       .limit(options.limit)
       .offset((options.page - 1) * options.limit),
-    db
-      .select({ count: sql<number>`count(*)` })
-      .from(worksheet)
-      .where(active),
+    countQuery,
   ]);
+
+  const rows: WorksheetListRow[] = groups.map((group) => ({
+    ...group.worksheet,
+    submissionCount: Number(group.submissionCount),
+    latestSubmissionAt: group.latestSubmissionAt,
+  }));
 
   return { rows, total: Number(countRow?.count ?? 0) };
 }
