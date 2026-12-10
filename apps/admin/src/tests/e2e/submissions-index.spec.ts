@@ -44,8 +44,12 @@ test('lists the worksheets of the user and links each title to its submissions p
   page,
 }) => {
   await signUp(page.context(), 'Owner Dana')
-  await createWorksheet(page.context(), 'History Quiz')
-  await createWorksheet(page.context(), 'Science Quiz')
+  const history = await createWorksheet(page.context(), 'History Quiz')
+  const science = await createWorksheet(page.context(), 'Science Quiz')
+  // The index lists only worksheets with submissions, so start one
+  // for each worksheet.
+  await startSubmission(page.context(), history.id)
+  await startSubmission(page.context(), science.id)
 
   await page.goto('/submissions')
 
@@ -177,20 +181,19 @@ test('orders the worksheets by their latest submission, newest first', async ({
   // created_at has second precision. The wait crosses a second
   // boundary, so the two submissions get different timestamps.
   await page.waitForTimeout(1100)
+  // Created last, so the current creation-date order puts this
+  // worksheet first. The feature must sort it first by submission
+  // date instead.
   const newer = await createWorksheet(page.context(), 'Newer Quiz')
   await startSubmission(page.context(), newer.id)
-  // Created last, so the current creation-date order puts this
-  // worksheet first. The feature must sort it last instead.
-  await createWorksheet(page.context(), 'Empty Quiz')
 
   await page.goto('/submissions')
 
+  // One header row plus the two worksheets with submissions.
   const rows = page.getByRole('table').getByRole('row')
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(3)
   await expect(rows.nth(1)).toContainText('Newer Quiz')
   await expect(rows.nth(2)).toContainText('Older Quiz')
-  // The worksheet without a submission sorts last.
-  await expect(rows.nth(3)).toContainText('Empty Quiz')
 })
 
 test('shows the submissions count column before the created column', async ({
