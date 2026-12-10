@@ -41,9 +41,26 @@ Do the steps in order.
 
 ### 2. Accept the red phase
 
-1. Do not run the test suite at the start. The red phase committed the
-   failing tests. Treat each committed test as failing.
-2. Go straight to the solution work. Continue with step 3.
+This step saves time. Run only the changed tests. The full suite is too
+slow, especially the end-to-end tests. Step 5 runs the full suite once.
+
+1. List the test files that the red phase added or modified. Run this
+   command from the repository root:
+
+   ```txt
+   git diff --name-only main...HEAD -- 'apps/api/test' 'apps/admin/src/tests'
+   ```
+
+2. Run only those test files from the affected app directory:
+
+   ```txt
+   pnpm test <test-files>
+   ```
+
+3. Record the tests that fail. The solution work must make each failing
+   test pass.
+4. A test may pass. The red phase may rewrite a test to remove
+   duplication or change test data. Do not stop for a passing test.
 
 ### 3. Read the issue
 
@@ -57,8 +74,9 @@ Do the steps in order.
 
 ### 4. Implement
 
-1. Write the minimum code that makes one test pass.
-2. Run the suite after each change.
+1. Write the minimum code that makes one failing test pass.
+2. Run the tests from step 2 after each change. Do not run the full
+   suite in this step.
 3. For `apps/api`, follow the project structure:
    - Add routes in `src/index.ts`.
    - Add tables in `src/db/schema.ts` when a test fails with `no such table`.
