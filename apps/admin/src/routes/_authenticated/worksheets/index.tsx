@@ -10,7 +10,12 @@ import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { listWorksheets } from '@/server/worksheets/list-worksheets'
 
 export const Route = createFileRoute('/_authenticated/worksheets/')({
-  loader: () => listWorksheets(),
+  // Keep the old page behavior: every worksheet of the user, newest
+  // first, in one batch of up to 100 rows.
+  loader: () =>
+    listWorksheets({
+      data: { page: 1, limit: 100, hasSubmissions: false, order: 'desc' },
+    }),
   component: Worksheets,
 })
 

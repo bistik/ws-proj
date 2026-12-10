@@ -122,6 +122,25 @@ async function setPublished(
   return res.json<Worksheet>();
 }
 
+// Insert one worksheet submission header with a fixed created_at. The
+// list endpoints aggregate this table and the API cannot backdate a
+// submission, so the tests write the rows directly.
+async function insertWorksheetSubmission(
+  userId: string,
+  worksheetId: string,
+  createdAt: number,
+) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO worksheet_submissions " +
+      "(id, worksheet_id, user_id, status, created_at, updated_at) " +
+      "VALUES (?, ?, ?, 'in_progress', ?, ?)",
+  )
+    .bind(id, worksheetId, userId, createdAt, createdAt)
+    .run();
+  return id;
+}
+
 describe("worksheets", () => {
   test("rejects unauthenticated requests with 401", async () => {
     const requests: Array<[string, string, unknown]> = [
@@ -682,5 +701,146 @@ describe("worksheet publish flag", () => {
       env,
     );
     expect(deleteRes.status).toBe(204);
+  });
+});
+
+describe("worksheet list submission fields", () => {
+  // Fixed submission timestamps in seconds. See insertWorksheetSubmission.
+  const SUBMISSION_TIME = 1_700_000_000;
+
+  // Shape of a list row with the submission fields of issue #87.
+  type WorksheetWithSubmissions = Worksheet & {
+    submissionCount: number;
+    latestSubmissionAt: string | null;
+  };
+
+  test("filters the list by hasSubmissions", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const filled = await createWorksheet(owner.token, "With submission");
+    await createWorksheet(owner.token, "Without submission");
+    // Any authenticated user starts a submission. An in_progress row
+    // counts for the filter.
+    const startRes = await app.request(
+      authRequest(`/api/v1/worksheets/${filled.id}/submissions`, "POST", learner.token),
+      undefined,
+      env,
+    );
+    expect(startRes.status).toBe(201);
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets?hasSubmissions=true", "GET", owner.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ worksheets: Worksheet[] }>();
+    expect(body.worksheets.map((worksheet) => worksheet.title)).toEqual([
+      "With submission",
+    ]);
+  });
+
+  test("orders the list by latest submission", async () => {
+    const owner = await signUp();
+    const old = await createWorksheet(owner.token, "Old submission");
+    const newest = await createWorksheet(owner.token, "Newest submission");
+    const none = await createWorksheet(owner.token, "No submission");
+    await insertWorksheetSubmission(owner.userId, old.id, SUBMISSION_TIME);
+    await insertWorksheetSubmission(owner.userId, newest.id, SUBMISSION_TIME + 60);
+
+    const res = await app.request(
+      authRequest(
+        "/api/v1/worksheets?order=latest_submission",
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ worksheets: Worksheet[] }>();
+    // Newest submission first. The worksheet without a submission
+    // sorts last.
+    expect(body.worksheets.map((worksheet) => worksheet.title)).toEqual([
+      "Newest submission",
+      "Old submission",
+      "No submission",
+    ]);
+  });
+
+  test("includes the submission count and the latest submission date in each row", async () => {
+    const owner = await signUp();
+    const learnerA = await signUp();
+    const learnerB = await signUp();
+    const filled = await createWorksheet(owner.token, "Filled worksheet");
+    const empty = await createWorksheet(owner.token, "Empty worksheet");
+    await insertWorksheetSubmission(learnerA.userId, filled.id, SUBMISSION_TIME);
+    await insertWorksheetSubmission(
+      learnerB.userId,
+      filled.id,
+      SUBMISSION_TIME + 60,
+    );
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "GET", owner.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ worksheets: WorksheetWithSubmissions[] }>();
+    const filledRow = body.worksheets.find(
+      (worksheet) => worksheet.id === filled.id,
+    );
+    expect(filledRow?.submissionCount).toBe(2);
+    expect(filledRow?.latestSubmissionAt).toBe(
+      new Date((SUBMISSION_TIME + 60) * 1000).toISOString(),
+    );
+    const emptyRow = body.worksheets.find(
+      (worksheet) => worksheet.id === empty.id,
+    );
+    expect(emptyRow?.submissionCount).toBe(0);
+    expect(emptyRow?.latestSubmissionAt).toBeNull();
+  });
+
+  test("reflects the hasSubmissions filter in the total and paginates", async () => {
+    const owner = await signUp();
+    for (const title of ["Filled 1", "Filled 2", "Filled 3"]) {
+      const worksheet = await createWorksheet(owner.token, title);
+      await insertWorksheetSubmission(owner.userId, worksheet.id, SUBMISSION_TIME);
+    }
+    await createWorksheet(owner.token, "Empty 1");
+    await createWorksheet(owner.token, "Empty 2");
+
+    const first = await app.request(
+      authRequest(
+        "/api/v1/worksheets?hasSubmissions=true&limit=2",
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(first.status).toBe(200);
+    const firstBody = await first.json<ListResponse>();
+    expect(firstBody.worksheets).toHaveLength(2);
+    // total counts the worksheets with submissions only.
+    expect(firstBody.total).toBe(3);
+
+    const second = await app.request(
+      authRequest(
+        "/api/v1/worksheets?hasSubmissions=true&limit=2&page=2",
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(second.status).toBe(200);
+    const secondBody = await second.json<ListResponse>();
+    expect(secondBody.worksheets).toHaveLength(1);
+    expect(secondBody.total).toBe(3);
   });
 });

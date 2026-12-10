@@ -40,15 +40,12 @@ import { findActiveWorksheetById } from "../../db/worksheet/get-worksheet";
 import { httpError } from "../../http-error";
 import type { Env } from "./session";
 import { WorksheetIdParamsSchema } from "../../schemas/v1/question";
-import {
-  ErrorSchema,
-  IdParamsSchema,
-  ListQuerySchema,
-} from "../../schemas/v1/worksheet";
+import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   ResultViewSchema,
   SaveAnswerInputSchema,
   SubmissionHeaderSchema,
+  SubmissionListQuerySchema,
   SubmissionListSchema,
   SubmissionQuestionIdParamsSchema,
   SubmitInputSchema,
@@ -303,7 +300,7 @@ const listSubmissionsRoute = createRoute({
     "worksheet, so one user holds at most one row. Each row holds the " +
     "submitter name.",
   security,
-  request: { params: WorksheetIdParamsSchema, query: ListQuerySchema },
+  request: { params: WorksheetIdParamsSchema, query: SubmissionListQuerySchema },
   responses: {
     200: {
       description: "One page of submissions.",

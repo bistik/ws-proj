@@ -44,8 +44,12 @@ test('lists the worksheets of the user and links each title to its submissions p
   page,
 }) => {
   await signUp(page.context(), 'Owner Dana')
-  await createWorksheet(page.context(), 'History Quiz')
-  await createWorksheet(page.context(), 'Science Quiz')
+  const history = await createWorksheet(page.context(), 'History Quiz')
+  const science = await createWorksheet(page.context(), 'Science Quiz')
+  // The index lists only worksheets with submissions, so start one
+  // for each worksheet.
+  await startSubmission(page.context(), history.id)
+  await startSubmission(page.context(), science.id)
 
   await page.goto('/submissions')
 
@@ -153,4 +157,153 @@ test('shows a not-found state for an unknown worksheet', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Worksheet not found' }),
   ).toBeVisible()
+})
+
+test('hides a worksheet without submissions on the index', async ({ page }) => {
+  await signUp(page.context(), 'Owner Dana')
+  await createWorksheet(page.context(), 'Empty Quiz')
+  const worksheet = await createWorksheet(page.context(), 'History Quiz')
+  await startSubmission(page.context(), worksheet.id)
+
+  await page.goto('/submissions')
+
+  const table = page.getByRole('table')
+  await expect(table.getByRole('cell', { name: 'History Quiz' })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'Empty Quiz' })).toBeHidden()
+})
+
+test('orders the worksheets by their latest submission, newest first', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Dana')
+  const older = await createWorksheet(page.context(), 'Older Quiz')
+  await startSubmission(page.context(), older.id)
+  // created_at has second precision. Poll the list until the first
+  // submission is one second old, so the second submission gets a
+  // different timestamp without a fixed delay.
+  await expect
+    .poll(
+      async () => {
+        const res = await page.context().request.get(
+          `${API_URL}/api/v1/worksheets?limit=100`,
+          { headers: { Origin: ADMIN_URL } },
+        )
+        const body = (await res.json()) as {
+          worksheets: Array<{
+            id: string
+            latestSubmissionAt: string | null
+          }>
+        }
+        const olderRow = body.worksheets.find(
+          (worksheet) => worksheet.id === older.id,
+        )
+        return (
+          olderRow?.latestSubmissionAt !== undefined &&
+          Date.parse(olderRow.latestSubmissionAt) + 1000 < Date.now()
+        )
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+  // Created last, so the current creation-date order puts this
+  // worksheet first. The feature must sort it first by submission
+  // date instead.
+  const newer = await createWorksheet(page.context(), 'Newer Quiz')
+  await startSubmission(page.context(), newer.id)
+
+  await page.goto('/submissions')
+
+  // One header row plus the two worksheets with submissions.
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toContainText('Newer Quiz')
+  await expect(rows.nth(2)).toContainText('Older Quiz')
+})
+
+test('shows the submissions count column before the created column', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Dana')
+  const worksheet = await createWorksheet(page.context(), 'History Quiz')
+  await startSubmission(page.context(), worksheet.id)
+
+  await page.goto('/submissions')
+
+  const table = page.getByRole('table')
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Title',
+    'Submissions',
+    'Created',
+  ])
+  const row = table.getByRole('row', { name: /History Quiz/ })
+  await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible()
+})
+
+test('paginates the table with 20 rows per page', async ({ page }) => {
+  await signUp(page.context(), 'Owner Paige')
+  for (let i = 1; i <= 21; i++) {
+    const worksheet = await createWorksheet(page.context(), `Paged Quiz ${i}`)
+    await startSubmission(page.context(), worksheet.id)
+  }
+
+  await page.goto('/submissions')
+
+  // The heading shows the full count, not the page size.
+  const heading = page.getByRole('heading', { name: 'Submissions (21)' })
+  await expect(heading).toBeVisible()
+  // One header row plus 20 data rows.
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(21)
+
+  const previous = page.getByRole('button', { name: 'Previous' })
+  const next = page.getByRole('button', { name: 'Next' })
+  await expect(previous).toBeDisabled()
+  await next.click()
+
+  await expect(page).toHaveURL(/page=2/)
+  await expect(heading).toBeVisible()
+  // One header row plus the remaining data row.
+  await expect(rows).toHaveCount(2)
+  await expect(next).toBeDisabled()
+})
+
+test('redirects a page beyond the last page to the last page', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Paige')
+  for (let i = 1; i <= 21; i++) {
+    const worksheet = await createWorksheet(page.context(), `Paged Quiz ${i}`)
+    await startSubmission(page.context(), worksheet.id)
+  }
+
+  await page.goto('/submissions?page=3')
+
+  await expect(page).toHaveURL(/page=2/)
+  // One header row plus the remaining data row.
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(2)
+})
+
+test('redirects a page beyond the last page when no submissions exist', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Kit')
+
+  await page.goto('/submissions?page=5')
+
+  // The default page stays out of the URL.
+  await expect(page).toHaveURL(/\/submissions$/)
+  await expect(page.getByText('No submissions yet.')).toBeVisible()
+})
+
+test('shows the empty state text and no pagination without submissions', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Kit')
+
+  await page.goto('/submissions')
+
+  await expect(page.getByText('No submissions yet.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Previous' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
 })
