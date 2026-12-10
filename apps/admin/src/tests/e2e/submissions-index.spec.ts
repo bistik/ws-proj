@@ -154,3 +154,100 @@ test('shows a not-found state for an unknown worksheet', async ({ page }) => {
     page.getByRole('heading', { name: 'Worksheet not found' }),
   ).toBeVisible()
 })
+
+test('hides a worksheet without submissions on the index', async ({ page }) => {
+  await signUp(page.context(), 'Owner Dana')
+  await createWorksheet(page.context(), 'Empty Quiz')
+  const worksheet = await createWorksheet(page.context(), 'History Quiz')
+  await startSubmission(page.context(), worksheet.id)
+
+  await page.goto('/submissions')
+
+  const table = page.getByRole('table')
+  await expect(table.getByRole('cell', { name: 'History Quiz' })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'Empty Quiz' })).toBeHidden()
+})
+
+test('orders the worksheets by their latest submission, newest first', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Dana')
+  const older = await createWorksheet(page.context(), 'Older Quiz')
+  await startSubmission(page.context(), older.id)
+  // created_at has second precision. The wait crosses a second
+  // boundary, so the two submissions get different timestamps.
+  await page.waitForTimeout(1100)
+  const newer = await createWorksheet(page.context(), 'Newer Quiz')
+  await startSubmission(page.context(), newer.id)
+  // Created last, so the current creation-date order puts this
+  // worksheet first. The feature must sort it last instead.
+  await createWorksheet(page.context(), 'Empty Quiz')
+
+  await page.goto('/submissions')
+
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(1)).toContainText('Newer Quiz')
+  await expect(rows.nth(2)).toContainText('Older Quiz')
+  // The worksheet without a submission sorts last.
+  await expect(rows.nth(3)).toContainText('Empty Quiz')
+})
+
+test('shows the submissions count column before the created column', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Dana')
+  const worksheet = await createWorksheet(page.context(), 'History Quiz')
+  await startSubmission(page.context(), worksheet.id)
+
+  await page.goto('/submissions')
+
+  const table = page.getByRole('table')
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Title',
+    'Submissions',
+    'Created',
+  ])
+  const row = table.getByRole('row', { name: /History Quiz/ })
+  await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible()
+})
+
+test('paginates the table with 20 rows per page', async ({ page }) => {
+  await signUp(page.context(), 'Owner Paige')
+  for (let i = 1; i <= 21; i++) {
+    const worksheet = await createWorksheet(page.context(), `Paged Quiz ${i}`)
+    await startSubmission(page.context(), worksheet.id)
+  }
+
+  await page.goto('/submissions')
+
+  // The heading shows the full count, not the page size.
+  const heading = page.getByRole('heading', { name: 'Submissions (21)' })
+  await expect(heading).toBeVisible()
+  // One header row plus 20 data rows.
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(21)
+
+  const previous = page.getByRole('button', { name: 'Previous' })
+  const next = page.getByRole('button', { name: 'Next' })
+  await expect(previous).toBeDisabled()
+  await next.click()
+
+  await expect(page).toHaveURL(/page=2/)
+  await expect(heading).toBeVisible()
+  // One header row plus the remaining data row.
+  await expect(rows).toHaveCount(2)
+  await expect(next).toBeDisabled()
+})
+
+test('shows the empty state text and no pagination without submissions', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Kit')
+
+  await page.goto('/submissions')
+
+  await expect(page.getByText('No submissions yet.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Previous' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
+})
