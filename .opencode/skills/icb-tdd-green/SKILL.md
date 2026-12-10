@@ -39,16 +39,11 @@ Do the steps in order.
    `bugfix/issue-<number>-<short-title>`.
 3. If both fail, ask the user. Do not guess.
 
-### 2. Confirm the red phase
+### 2. Accept the red phase
 
-1. Run the suite from the affected app directory:
-
-   ```txt
-   pnpm test
-   ```
-
-2. Record each failing test.
-3. If each test passes, stop and report. The green phase has no work.
+1. Do not run the test suite at the start. The red phase committed the
+   failing tests. Treat each committed test as failing.
+2. Go straight to the solution work. Continue with step 3.
 
 ### 3. Read the issue
 
