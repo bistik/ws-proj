@@ -41,9 +41,23 @@ Do the steps in order.
 
 ### 2. Accept the red phase
 
-1. Do not run the test suite at the start. The red phase committed the
-   failing tests. Treat each committed test as failing.
-2. Go straight to the solution work. Continue with step 3.
+1. List the test files that the red phase added or modified. Run this
+   command from the repository root:
+
+   ```txt
+   git diff --name-only main...HEAD -- 'apps/api/test' 'apps/admin/src/tests'
+   ```
+
+2. Run only those test files from the affected app directory. Do not run
+   the full suite:
+
+   ```txt
+   pnpm test <test-files>
+   ```
+
+3. Each new or modified test must fail. If one passes, stop and ask the
+   user.
+4. Go to the solution work. Continue with step 3.
 
 ### 3. Read the issue
 
