@@ -215,6 +215,29 @@ export const SubmissionListRowSchema = SubmissionHeaderSchema.extend({
   submitterName: z.string().openapi({ example: "Learner Amy" }),
 }).openapi("SubmissionListRow");
 
+// Query parameters of the submissions list endpoint. It shares no
+// schema with the worksheet list, because the worksheet-only order
+// and filter values do not apply to submissions.
+export const SubmissionListQuerySchema = z.object({
+  page: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(1)
+    .openapi({ example: 1, description: "Page number. Starts at 1." }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(10)
+    .openapi({ example: 10, description: "Rows per page. 1 to 100." }),
+  order: z
+    .enum(["asc", "desc"])
+    .default("desc")
+    .openapi({ example: "desc", description: "Sort order by creation date." }),
+});
+
 // Body of the submissions list response.
 export const SubmissionListSchema = z
   .object({

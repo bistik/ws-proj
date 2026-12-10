@@ -1,6 +1,7 @@
 import {
   Link,
   createFileRoute,
+  redirect,
   stripSearchParams,
   useHydrated,
   useNavigate,
@@ -39,15 +40,25 @@ export const Route = createFileRoute('/_authenticated/submissions/')({
   // The page search param drives the loader, so a page change
   // reloads the list.
   loaderDeps: ({ search: { page } }) => ({ page }),
-  loader: ({ deps: { page } }) =>
-    listWorksheets({
+  loader: async ({ deps: { page } }) => {
+    const result = await listWorksheets({
       data: {
         page,
         limit: PAGE_SIZE,
         hasSubmissions: true,
         order: 'latest_submission',
       },
-    }),
+    })
+    // A page beyond the last page has no rows, so the user cannot
+    // reach the data with the buttons. Redirect to the last page.
+    if (result && result.worksheets.length === 0 && page > 1) {
+      const lastPage = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
+      if (page > lastPage) {
+        throw redirect({ to: '/submissions', search: { page: lastPage } })
+      }
+    }
+    return result
+  },
   component: Submissions,
 })
 

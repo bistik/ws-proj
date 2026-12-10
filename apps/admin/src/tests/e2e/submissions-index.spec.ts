@@ -178,9 +178,33 @@ test('orders the worksheets by their latest submission, newest first', async ({
   await signUp(page.context(), 'Owner Dana')
   const older = await createWorksheet(page.context(), 'Older Quiz')
   await startSubmission(page.context(), older.id)
-  // created_at has second precision. The wait crosses a second
-  // boundary, so the two submissions get different timestamps.
-  await page.waitForTimeout(1100)
+  // created_at has second precision. Poll the list until the first
+  // submission is one second old, so the second submission gets a
+  // different timestamp without a fixed delay.
+  await expect
+    .poll(
+      async () => {
+        const res = await page.context().request.get(
+          `${API_URL}/api/v1/worksheets?limit=100`,
+          { headers: { Origin: ADMIN_URL } },
+        )
+        const body = (await res.json()) as {
+          worksheets: Array<{
+            id: string
+            latestSubmissionAt: string | null
+          }>
+        }
+        const olderRow = body.worksheets.find(
+          (worksheet) => worksheet.id === older.id,
+        )
+        return (
+          olderRow?.latestSubmissionAt !== undefined &&
+          Date.parse(olderRow.latestSubmissionAt) + 1000 < Date.now()
+        )
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true)
   // Created last, so the current creation-date order puts this
   // worksheet first. The feature must sort it first by submission
   // date instead.
@@ -241,6 +265,35 @@ test('paginates the table with 20 rows per page', async ({ page }) => {
   // One header row plus the remaining data row.
   await expect(rows).toHaveCount(2)
   await expect(next).toBeDisabled()
+})
+
+test('redirects a page beyond the last page to the last page', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Paige')
+  for (let i = 1; i <= 21; i++) {
+    const worksheet = await createWorksheet(page.context(), `Paged Quiz ${i}`)
+    await startSubmission(page.context(), worksheet.id)
+  }
+
+  await page.goto('/submissions?page=3')
+
+  await expect(page).toHaveURL(/page=2/)
+  // One header row plus the remaining data row.
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(2)
+})
+
+test('redirects a page beyond the last page when no submissions exist', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Kit')
+
+  await page.goto('/submissions?page=5')
+
+  // The default page stays out of the URL.
+  await expect(page).toHaveURL(/\/submissions$/)
+  await expect(page.getByText('No submissions yet.')).toBeVisible()
 })
 
 test('shows the empty state text and no pagination without submissions', async ({
