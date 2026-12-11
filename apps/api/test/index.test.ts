@@ -189,6 +189,8 @@ describe("documentation", () => {
     expect(Object.keys(spec.paths)).toEqual([
       "/api/v1/worksheets",
       "/api/v1/worksheets/{id}",
+      "/api/v1/units",
+      "/api/v1/units/{id}",
       "/api/v1/worksheets/{worksheetId}/questions",
       "/api/v1/worksheets/{worksheetId}/questions/{id}",
       "/api/v1/worksheets/{worksheetId}/submissions",
