@@ -96,13 +96,14 @@ const listRoute = createRoute({
 });
 
 worksheets.openapi(listRoute, async (c) => {
-  const { page, limit, order, hasSubmissions } = c.req.valid("query");
+  const { page, limit, order, hasSubmissions, unitId } = c.req.valid("query");
   const db = c.get("db");
   const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
     page,
     limit,
     order,
     hasSubmissions: hasSubmissions === undefined ? undefined : hasSubmissions === "true",
+    unitId,
   });
   return c.json(
     {
