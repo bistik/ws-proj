@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
+import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
 
 // Creates a worksheet through the API with the session of the
@@ -279,7 +280,7 @@ test('updates a short text question, confirms with a toast, and redirects to the
   await positionField(page).fill('2')
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
@@ -536,7 +537,7 @@ test('updates a multi text question, confirms with a toast, and redirects to the
   await positionField(page).fill('2')
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
@@ -691,7 +692,7 @@ test('updates a single choice question, confirms with a toast, and redirects to 
   await positionField(page).fill('2')
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
@@ -845,7 +846,7 @@ test('updates a multiple choice question, confirms with a toast, and redirects t
   await positionField(page).fill('2')
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
@@ -1042,7 +1043,7 @@ test('updates the option labels and the correct marks of a multiple choice quest
   await rows.nth(2).getByLabel('Correct').check()
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
@@ -1164,7 +1165,7 @@ test('updates the option labels and the correct mark of a single choice question
   await rows.nth(2).getByLabel('Correct').check()
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
@@ -1219,7 +1220,7 @@ test('updates the answer label and the expected answer of a short text question'
   await row.getByLabel('Expected answer').fill('ten')
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
 
   const res = await context.request.get(
@@ -1271,7 +1272,7 @@ test('updates the slot labels and the expected answers of a multi text question'
   await rows.nth(1).getByLabel('Expected answer').fill('twelve')
   await submitButton(page).click()
 
-  await expect(page.getByText(/saved|updated/i)).toBeVisible()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 

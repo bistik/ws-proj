@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
+import { toasterList } from '../toaster'
 
 // The title field of the create form. The label is the anchor, like
 // the sign-in form fields.
@@ -127,7 +128,9 @@ test('creates a worksheet, confirms with a toast, and returns to the index', asy
   await titleField(page).fill('E2E Created Worksheet')
   await submitButton(page).click()
 
-  await expect(page.getByText(/worksheet.*created/i)).toBeVisible()
+  // The toast confirms the create. The index text also matches the
+  // toast wording, so the text locator is scoped to the toaster list.
+  await expect(toasterList(page).getByText(/worksheet.*created/i)).toBeVisible()
   await expect(page).toHaveURL(/\/worksheets$/)
   await expect(
     page.getByRole('cell', { name: 'E2E Created Worksheet' }),
