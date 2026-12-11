@@ -1,10 +1,10 @@
 /**
  * All API routes.
  *
- * The worksheets, questions, and submissions routes are zod-openapi
- * routes. The document served at /api/openapi.json is generated from
- * their zod schemas. The security schemes below are referenced by the
- * routes in src/routes/v1.
+ * The units, worksheets, questions, and submissions routes are
+ * zod-openapi routes. The document served at /api/openapi.json is
+ * generated from their zod schemas. The security schemes below are
+ * referenced by the routes in src/routes/v1.
  */
 
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -36,8 +36,8 @@ routes.openAPIRegistry.registerComponent("securitySchemes", "cookieAuth", {
 });
 
 // OpenAPI document of the version 1 endpoints. Generated from the
-// zod-openapi routes of the worksheets, the questions, and the
-// submissions. It contains no auth endpoint. Better Auth serves its
+// zod-openapi routes of the units, the worksheets, the questions, and
+// the submissions. It contains no auth endpoint. Better Auth serves its
 // own spec at /api/auth/reference outside production. The spec is
 // enabled outside production only, like the docs page at /api/docs.
 routes.use("/api/openapi.json", async (c, next) => {
@@ -53,7 +53,8 @@ routes.doc31("/api/openapi.json", {
     version: "1.0.0",
     description:
       "Version 1 of the REST API for worksheets, their questions, and " +
-      "their submissions. Every endpoint requires a Better Auth " +
+      "their submissions. A unit groups worksheets of the same type. " +
+      "Every endpoint requires a Better Auth " +
       "session. Send the session cookie or an Authorization bearer " +
       "token. A worksheet of another user is hidden with 404. A " +
       "delete is a soft delete: the worksheet or question disappears " +
@@ -63,6 +64,7 @@ routes.doc31("/api/openapi.json", {
   servers: [{ url: "/" }],
   tags: [
     { name: "worksheets", description: "Worksheets of the user." },
+    { name: "units", description: "Units of the user." },
     { name: "questions", description: "Questions of a worksheet." },
     { name: "submissions", description: "Submissions of a worksheet." },
   ],
