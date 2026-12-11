@@ -7,6 +7,9 @@ CREATE TABLE `unit` (
 	`deleted_at` integer,
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );--> statement-breakpoint
+
 CREATE INDEX `unit_user_id_created_at_idx` ON `unit` (`user_id`,`created_at`);--> statement-breakpoint
+
 ALTER TABLE `worksheet` ADD `unit_id` text REFERENCES unit(id) ON DELETE set null;--> statement-breakpoint
+
 CREATE INDEX `worksheet_unit_id_idx` ON `worksheet` (`unit_id`);
