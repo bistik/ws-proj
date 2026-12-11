@@ -16,6 +16,8 @@ export type InsertWorksheetInput = {
   id: string;
   title: string;
   userId: string;
+  // Unit of the worksheet. Null means it belongs to no unit.
+  unitId: string | null;
 };
 
 // Insert one worksheet. Return the stored row.
@@ -32,11 +34,13 @@ export type UpdateWorksheetInput = {
   userId: string;
   title?: string;
   isPublished?: boolean;
+  // Null removes the unit assignment. Undefined changes nothing.
+  unitId?: string | null;
 };
 
-// Update the title and the publish flag of one active worksheet of one
-// owner. Only the fields the input has change. The publish flag sets
-// and unsets at any time.
+// Update the title, the publish flag, and the unit of one active
+// worksheet of one owner. Only the fields the input has change. The
+// publish flag sets and unsets at any time.
 export async function updateWorksheet(
   db: Db,
   input: UpdateWorksheetInput,
@@ -49,6 +53,9 @@ export async function updateWorksheet(
   }
   if (input.isPublished !== undefined) {
     patch.isPublished = input.isPublished;
+  }
+  if (input.unitId !== undefined) {
+    patch.unitId = input.unitId;
   }
 
   const [row] = await db
