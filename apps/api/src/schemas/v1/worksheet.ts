@@ -127,6 +127,7 @@ export const ListQuerySchema = z.object({
     }),
   unitId: z
     .string()
+    .min(1)
     .optional()
     .openapi({
       example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",

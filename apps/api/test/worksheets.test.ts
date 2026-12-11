@@ -1363,6 +1363,19 @@ describe("worksheet list unit filter", () => {
     expect(orderedBody.total).toBe(3);
   });
 
+  test("rejects an empty unitId with 400", async () => {
+    const user = await signUp();
+    await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets?unitId=", "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
   test("documents the unitId parameter in the OpenAPI document", async () => {
     const res = await app.request(
       jsonRequest("/api/openapi.json", "GET"),
