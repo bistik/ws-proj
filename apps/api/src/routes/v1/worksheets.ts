@@ -20,6 +20,8 @@ import {
   listActiveWorksheets,
   type WorksheetRow,
 } from "../../db/worksheet/get-worksheet";
+import { findActiveUnit } from "../../db/unit/get-unit";
+import type { Db } from "../../db/db";
 import { httpError } from "../../http-error";
 import {
   insertWorksheet,
@@ -28,10 +30,10 @@ import {
 } from "../../db/worksheet/mutate-worksheet";
 import type { Env } from "./session";
 import {
+  CreateWorksheetInputSchema,
   ErrorSchema,
   IdParamsSchema,
   ListQuerySchema,
-  TitleInputSchema,
   UpdateWorksheetInputSchema,
   WorksheetListSchema,
   WorksheetSchema,
@@ -58,10 +60,20 @@ function toWorksheetJson(row: WorksheetRow) {
     id: row.id,
     title: row.title,
     userId: row.userId,
+    unitId: row.unitId,
     isPublished: row.isPublished,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+// Check that the unit id names an active unit of the given user. Throw
+// 400 when it does not.
+async function assertActiveUnit(db: Db, unitId: string, userId: string) {
+  const unit = await findActiveUnit(db, unitId, userId);
+  if (!unit) {
+    throw httpError(400, "Unit not found");
+  }
 }
 
 const listRoute = createRoute({
@@ -115,12 +127,16 @@ const createWorksheetRoute = createRoute({
   path: "/",
   tags: ["worksheets"],
   summary: "Create a worksheet",
-  description: "The authenticated user becomes the owner.",
+  description:
+    "The authenticated user becomes the owner. An optional unitId " +
+    "assigns the worksheet to an active unit of the same user. The " +
+    "responses return the stored unitId even after the unit is " +
+    "soft-deleted.",
   security,
   request: {
     body: {
       required: true,
-      content: { "application/json": { schema: TitleInputSchema } },
+      content: { "application/json": { schema: CreateWorksheetInputSchema } },
     },
   },
   responses: {
@@ -130,7 +146,9 @@ const createWorksheetRoute = createRoute({
     },
     400: {
       description:
-        "The title is missing, empty, or longer than 255 characters.",
+        "The title is missing, empty, or longer than 255 characters, " +
+        "or the unit is unknown, soft-deleted, or owned by another " +
+        "user.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -141,12 +159,16 @@ const createWorksheetRoute = createRoute({
 });
 
 worksheets.openapi(createWorksheetRoute, async (c) => {
-  const { title } = c.req.valid("json");
+  const { title, unitId } = c.req.valid("json");
   const db = c.get("db");
+  if (unitId != null) {
+    await assertActiveUnit(db, unitId, c.get("userId"));
+  }
   const row = await insertWorksheet(db, {
     id: crypto.randomUUID(),
     title,
     userId: c.get("userId"),
+    unitId: unitId ?? null,
   });
   return c.json(toWorksheetJson(row), 201);
 });
@@ -156,6 +178,9 @@ const getRoute = createRoute({
   path: "/{id}",
   tags: ["worksheets"],
   summary: "Return one worksheet",
+  description:
+    "The unitId value is the stored value. It stays returned even " +
+    "after the linked unit is soft-deleted.",
   security,
   request: { params: IdParamsSchema },
   responses: {
@@ -189,14 +214,16 @@ const patchRoute = createRoute({
   method: "patch",
   path: "/{id}",
   tags: ["worksheets"],
-  summary: "Update the title or the publish flag of one worksheet",
+  summary: "Update the title, the publish flag, or the unit of one worksheet",
   description:
-    "Accepts an optional title and an optional isPublished flag. At " +
-    "least one field must be present. The flag sets and unsets at any " +
-    "time. While isPublished is true, the question endpoints reject " +
-    "every question create, update, and delete of this worksheet with " +
-    "400. The title update of this endpoint and the delete endpoint " +
-    "stay allowed while published.",
+    "Accepts an optional title, an optional isPublished flag, and an " +
+    "optional unitId. At least one field must be present. A set " +
+    "unitId must name an active unit of the same user. A null unitId " +
+    "removes the assignment. While isPublished is true, the question " +
+    "endpoints reject every question create, update, and delete of " +
+    "this worksheet with 400. The title update, the delete endpoint, " +
+    "and the unit update stay allowed while published. The responses " +
+    "return the stored unitId even after the unit is soft-deleted.",
   security,
   request: {
     params: IdParamsSchema,
@@ -212,8 +239,9 @@ const patchRoute = createRoute({
     },
     400: {
       description:
-        "The title is empty or longer than 255 characters, or the body " +
-        "is empty.",
+        "The title is empty or longer than 255 characters, the body " +
+        "is empty, or the unit is unknown, soft-deleted, or owned by " +
+        "another user.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -230,13 +258,17 @@ const patchRoute = createRoute({
 
 worksheets.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const { title, isPublished } = c.req.valid("json");
+  const { title, isPublished, unitId } = c.req.valid("json");
   const db = c.get("db");
+  if (unitId != null) {
+    await assertActiveUnit(db, unitId, c.get("userId"));
+  }
   const row = await updateWorksheet(db, {
     id,
     userId: c.get("userId"),
     title,
     isPublished,
+    unitId,
   });
   if (!row) {
     throw notFound();

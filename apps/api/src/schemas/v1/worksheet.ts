@@ -20,10 +20,10 @@ export const IdParamsSchema = z.object({
     .openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
 });
 
-// Title in a request body for create and update. Whitespace only fails.
-// The length limit protects the D1 statement size. A longer title fails
-// validation with 400, not with a database error.
-export const TitleInputSchema = z
+// Body of the worksheet create endpoint. The title is required and the
+// unit is optional. Whitespace only fails. The length limit protects
+// the D1 statement size.
+export const CreateWorksheetInputSchema = z
   .object({
     title: z
       .string()
@@ -31,11 +31,22 @@ export const TitleInputSchema = z
       .min(1)
       .max(255)
       .openapi({ example: "My worksheet" }),
+    unitId: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({
+        example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",
+        description:
+          "Optional unit of the worksheet. The unit must be active and " +
+          "belong to the same user. Null or missing creates a " +
+          "worksheet without a unit.",
+      }),
   })
-  .openapi("TitleInput");
+  .openapi("CreateWorksheetInput");
 
-// Body of the worksheet update endpoint. Title and publish flag are
-// each optional. At least one field must be present.
+// Body of the worksheet update endpoint. Title, publish flag, and unit
+// are each optional. At least one field must be present.
 export const UpdateWorksheetInputSchema = z
   .object({
     title: z
@@ -55,10 +66,27 @@ export const UpdateWorksheetInputSchema = z
           "work at any time. Title update and delete stay allowed " +
           "while published.",
       }),
+    unitId: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({
+        example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",
+        description:
+          "Assigns the worksheet to an active unit of the same user. " +
+          "Null removes the assignment. The unit update stays allowed " +
+          "while published.",
+      }),
   })
-  .refine((body) => body.title !== undefined || body.isPublished !== undefined, {
-    message: "At least one of title and isPublished is required",
-  })
+  .refine(
+    (body) =>
+      body.title !== undefined ||
+      body.isPublished !== undefined ||
+      body.unitId !== undefined,
+    {
+      message: "At least one of title, isPublished, and unitId is required",
+    },
+  )
   .openapi("UpdateWorksheetInput");
 
 // Query parameters of the list endpoint.
@@ -106,6 +134,15 @@ export const WorksheetSchema = z
     id: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
     title: z.string().openapi({ example: "My worksheet" }),
     userId: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    unitId: z
+      .string()
+      .nullable()
+      .openapi({
+        example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",
+        description:
+          "Unit of the worksheet. Null means it belongs to no unit. " +
+          "The value stays stored after the unit is soft-deleted.",
+      }),
     isPublished: z.boolean().openapi({
       example: false,
       description:
