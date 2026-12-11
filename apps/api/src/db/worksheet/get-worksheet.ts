@@ -54,6 +54,8 @@ export type ListOptions = {
   order: "asc" | "desc" | "latest_submission";
   // With true, keep only the worksheets with at least one submission.
   hasSubmissions?: boolean;
+  // Keep only the worksheets that store this unit id.
+  unitId?: string;
 };
 
 // One row of the list query. The submission fields come from the left
@@ -72,7 +74,13 @@ export async function listActiveWorksheets(
   userId: string,
   options: ListOptions,
 ): Promise<{ rows: WorksheetListRow[]; total: number }> {
-  const active = and(eq(worksheet.userId, userId), isNull(worksheet.deletedAt));
+  // The unitId filter checks the stored column only. It does not
+  // validate the unit.
+  const active = and(
+    eq(worksheet.userId, userId),
+    isNull(worksheet.deletedAt),
+    options.unitId === undefined ? undefined : eq(worksheet.unitId, options.unitId),
+  );
 
   // COUNT never returns null. With no submission row it stays 0, so a
   // left join keeps the worksheet in the list. MAX returns null then.

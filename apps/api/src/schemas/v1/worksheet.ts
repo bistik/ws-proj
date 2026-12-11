@@ -125,6 +125,17 @@ export const ListQuerySchema = z.object({
         "Set to true to return only worksheets with at least one " +
         "submission row, in any status.",
     }),
+  unitId: z
+    .string()
+    .min(1)
+    .optional()
+    .openapi({
+      example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",
+      description:
+        "Set to return only the worksheets that point at this unit. " +
+        "The filter checks the stored unit_id value only. It does not " +
+        "check that the unit is active.",
+    }),
 });
 
 // One worksheet in a JSON response. deleted_at is internal. It is not

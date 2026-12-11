@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
+import { toasterList } from '../toaster'
 
 // The title field of the create form. The label is the anchor, like
 // the sign-in form fields.
@@ -13,12 +14,6 @@ function titleField(page: Page) {
 // three verbs.
 function submitButton(page: Page) {
   return page.getByRole('button', { name: /create|save|submit/i })
-}
-
-// The list element that sonner renders for the toasts of one
-// position. Sonner renders it only while a toast is visible.
-function toasterList(page: Page) {
-  return page.locator('ol[data-sonner-toaster]')
 }
 
 // React attaches its props to the form only after hydration. Before
@@ -45,9 +40,10 @@ test('shows the toast at the top-center of the screen', async ({
   await titleField(page).fill('E2E Toast Position Worksheet')
   await submitButton(page).click()
 
-  // The create action confirms with a toast. The toast keeps the
-  // toaster list mounted while it is visible.
-  await expect(page.getByText(/worksheet.*created/i)).toBeVisible()
+  // The create action confirms with a toast, then navigates to the
+  // index. The index text also matches the toast wording, so the
+  // text locator is scoped to the toaster list.
+  await expect(toasterList(page).getByText(/worksheet.*created/i)).toBeVisible()
   const list = toasterList(page)
   await expect(list).toHaveCount(1)
 

@@ -67,10 +67,16 @@ async function signUp() {
   return { token: body.token, userId: body.user.id };
 }
 
-// Create one worksheet for the given user.
-async function createWorksheet(token: string, title: string) {
+// Create one worksheet for the given user. An optional unitId assigns
+// the worksheet to a unit.
+async function createWorksheet(token: string, title: string, unitId?: string) {
   const res = await app.request(
-    authRequest("/api/v1/worksheets", "POST", token, { title }),
+    authRequest(
+      "/api/v1/worksheets",
+      "POST",
+      token,
+      unitId === undefined ? { title } : { title, unitId },
+    ),
     undefined,
     env,
   );
@@ -1164,5 +1170,230 @@ describe("worksheet unit field", () => {
     expect(res.status).toBe(200);
     const body = await res.json<Worksheet>();
     expect(body.unitId).toBe(unit.id);
+  });
+});
+
+describe("worksheet list unit filter", () => {
+  test("filters the list by unitId with a correct total and pagination", async () => {
+    const user = await signUp();
+    const unitA = await createUnit(user.token, "Unit A");
+    const unitB = await createUnit(user.token, "Unit B");
+    await createWorksheet(user.token, "A 1", unitA.id);
+    await createWorksheet(user.token, "A 2", unitA.id);
+    await createWorksheet(user.token, "A 3", unitA.id);
+    await createWorksheet(user.token, "B 1", unitB.id);
+    await createWorksheet(user.token, "No unit");
+
+    const first = await app.request(
+      authRequest(`/api/v1/worksheets?unitId=${unitA.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(first.status).toBe(200);
+    const firstBody = await first.json<ListResponse>();
+    expect(firstBody.worksheets.map((sheet) => sheet.title)).toEqual([
+      "A 3",
+      "A 2",
+      "A 1",
+    ]);
+    expect(firstBody.total).toBe(3);
+
+    const second = await app.request(
+      authRequest(
+        `/api/v1/worksheets?unitId=${unitA.id}&limit=2`,
+        "GET",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(second.status).toBe(200);
+    const secondBody = await second.json<ListResponse>();
+    expect(secondBody.worksheets.map((sheet) => sheet.title)).toEqual([
+      "A 3",
+      "A 2",
+    ]);
+    expect(secondBody.total).toBe(3);
+
+    const third = await app.request(
+      authRequest(
+        `/api/v1/worksheets?unitId=${unitA.id}&limit=2&page=2`,
+        "GET",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(third.status).toBe(200);
+    const thirdBody = await third.json<ListResponse>();
+    expect(thirdBody.worksheets.map((sheet) => sheet.title)).toEqual(["A 1"]);
+    expect(thirdBody.total).toBe(3);
+  });
+
+  test("answers an empty list for a unit without worksheets", async () => {
+    const user = await signUp();
+    const unitA = await createUnit(user.token, "Unit A");
+    const unitB = await createUnit(user.token, "Unit B");
+    await createWorksheet(user.token, "A 1", unitA.id);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets?unitId=${unitB.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<ListResponse>();
+    expect(body.worksheets).toEqual([]);
+    expect(body.total).toBe(0);
+  });
+
+  test("answers an empty list for an unknown unit id", async () => {
+    const user = await signUp();
+    await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets?unitId=no-such-unit", "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<ListResponse>();
+    expect(body.worksheets).toEqual([]);
+    expect(body.total).toBe(0);
+  });
+
+  test("answers an empty list for a unit of another user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const aliceUnit = await createUnit(alice.token, "Alice unit");
+    const bobUnit = await createUnit(bob.token, "Bob unit");
+    await createWorksheet(alice.token, "Alice sheet", aliceUnit.id);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets?unitId=${bobUnit.id}`, "GET", alice.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<ListResponse>();
+    expect(body.worksheets).toEqual([]);
+    expect(body.total).toBe(0);
+  });
+
+  test("still returns the worksheets of a soft-deleted unit", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+    await createWorksheet(user.token, "Linked", unit.id);
+    await createWorksheet(user.token, "Free");
+    await deleteUnit(user.token, unit.id);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets?unitId=${unit.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<ListResponse>();
+    expect(body.worksheets.map((sheet) => sheet.title)).toEqual(["Linked"]);
+    expect(body.total).toBe(1);
+  });
+
+  test("combines the unitId filter with hasSubmissions and order", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const unitA = await createUnit(owner.token, "Unit A");
+    const unitB = await createUnit(owner.token, "Unit B");
+    const aFilled1 = await createWorksheet(owner.token, "A filled 1", unitA.id);
+    const aFilled2 = await createWorksheet(owner.token, "A filled 2", unitA.id);
+    await createWorksheet(owner.token, "A empty", unitA.id);
+    const bFilled = await createWorksheet(owner.token, "B filled", unitB.id);
+
+    // Any authenticated user starts a submission. One learner can start
+    // one submission per worksheet.
+    for (const sheet of [aFilled1, aFilled2, bFilled]) {
+      const start = await app.request(
+        authRequest(
+          `/api/v1/worksheets/${sheet.id}/submissions`,
+          "POST",
+          learner.token,
+        ),
+        undefined,
+        env,
+      );
+      expect(start.status).toBe(201);
+    }
+
+    const filtered = await app.request(
+      authRequest(
+        `/api/v1/worksheets?unitId=${unitA.id}&hasSubmissions=true`,
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(filtered.status).toBe(200);
+    const filteredBody = await filtered.json<ListResponse>();
+    expect(filteredBody.worksheets.map((sheet) => sheet.title)).toEqual([
+      "A filled 2",
+      "A filled 1",
+    ]);
+    expect(filteredBody.total).toBe(2);
+
+    const ordered = await app.request(
+      authRequest(
+        `/api/v1/worksheets?unitId=${unitA.id}&order=asc`,
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(ordered.status).toBe(200);
+    const orderedBody = await ordered.json<ListResponse>();
+    expect(orderedBody.worksheets.map((sheet) => sheet.title)).toEqual([
+      "A filled 1",
+      "A filled 2",
+      "A empty",
+    ]);
+    expect(orderedBody.total).toBe(3);
+  });
+
+  test("rejects an empty unitId with 400", async () => {
+    const user = await signUp();
+    await createWorksheet(user.token, "My worksheet");
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets?unitId=", "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  test("documents the unitId parameter in the OpenAPI document", async () => {
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+
+    const spec = await res.json<{
+      paths: Record<
+        string,
+        Record<string, { parameters?: Array<{ name: string; in: string }> }>
+      >;
+    }>();
+    const list = spec.paths["/api/v1/worksheets"].get;
+    const unitId = list.parameters?.find(
+      (parameter) => parameter.name === "unitId",
+    );
+    expect(unitId?.in).toBe("query");
   });
 });
