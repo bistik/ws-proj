@@ -13,6 +13,7 @@ type Worksheet = {
   title: string;
   userId: string;
   isPublished: boolean;
+  unitId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -76,6 +77,36 @@ async function createWorksheet(token: string, title: string) {
   expect(res.status, "POST /api/v1/worksheets must create the worksheet").toBe(201);
   return res.json<Worksheet>();
 }
+
+// Create one unit for the given user. Return the response body.
+async function createUnit(token: string, title: string) {
+  const res = await app.request(
+    authRequest("/api/v1/units", "POST", token, { title }),
+    undefined,
+    env,
+  );
+  expect(res.status, "POST /api/v1/units must create the unit").toBe(201);
+  return res.json<Unit>();
+}
+
+// Soft delete one unit of the given user.
+async function deleteUnit(token: string, unitId: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/units/${unitId}`, "DELETE", token),
+    undefined,
+    env,
+  );
+  expect(res.status, "DELETE /api/v1/units/{id} must delete the unit").toBe(204);
+}
+
+// Shape of a unit in the API responses.
+type Unit = {
+  id: string;
+  title: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+};
 
 // Create one short text question. Return the response body.
 async function createQuestion(token: string, worksheetId: string) {
@@ -842,5 +873,296 @@ describe("worksheet list submission fields", () => {
     const secondBody = await second.json<ListResponse>();
     expect(secondBody.worksheets).toHaveLength(1);
     expect(secondBody.total).toBe(3);
+  });
+});
+
+describe("worksheet unit field", () => {
+  test("assigns a unit on create and returns the same unitId", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "My worksheet",
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<Worksheet>();
+    expect(body.unitId).toBe(unit.id);
+  });
+
+  test("creates a worksheet without a unit when the field is missing or null", async () => {
+    const user = await signUp();
+
+    const missing = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "Missing field",
+      }),
+      undefined,
+      env,
+    );
+    expect(missing.status).toBe(201);
+    expect((await missing.json<Worksheet>()).unitId).toBeNull();
+
+    const nullField = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "Null field",
+        unitId: null,
+      }),
+      undefined,
+      env,
+    );
+    expect(nullField.status).toBe(201);
+    expect((await nullField.json<Worksheet>()).unitId).toBeNull();
+  });
+
+  test("rejects a create with an unknown unit id", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "Bad unit",
+        unitId: "no-such-unit",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Unit not found" });
+  });
+
+  test("rejects a create with a soft-deleted unit id", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "Old unit");
+    await deleteUnit(user.token, unit.id);
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "Deleted unit",
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Unit not found" });
+  });
+
+  test("rejects a create with a unit of another user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const bobUnit = await createUnit(bob.token, "Bob unit");
+
+    const res = await app.request(
+      authRequest("/api/v1/worksheets", "POST", alice.token, {
+        title: "Foreign unit",
+        unitId: bobUnit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Unit not found" });
+  });
+
+  test("assigns a unit with PATCH", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+    const worksheet = await createWorksheet(user.token, "No unit yet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.unitId).toBe(unit.id);
+  });
+
+  test("removes the unit assignment with a null unitId in PATCH", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+    const worksheet = await createWorksheet(user.token, "With unit");
+
+    const assign = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(assign.status).toBe(200);
+
+    const remove = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        unitId: null,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(remove.status).toBe(200);
+    const body = await remove.json<Worksheet>();
+    expect(body.unitId).toBeNull();
+  });
+
+  test("keeps the unit assignment when the field is missing in PATCH", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+    const worksheet = await createWorksheet(user.token, "With unit");
+
+    const assign = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(assign.status).toBe(200);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        title: "New title",
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.title).toBe("New title");
+    expect(body.unitId).toBe(unit.id);
+  });
+
+  test("accepts a PATCH with only unitId in the body", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+    const worksheet = await createWorksheet(user.token, "No unit yet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.unitId).toBe(unit.id);
+  });
+
+  test("rejects a PATCH with a unit of another user", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const bobUnit = await createUnit(bob.token, "Bob unit");
+    const worksheet = await createWorksheet(alice.token, "Alice worksheet");
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", alice.token, {
+        unitId: bobUnit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Unit not found" });
+  });
+
+  test("returns unitId in the view and list responses", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+
+    const withUnitRes = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "With unit",
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(withUnitRes.status).toBe(201);
+    const withUnit = await withUnitRes.json<Worksheet>();
+
+    const withoutUnit = await createWorksheet(user.token, "Without unit");
+
+    const view = await app.request(
+      authRequest(`/api/v1/worksheets/${withUnit.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(view.status).toBe(200);
+    const viewBody = await view.json<Worksheet>();
+    expect(viewBody.unitId).toBe(unit.id);
+
+    const list = await app.request(
+      authRequest("/api/v1/worksheets", "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(list.status).toBe(200);
+    const listBody = await list.json<ListResponse>();
+    const byId = new Map(listBody.worksheets.map((sheet) => [sheet.id, sheet.unitId]));
+    expect(byId.get(withUnit.id)).toBe(unit.id);
+    expect(byId.get(withoutUnit.id)).toBeNull();
+  });
+
+  test("accepts a unitId change while the worksheet is published", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+    const worksheet = await createWorksheet(user.token, "Published");
+    await setPublished(user.token, worksheet.id, true);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "PATCH", user.token, {
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.unitId).toBe(unit.id);
+  });
+
+  test("returns the stored unitId after the unit is soft-deleted", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "My unit");
+
+    const createRes = await app.request(
+      authRequest("/api/v1/worksheets", "POST", user.token, {
+        title: "Linked worksheet",
+        unitId: unit.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const worksheet = await createRes.json<Worksheet>();
+
+    await deleteUnit(user.token, unit.id);
+
+    const res = await app.request(
+      authRequest(`/api/v1/worksheets/${worksheet.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<Worksheet>();
+    expect(body.unitId).toBe(unit.id);
   });
 });
