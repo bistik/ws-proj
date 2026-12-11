@@ -6,29 +6,35 @@
  * src/routes/v2, and lives side by side with this one. A client can
  * stay on version 1 while version 2 is built.
  *
- * Every endpoint of version 1 lives under /worksheets: the worksheets
- * resource, the questions sub-resource, and the submissions
- * sub-resource. The session middleware in session.ts runs once for all
- * three routers. It stores the user id and the Drizzle instance in the
- * Hono context. A request to any other path under /api/v1 matches no
- * route and no middleware, so it answers with 404, not 401.
+ * Every endpoint of version 1 lives under /worksheets or /units: the
+ * worksheets resource, the questions sub-resource, the submissions
+ * sub-resource, and the units resource. The session middleware in
+ * session.ts runs once for all routers. It stores the user id and the
+ * Drizzle instance in the Hono context. A request to any other path
+ * under /api/v1 matches no route and no middleware, so it answers
+ * with 404, not 401.
  */
 
 import { OpenAPIHono } from "@hono/zod-openapi";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
 import submissionsRoutes from "./submissions";
+import unitsRoutes from "./units";
 import worksheetsRoutes from "./worksheets";
 
 const v1Routes = new OpenAPIHono<Env>();
 
 // Reject requests without a session. This is the only session check of
-// version 1. The worksheet, question, and submission routers register
-// no own middleware, so a request authenticates once, not twice.
+// version 1. The resource routers register no own middleware, so a
+// request authenticates once, not twice.
 v1Routes.use("/worksheets/*", requireSession);
+v1Routes.use("/units/*", requireSession);
 
 // Worksheets REST endpoints. Served at /api/v1/worksheets.
 v1Routes.route("/worksheets", worksheetsRoutes);
+
+// Units REST endpoints. Served at /api/v1/units.
+v1Routes.route("/units", unitsRoutes);
 
 // Questions REST endpoints. Served at /api/v1/worksheets/{worksheetId}/
 // questions. They are zod-openapi routes, so the OpenAPI document at

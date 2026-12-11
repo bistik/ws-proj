@@ -91,6 +91,27 @@ export const account = sqliteTable(
   ],
 );
 
+// A unit groups worksheets of the same type. A null deleted_at means
+// the row is active.
+export const unit = sqliteTable(
+  "unit",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [index("unit_user_id_created_at_idx").on(table.userId, table.createdAt)],
+);
+
 // A worksheet belongs to one user. A null deleted_at means the row is active.
 // is_published is the lock switch for the question set: while it is true,
 // the API rejects question mutations of the worksheet.
@@ -105,6 +126,9 @@ export const worksheet = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // Optional link to a unit. Null means the worksheet belongs to no
+    // unit. The unit delete is soft, so the link survives it.
+    unitId: text("unit_id").references(() => unit.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -115,6 +139,7 @@ export const worksheet = sqliteTable(
   },
   (table) => [
     index("worksheet_user_id_created_at_idx").on(table.userId, table.createdAt),
+    index("worksheet_unit_id_idx").on(table.unitId),
   ],
 );
 
