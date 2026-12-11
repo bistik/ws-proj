@@ -17,6 +17,8 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedSubmissionsIndexRouteImport } from './routes/_authenticated/submissions/index'
 import { Route as AuthenticatedSubmissionsWorksheetIdRouteImport } from './routes/_authenticated/submissions/$worksheetId'
+import { Route as AuthenticatedUnitsIndexRouteImport } from './routes/_authenticated/units/index'
+import { Route as AuthenticatedUnitsNewRouteImport } from './routes/_authenticated/units/new'
 import { Route as AuthenticatedWorksheetsIndexRouteImport } from './routes/_authenticated/worksheets/index'
 import { Route as AuthenticatedWorksheetsNewRouteImport } from './routes/_authenticated/worksheets/new'
 import { Route as AuthenticatedWorksheetsWorksheetIdIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/index'
@@ -66,6 +68,16 @@ const AuthenticatedSubmissionsWorksheetIdRoute =
     path: '/submissions/$worksheetId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedUnitsIndexRoute = AuthenticatedUnitsIndexRouteImport.update({
+  id: '/units/',
+  path: '/units/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedUnitsNewRoute = AuthenticatedUnitsNewRouteImport.update({
+  id: '/units/new',
+  path: '/units/new',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedWorksheetsIndexRoute =
   AuthenticatedWorksheetsIndexRouteImport.update({
     id: '/worksheets/',
@@ -116,8 +128,10 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
+  '/units/new': typeof AuthenticatedUnitsNewRoute
   '/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/submissions/': typeof AuthenticatedSubmissionsIndexRoute
+  '/units/': typeof AuthenticatedUnitsIndexRoute
   '/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
   '/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
   '/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
@@ -132,8 +146,10 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
+  '/units/new': typeof AuthenticatedUnitsNewRoute
   '/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/submissions': typeof AuthenticatedSubmissionsIndexRoute
+  '/units': typeof AuthenticatedUnitsIndexRoute
   '/worksheets': typeof AuthenticatedWorksheetsIndexRoute
   '/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
   '/worksheets/$worksheetId': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
@@ -150,8 +166,10 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
+  '/_authenticated/units/new': typeof AuthenticatedUnitsNewRoute
   '/_authenticated/worksheets/new': typeof AuthenticatedWorksheetsNewRoute
   '/_authenticated/submissions/': typeof AuthenticatedSubmissionsIndexRoute
+  '/_authenticated/units/': typeof AuthenticatedUnitsIndexRoute
   '/_authenticated/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
   '/_authenticated/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
   '/_authenticated/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
@@ -168,8 +186,10 @@ export interface FileRouteTypes {
     | '/signup'
     | '/dashboard'
     | '/submissions/$worksheetId'
+    | '/units/new'
     | '/worksheets/new'
     | '/submissions/'
+    | '/units/'
     | '/worksheets/'
     | '/worksheets/$worksheetId/edit'
     | '/worksheets/$worksheetId/'
@@ -184,8 +204,10 @@ export interface FileRouteTypes {
     | '/signup'
     | '/dashboard'
     | '/submissions/$worksheetId'
+    | '/units/new'
     | '/worksheets/new'
     | '/submissions'
+    | '/units'
     | '/worksheets'
     | '/worksheets/$worksheetId/edit'
     | '/worksheets/$worksheetId'
@@ -201,8 +223,10 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_authenticated/dashboard'
     | '/_authenticated/submissions/$worksheetId'
+    | '/_authenticated/units/new'
     | '/_authenticated/worksheets/new'
     | '/_authenticated/submissions/'
+    | '/_authenticated/units/'
     | '/_authenticated/worksheets/'
     | '/_authenticated/worksheets/$worksheetId/edit'
     | '/_authenticated/worksheets/$worksheetId/'
@@ -277,6 +301,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSubmissionsWorksheetIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/units/': {
+      id: '/_authenticated/units/'
+      path: '/units'
+      fullPath: '/units/'
+      preLoaderRoute: typeof AuthenticatedUnitsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/units/new': {
+      id: '/_authenticated/units/new'
+      path: '/units/new'
+      fullPath: '/units/new'
+      preLoaderRoute: typeof AuthenticatedUnitsNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/worksheets/': {
       id: '/_authenticated/worksheets/'
       path: '/worksheets'
@@ -332,8 +370,10 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedSubmissionsWorksheetIdRoute: typeof AuthenticatedSubmissionsWorksheetIdRoute
+  AuthenticatedUnitsNewRoute: typeof AuthenticatedUnitsNewRoute
   AuthenticatedWorksheetsNewRoute: typeof AuthenticatedWorksheetsNewRoute
   AuthenticatedSubmissionsIndexRoute: typeof AuthenticatedSubmissionsIndexRoute
+  AuthenticatedUnitsIndexRoute: typeof AuthenticatedUnitsIndexRoute
   AuthenticatedWorksheetsIndexRoute: typeof AuthenticatedWorksheetsIndexRoute
   AuthenticatedWorksheetsWorksheetIdEditRoute: typeof AuthenticatedWorksheetsWorksheetIdEditRoute
   AuthenticatedWorksheetsWorksheetIdIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
@@ -346,8 +386,10 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedSubmissionsWorksheetIdRoute:
     AuthenticatedSubmissionsWorksheetIdRoute,
+  AuthenticatedUnitsNewRoute: AuthenticatedUnitsNewRoute,
   AuthenticatedWorksheetsNewRoute: AuthenticatedWorksheetsNewRoute,
   AuthenticatedSubmissionsIndexRoute: AuthenticatedSubmissionsIndexRoute,
+  AuthenticatedUnitsIndexRoute: AuthenticatedUnitsIndexRoute,
   AuthenticatedWorksheetsIndexRoute: AuthenticatedWorksheetsIndexRoute,
   AuthenticatedWorksheetsWorksheetIdEditRoute:
     AuthenticatedWorksheetsWorksheetIdEditRoute,
