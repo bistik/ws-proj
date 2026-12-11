@@ -20,6 +20,12 @@ export function Navbar({ user }: { user: User }) {
       <span className="text-lg font-semibold">Admin</span>
       <nav className="flex gap-6">
         <Link
+          to="/units"
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          Units
+        </Link>
+        <Link
           to="/worksheets"
           className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
         >

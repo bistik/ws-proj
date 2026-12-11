@@ -49,6 +49,45 @@ test('navigates to /submissions from the navbar link', async ({
   ).toBeVisible()
 })
 
+test('shows the Units link before the Worksheets link in the navbar', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Units Link User')
+
+  await page.goto('/dashboard')
+
+  const navbar = page.getByRole('banner')
+  await expect(navbar.getByRole('link', { name: 'Units' })).toBeVisible()
+  // The link order is a DOM order check. AllTextContents returns the
+  // links in document order.
+  const names = await navbar.getByRole('link').allTextContents()
+  expect(names.indexOf('Units')).toBeGreaterThan(-1)
+  expect(names.indexOf('Units')).toBeLessThan(names.indexOf('Worksheets'))
+})
+
+test('navigates to /units from the navbar link', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Units Nav User')
+
+  await page.goto('/dashboard')
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: 'Units' })
+    .click()
+
+  await expect(page).toHaveURL(/\/units$/)
+  await expect(page.getByRole('heading', { name: /units/i })).toBeVisible()
+})
+
+test('redirects /units to /login without a session', async ({ page }) => {
+  await page.goto('/units')
+
+  await expect(page).toHaveURL(/\/login\?redirect=%2Funits$/)
+})
+
 test('redirects /worksheets to /login without a session', async ({ page }) => {
   await page.goto('/worksheets')
 
