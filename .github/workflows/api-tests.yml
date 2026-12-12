@@ -1,6 +1,6 @@
-# Runs the API tests on pull requests that change the API, the workflow
-# file, or the lockfile. The tests run inside the local Workers runtime
-# (workerd). No Cloudflare account or network access is needed.
+# Runs the API tests on pull requests that change the API or the workflow
+# file. The lockfile is not a trigger, because a change isolated to apps/xp
+# always edits it. The tests run in local Workers (workerd) without network.
 name: API Tests
 
 on:
@@ -8,7 +8,6 @@ on:
     paths:
       - "apps/api/**"
       - ".github/workflows/api-tests.yml"
-      - "pnpm-lock.yaml"
 
 jobs:
   test:

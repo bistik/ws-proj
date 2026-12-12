@@ -1,6 +1,6 @@
 # Runs the admin e2e tests on pull requests that change the admin app, the
-# API, the workflow file, or the lockfile. A gate job skips API changes that
-# only add to the OpenAPI document. Playwright starts both dev servers.
+# API, or the workflow file. The lockfile is not a trigger, because a change
+# isolated to apps/xp always edits it. A gate job skips OpenAPI-only changes.
 name: Admin E2E Tests
 
 on:
@@ -9,7 +9,6 @@ on:
       - "apps/admin/**"
       - "apps/api/**"
       - ".github/workflows/admin-e2e.yml"
-      - "pnpm-lock.yaml"
 
 jobs:
   gate:
