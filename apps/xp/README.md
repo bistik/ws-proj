@@ -1,4 +1,4 @@
-# WS — Worksheet learners app
+# XP — Worksheet learners app
 
 Mobile and web app for the worksheet project. Learners use it to view
 worksheets and submit their answers.
@@ -15,7 +15,7 @@ Requirements: Node.js and pnpm.
    pnpm install
    ```
 
-2. Start the dev server from `apps/ws`:
+2. Start the dev server from `apps/xp`:
 
    ```txt
    pnpm start
@@ -25,7 +25,7 @@ Press `a` for Android, `i` for iOS, and `w` for the web.
 
 ## Useful commands
 
-Run these from `apps/ws`:
+Run these from `apps/xp`:
 
 | Command | Purpose |
 | --- | --- |

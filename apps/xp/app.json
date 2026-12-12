@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "ws",
-    "slug": "ws",
+    "name": "xp",
+    "slug": "xp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "ws",
+    "scheme": "xp",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
