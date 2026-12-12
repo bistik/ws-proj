@@ -1,7 +1,27 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import type { MouseEvent } from 'react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 
 import type { UnitWithWorksheets } from '@/server/units/list-units'
 import { listUnits } from '@/server/units/list-units'
+import { deleteUnit } from '@/server/units/delete-unit'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 export const Route = createFileRoute('/_authenticated/units/')({
   // Page 1, up to 100 rows, newest first, like the worksheets index.
@@ -13,6 +33,82 @@ export const Route = createFileRoute('/_authenticated/units/')({
 // and the client hydration identical, with no locale or zone shift.
 function createdDate(unit: UnitWithWorksheets) {
   return unit.createdAt.slice(0, 10)
+}
+
+// One table row. The Actions menu holds the edit link and the
+// delete action, like the questions table.
+function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
+  const router = useRouter()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  function openConfirm() {
+    // Selecting the item already closes the menu.
+    setConfirmOpen(true)
+  }
+
+  async function handleDelete(event: MouseEvent<HTMLButtonElement>) {
+    // Keep the dialog open until the request answers, so a second
+    // confirm cannot hit an already deleted unit.
+    event.preventDefault()
+    setDeleting(true)
+    const result = await deleteUnit({ data: { unitId: unit.id } })
+    setConfirmOpen(false)
+    setDeleting(false)
+    if (result.status === 'ok') {
+      toast.success('Unit deleted')
+      // The list comes from the loader, so a refetch removes the row.
+      await router.invalidate()
+      return
+    }
+    toast.error(result.message ?? 'Delete unit failed. Try again.')
+  }
+
+  return (
+    <tr className="border-b">
+      <td className="px-4 py-2">{unit.title}</td>
+      <td className="px-4 py-2">{unit.worksheetCount}</td>
+      <td className="px-4 py-2">{createdDate(unit)}</td>
+      <td className="px-4 py-2">
+        {/* The actions menu is a shadcn dropdown like the questions
+        table, so it opens only after hydration. */}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger
+            aria-label="Actions"
+            className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            ⋯
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuItem asChild>
+              <Link to="/units/$unitId/edit" params={{ unitId: unit.id }}>
+                Edit unit
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={openConfirm}>
+              Delete unit
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete unit?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Delete “{unit.title}”? This cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </td>
+    </tr>
+  )
 }
 
 function Units() {
@@ -30,30 +126,24 @@ function Units() {
           Create unit
         </Link>
       </div>
-      {/* Read-only listing. No actions column and no row links. */}
       <table className="w-full text-left text-sm">
         <thead>
           <tr>
             <th className="border-b px-4 py-2">Title</th>
             <th className="border-b px-4 py-2">Worksheets</th>
             <th className="border-b px-4 py-2">Created</th>
+            <th className="border-b px-4 py-2">Actions</th>
           </tr>
         </thead>
         <tbody>
           {units.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={3}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
                 No units yet.
               </td>
             </tr>
           ) : (
-            units.map((unit) => (
-              <tr key={unit.id} className="border-b">
-                <td className="px-4 py-2">{unit.title}</td>
-                <td className="px-4 py-2">{unit.worksheetCount}</td>
-                <td className="px-4 py-2">{createdDate(unit)}</td>
-              </tr>
-            ))
+            units.map((unit) => <UnitRow key={unit.id} unit={unit} />)
           )}
         </tbody>
       </table>
