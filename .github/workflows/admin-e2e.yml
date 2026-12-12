@@ -1,6 +1,6 @@
 # Runs the admin e2e tests on pull requests that change the admin app, the
-# API, the workflow file, or the lockfile. Playwright starts both dev
-# servers, so the tests need no deployed environment.
+# API, the workflow file, or the lockfile. A gate job skips API changes that
+# only add to the OpenAPI document. Playwright starts both dev servers.
 name: Admin E2E Tests
 
 on:
@@ -12,8 +12,87 @@ on:
       - "pnpm-lock.yaml"
 
 jobs:
+  gate:
+    name: Decide if the e2e tests must run
+    runs-on: ubuntu-latest
+    outputs:
+      # An empty value means that no step made the decision. The e2e tests
+      # run then, so a broken gate cannot hide a regression.
+      run-e2e: ${{ steps.files.outputs.run-e2e || steps.decide.outputs.run-e2e || 'true' }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          # The gate compares the pull request with origin/main.
+          fetch-depth: 0
+
+      - name: Find the files that always need the e2e tests
+        id: files
+        continue-on-error: true
+        run: |
+          # Only API files go through the OpenAPI gate. A change to any other
+          # file must run the e2e tests.
+          others=$(git diff --name-only origin/main HEAD | grep -v '^apps/api/' || true)
+          if [ -n "$others" ]; then
+            echo "Files outside apps/api changed:"
+            echo "$others"
+            echo "run-e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only files under apps/api changed."
+          fi
+
+      # Reads the pnpm version from the packageManager field in package.json.
+      - name: Install pnpm
+        if: steps.files.outputs.run-e2e != 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node.js
+        if: steps.files.outputs.run-e2e != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.files.outputs.run-e2e != 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Export the OpenAPI document of the pull request
+        if: steps.files.outputs.run-e2e != 'true'
+        continue-on-error: true
+        run: node apps/api/scripts/export-openapi.js apps/api "$RUNNER_TEMP/openapi-head.json"
+
+      - name: Export the OpenAPI document of main
+        if: steps.files.outputs.run-e2e != 'true'
+        continue-on-error: true
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/main" origin/main
+          pnpm --dir "$RUNNER_TEMP/main" install --frozen-lockfile
+          node apps/api/scripts/export-openapi.js \
+            "$RUNNER_TEMP/main/apps/api" "$RUNNER_TEMP/openapi-main.json"
+
+      - name: Compare the OpenAPI documents
+        id: decide
+        if: steps.files.outputs.run-e2e != 'true'
+        continue-on-error: true
+        run: |
+          # One line for each operation and component of main that the pull
+          # request changed or removed.
+          changes=$(jq -rs -f apps/api/scripts/openapi-changes.jq \
+            "$RUNNER_TEMP/openapi-main.json" "$RUNNER_TEMP/openapi-head.json")
+          if [ -n "$changes" ]; then
+            echo "The pull request changed or removed:"
+            echo "$changes"
+            echo "run-e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The pull request only adds to the OpenAPI document."
+            echo "run-e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+
   e2e:
     name: Playwright
+    needs: gate
+    if: needs.gate.outputs.run-e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
