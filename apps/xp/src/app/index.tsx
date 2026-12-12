@@ -1,12 +1,11 @@
 import { Link } from "expo-router";
-import { StyleSheet, Text } from "react-native";
-import { View } from "react-native";
+import { Text, View, StyleSheet } from "react-native";
 
-export default function WsScreen() {
+export default function Index() {
   return (
     <View style={styles.container}>
-      <Text>WS screen</Text>
-      <Link href="/">Home</Link>
+      <Text>Home Screen</Text>
+      <Link href="/xp">XP</Link>
     </View>
   );
 }
