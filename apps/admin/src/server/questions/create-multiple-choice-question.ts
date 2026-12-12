@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
 import { API_URL } from '@/lib/auth'
+import { parseJsonBody } from '@/lib/parse-json-body'
 
 // The created question, owner view. See QuestionSchema in the API
 // for the full shape.
@@ -27,20 +28,6 @@ export type MultipleChoiceQuestionInput = {
   promptText: string
   points: number
   options: MultipleChoiceOptionInput[]
-}
-
-// Parses a JSON response body, or null when the body is not valid
-// JSON. This keeps a throw from leaving the handler.
-async function parseJsonBody<T>(res: Response): Promise<T | null> {
-  try {
-    return (await res.json()) as T
-  } catch (error) {
-    console.error(
-      'create question failed: the response body was not JSON',
-      error,
-    )
-    return null
-  }
 }
 
 // The outcome of one create attempt. On failure, message holds the
@@ -94,11 +81,14 @@ export const createMultipleChoiceQuestion = createServerFn({ method: 'POST' })
       // The API answers every error with the ErrorSchema body
       // { "error": "<message>" }. A 400 carries the actionable
       // causes, like a published worksheet.
-      const body = await parseJsonBody<{ error?: unknown }>(res)
+      const body = await parseJsonBody<{ error?: unknown }>(
+        res,
+        'create question',
+      )
       const message = typeof body?.error === 'string' ? body.error : null
       return { status: 'error', message }
     }
-    const question = await parseJsonBody<Question>(res)
+    const question = await parseJsonBody<Question>(res, 'create question')
     return question
       ? { status: 'ok', question }
       : { status: 'error', message: null }

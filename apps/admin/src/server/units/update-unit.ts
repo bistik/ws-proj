@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
 import { API_URL } from '@/lib/auth'
+import { parseJsonBody } from '@/lib/parse-json-body'
 
 import type { Unit } from './list-units'
 
@@ -17,17 +18,6 @@ export type UpdateUnitResult =
   | { status: 'ok'; unit: Unit }
   | { status: 'not-found' }
   | { status: 'error'; message: string | null }
-
-// Parses a JSON response body, or null when the body is not valid
-// JSON. This keeps a throw from leaving the handler.
-async function parseJsonBody<T>(res: Response): Promise<T | null> {
-  try {
-    return (await res.json()) as T
-  } catch (error) {
-    console.error('update unit failed: the response body was not JSON', error)
-    return null
-  }
-}
 
 // Server only. Forwards the incoming cookie header to the API and
 // patches the title of one unit. A 404 maps to the not-found
@@ -62,13 +52,13 @@ export const updateUnit = createServerFn({ method: 'POST' })
       )
       // Only a 400 body is user facing. Its causes are actionable,
       // like an empty title or a title over 200 characters.
-      const body = await parseJsonBody<{ error?: unknown }>(res)
+      const body = await parseJsonBody<{ error?: unknown }>(res, 'update unit')
       const message =
         res.status === 400 && typeof body?.error === 'string'
           ? body.error
           : null
       return { status: 'error', message }
     }
-    const unit = await parseJsonBody<Unit>(res)
+    const unit = await parseJsonBody<Unit>(res, 'update unit')
     return unit ? { status: 'ok', unit } : { status: 'error', message: null }
   })

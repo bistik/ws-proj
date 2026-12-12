@@ -52,16 +52,25 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
     // confirm cannot hit an already deleted unit.
     event.preventDefault()
     setDeleting(true)
-    const result = await deleteUnit({ data: { unitId: unit.id } })
-    setConfirmOpen(false)
-    setDeleting(false)
-    if (result.status === 'ok') {
-      toast.success('Unit deleted')
-      // The list comes from the loader, so a refetch removes the row.
-      await router.invalidate()
-      return
+    try {
+      const result = await deleteUnit({ data: { unitId: unit.id } })
+      setConfirmOpen(false)
+      setDeleting(false)
+      if (result.status === 'ok') {
+        toast.success('Unit deleted')
+        // The list comes from the loader, so a refetch removes the row.
+        await router.invalidate()
+        return
+      }
+      toast.error(result.message ?? 'Delete unit failed. Try again.')
+    } catch (error) {
+      // A transport failure also ends the attempt. Close the dialog
+      // and unblock the button, then show the retry wording.
+      console.error('delete unit failed: the request threw', error)
+      setConfirmOpen(false)
+      setDeleting(false)
+      toast.error('Delete unit failed. Try again.')
     }
-    toast.error(result.message ?? 'Delete unit failed. Try again.')
   }
 
   return (
