@@ -84,21 +84,19 @@ test('shows No units yet when the user has no units', async ({
   await expect(page.getByText('No units yet.')).toBeVisible()
 })
 
-test('shows no actions column and no row links', async ({
-  context,
-  page,
-}) => {
+// The row actions come from issue #103. The menu behavior has its
+// own coverage in units-actions.spec.ts.
+test('shows an actions column', async ({ context, page }) => {
   await signUp(context, 'Unit Plain User')
   await createUnit(context, 'Plain Unit')
 
   await page.goto('/units')
 
   const table = page.getByRole('table')
-  // The table must exist first. Otherwise the hidden checks would pass
+  // The table must exist first. Otherwise the header check would pass
   // on any page without a table.
   await expect(table).toBeVisible()
   await expect(
     table.getByRole('columnheader', { name: /actions/i }),
-  ).toBeHidden()
-  await expect(table.getByRole('link')).toBeHidden()
+  ).toBeVisible()
 })

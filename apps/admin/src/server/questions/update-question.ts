@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
 import { API_URL } from '@/lib/auth'
+import { parseJsonBody } from '@/lib/parse-json-body'
 
 // The updated question, owner view. See QuestionSchema in the API
 // for the full shape.
@@ -46,20 +47,6 @@ export type UpdateQuestionInput = {
   options?: UpdateQuestionOptionInput[]
 }
 
-// Parses a JSON response body, or null when the body is not valid
-// JSON. This keeps a throw from leaving the handler.
-async function parseJsonBody<T>(res: Response): Promise<T | null> {
-  try {
-    return (await res.json()) as T
-  } catch (error) {
-    console.error(
-      'update question failed: the response body was not JSON',
-      error,
-    )
-    return null
-  }
-}
-
 // The outcome of one update attempt. On failure, message holds the
 // error text of the API when the body carries one, for example
 // "Position already in use". Null means the generic retry wording.
@@ -88,9 +75,7 @@ export const updateQuestion = createServerFn({ method: 'POST' })
             position: data.position,
             promptText: data.promptText,
             points: data.points,
-            ...(data.answerSlots
-              ? { answerSlots: data.answerSlots }
-              : {}),
+            ...(data.answerSlots ? { answerSlots: data.answerSlots } : {}),
             ...(data.options ? { options: data.options } : {}),
           }),
         },
@@ -106,11 +91,14 @@ export const updateQuestion = createServerFn({ method: 'POST' })
       // The API answers every error with the ErrorSchema body
       // { "error": "<message>" }. A 400 carries the actionable
       // causes: a duplicate position or locked points.
-      const body = await parseJsonBody<{ error?: unknown }>(res)
+      const body = await parseJsonBody<{ error?: unknown }>(
+        res,
+        'update question',
+      )
       const message = typeof body?.error === 'string' ? body.error : null
       return { status: 'error', message }
     }
-    const question = await parseJsonBody<Question>(res)
+    const question = await parseJsonBody<Question>(res, 'update question')
     return question
       ? { status: 'ok', question }
       : { status: 'error', message: null }
