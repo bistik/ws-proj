@@ -18,14 +18,17 @@ Scope rules:
 Account rules:
 
 - The file `.opencode/skills/config.json` is optional local configuration.
-  It is not part of the repository. Read `commitAccount` and
-  `pullRequestAccount` from it when the file exists.
+  It is not part of the repository. Read `commitAccount`,
+  `pullRequestAccount`, and `commentAccount` from it when the file exists.
 - Author each commit as `commitAccount`. Without the key, the repository
   git identity is the commit author.
 - Do not add a `Co-authored-by:` line to a commit message.
-- Use the GitHub account `pullRequestAccount` for all pull request work.
-  Without the key, use the active `gh` account. This covers the pull
-  request create, the body edit, and the comments.
+- Create the pull request and edit its body with the GitHub account
+  `pullRequestAccount`. Without the key, use the active `gh` account.
+- Post the pull request comments with the GitHub account
+  `commentAccount`. Without the key, use the pull request account.
+- The squash merge writes the pull request author as the commit author
+  on `main`. Never use an agent account for the pull request create.
 
 ## Workflow
 
@@ -146,12 +149,20 @@ slow, especially the end-to-end tests. Step 5 runs the full suite once.
 5. The title repeats the commit summary without `(#<number>)`.
 6. The body contains a short change summary, the test names, and
    `Closes #<number>`.
-7. Post each pull request comment with the pull request account.
-   Do not switch to another account for this work.
+7. Post each pull request comment with the comment account. Read
+   `commentAccount` from `.opencode/skills/config.json` when the file
+   exists. Without the key, use the pull request account. Switch to it
+   before you post:
+
+   ```txt
+   gh auth switch --hostname github.com --user <commentAccount>
+   ```
 
 ### 8. Attach a screenshot for UI changes
 
-Skip this step when the change has no visible UI.
+Skip this step when the change has no visible UI. Switch `gh` back to
+the pull request account first. The upload and the body edit are pull
+request work.
 
 1. Detect a UI change: the change affects `apps/admin`, or it changes any
    visible page, dialog, or component.
