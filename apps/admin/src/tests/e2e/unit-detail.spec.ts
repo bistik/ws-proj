@@ -99,6 +99,33 @@ test('shows the empty state for a unit without worksheets', async ({
   await expect(cell).toHaveAttribute('colspan', '3')
 })
 
+test('shows a hint when the unit has more worksheets than the page shows', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail More')
+  const unit = await createUnit(context, 'Many Unit')
+
+  // The page shows up to 100 rows. 101 worksheets leave one hidden.
+  for (let index = 1; index <= 101; index += 1) {
+    await createWorksheetInUnit(
+      context,
+      unit.id,
+      `Bulk Worksheet ${String(index).padStart(3, '0')}`,
+    )
+  }
+
+  await page.goto(unitUrl(unit.id))
+
+  // The list is newest first, so the oldest worksheet stays hidden.
+  const table = page.getByRole('table')
+  await expect(table.locator('tbody tr')).toHaveCount(100)
+  await expect(
+    table.getByRole('cell', { name: 'Bulk Worksheet 001' }),
+  ).toHaveCount(0)
+  await expect(page.getByText('And 1 more worksheet.')).toBeVisible()
+})
+
 test('shows a not-found state for an unknown unit', async ({
   context,
   page,

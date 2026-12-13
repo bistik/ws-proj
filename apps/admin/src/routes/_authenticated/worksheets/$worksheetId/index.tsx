@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { getUnit } from '@/server/units/get-unit'
-import type { Unit } from '@/server/units/list-units'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
@@ -42,20 +41,18 @@ export const Route = createFileRoute(
         unit: null,
       }
     }
-    const questions = await listQuestions({
-      data: { worksheetId: params.worksheetId },
-    })
-    // A worksheet keeps its stored unitId after the unit is
-    // soft-deleted. A unit fetch that answers 404 shows no crumb.
-    let unit: Unit | null = null
-    if (worksheet.worksheet.unitId != null) {
-      const unitResult = await getUnit({
-        data: { unitId: worksheet.worksheet.unitId },
-      })
-      if (unitResult.status === 'ok') {
-        unit = unitResult.unit
-      }
-    }
+    // The questions and the unit depend only on the worksheet result,
+    // so the two calls run together to cut the page-load latency.
+    // A soft-deleted unit answers 404, so it shows no crumb.
+    const unitId = worksheet.worksheet.unitId
+    const [questions, unitResult] = await Promise.all([
+      listQuestions({
+        data: { worksheetId: params.worksheetId },
+      }),
+      unitId != null ? getUnit({ data: { unitId } }) : null,
+    ])
+    const unit =
+      unitResult != null && unitResult.status === 'ok' ? unitResult.unit : null
     return { worksheet, questions, unit }
   },
   component: Worksheet,
@@ -208,7 +205,7 @@ function Worksheet() {
       {/* The breadcrumb shows only when the unit fetch answered ok.
       A soft-deleted unit answers 404, so it shows no crumb. */}
       {unit ? (
-        <nav aria-label="Breadcrumb" className="mb-2 text-sm text-neutral-500">
+        <nav aria-label="Breadcrumb" className="mb-4 text-sm text-neutral-500">
           <Link
             to="/units/$unitId"
             params={{ unitId: unit.id }}

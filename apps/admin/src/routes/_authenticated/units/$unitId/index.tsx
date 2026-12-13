@@ -51,9 +51,23 @@ function UnitDetail() {
     )
   }
 
-  // An error of the worksheet list shows an empty table. The page
-  // must not crash on it.
-  const items = worksheets?.worksheets ?? []
+  // A failed worksheet list shows its own message. It must not read
+  // as an empty unit.
+  if (worksheets == null) {
+    return (
+      <div className="p-8">
+        <h1 className="mb-4 text-4xl font-bold">{unit.unit.title}</h1>
+        <p className="text-sm text-destructive">
+          Could not load the worksheets. Try again.
+        </p>
+      </div>
+    )
+  }
+
+  const items = worksheets.worksheets
+  // The total counts every worksheet of the unit, not only the rows
+  // on this page.
+  const hidden = worksheets.total - items.length
 
   return (
     <div className="p-8">
@@ -94,6 +108,11 @@ function UnitDetail() {
           )}
         </tbody>
       </table>
+      {hidden > 0 ? (
+        <p className="mt-2 text-sm text-neutral-500">
+          And {hidden} more worksheet{hidden === 1 ? '' : 's'}.
+        </p>
+      ) : null}
     </div>
   )
 }
