@@ -16,6 +16,17 @@ async function createWorksheet(context: BrowserContext, title: string) {
   return (await res.json()) as { id: string; title: string }
 }
 
+// Creates one unit through the API with the session of the context.
+// Returns the created row so a test can use the id.
+async function createUnit(context: BrowserContext, title: string) {
+  const res = await context.request.post(`${API_URL}/api/v1/units`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; title: string }
+}
+
 // Creates one short text question through the API with the session
 // of the context. Returns the created row so a test can use the id.
 async function createQuestion(
@@ -581,4 +592,47 @@ test('hides the add question link for a published worksheet', async ({
   await page.goto(worksheetUrl(worksheet.id))
 
   await expect(page.getByRole('link', { name: 'Add question' })).toHaveCount(0)
+})
+
+test('shows the unit breadcrumb above the heading', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Unit Breadcrumb')
+  const unit = await createUnit(context, 'Crumb Unit')
+  const worksheet = await createWorksheet(context, 'Crumb Worksheet')
+  // Link the worksheet to the unit through the API, because the
+  // create form has no unit field yet.
+  const res = await context.request.patch(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}`,
+    { headers: { Origin: ADMIN_URL }, data: { unitId: unit.id } },
+  )
+  expect(res.status()).toBe(200)
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  // The navbar has no label, so the navigation role matches only the
+  // breadcrumb of this page.
+  const nav = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(nav).toBeVisible()
+  const link = nav.getByRole('link', { name: 'Crumb Unit' })
+  await expect(link).toHaveAttribute('href', `/units/${unit.id}`)
+  await expect(nav.getByText('Crumb Worksheet')).toBeVisible()
+})
+
+test('shows no breadcrumb for a worksheet without a unit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail No Unit')
+  const worksheet = await createWorksheet(context, 'No Unit Worksheet')
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  await expect(
+    page.getByRole('heading', { name: 'No Unit Worksheet' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('navigation', { name: 'Breadcrumb' }),
+  ).toHaveCount(0)
 })
