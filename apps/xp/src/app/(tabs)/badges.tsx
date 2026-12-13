@@ -7,7 +7,7 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.container}>
       <AppText>Badges screen</AppText>
-      <Link href="/xp">XP</Link>
+      <Link href="/user">User</Link>
     </SafeAreaView>
   );
 }
