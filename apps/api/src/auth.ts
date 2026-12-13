@@ -1,3 +1,4 @@
+import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer, openAPI } from "better-auth/plugins";
@@ -57,6 +58,9 @@ export function createAuth(env: Bindings, baseURL: string) {
     // Cookies stay the default for browsers.
     plugins: [
       bearer(),
+      // The Expo plugin lets the mobile app in apps/xp authenticate.
+      // It checks the expo-origin header when React Native sends no Origin.
+      expo(),
       // OpenAPI docs are enabled only outside production.
       ...(env.ENVIRONMENT === "production" ? [] : [openAPI()]),
     ],

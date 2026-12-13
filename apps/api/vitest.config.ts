@@ -27,8 +27,10 @@ export default defineConfig({
             BETTER_AUTH_URL: "http://localhost:8787",
             // Long value. Better Auth requires at least 32 characters.
             BETTER_AUTH_SECRET: "unit-test-secret-value-that-is-long-enough",
-            // The test requests send this origin.
-            BETTER_AUTH_TRUSTED_ORIGINS: "http://localhost:3000",
+            // The test requests send these origins: the admin app,
+            // the mobile app scheme, and the Expo dev wildcard.
+            BETTER_AUTH_TRUSTED_ORIGINS:
+              "http://localhost:3000,xp://,exp://**",
             // Test-only binding. The setup file applies these migrations.
             TEST_MIGRATIONS: migrations,
           },

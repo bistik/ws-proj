@@ -9,8 +9,9 @@
   "vars": {
     // Set to "production" when deployed. Local dev overrides this in .dev.vars.
     "ENVIRONMENT": "production",
-    // Production frontend origins. Local dev overrides this in .dev.vars.
-    "BETTER_AUTH_TRUSTED_ORIGINS": "https://admin.icecreambat.com",
+    // Production frontend origins, plus the mobile app scheme xp://.
+    // Local dev overrides this in .dev.vars.
+    "BETTER_AUTH_TRUSTED_ORIGINS": "https://admin.icecreambat.com,xp://",
   },
   // "kv_namespaces": [
   //   {
