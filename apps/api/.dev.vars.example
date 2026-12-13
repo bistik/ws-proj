@@ -11,8 +11,10 @@ BETTER_AUTH_SECRET=
 ENVIRONMENT=development
 
 # Comma-separated list of frontend origins.
+# xp:// is the mobile app scheme. exp://** matches Expo dev origins.
+# Do not trust exp:// in production.
 # Production value lives in wrangler.jsonc. Set the local value here.
-# BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000
+# BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000,xp://,exp://**
 
 # Google OAuth credentials: https://console.cloud.google.com/apis/credentials
 # Authorized redirect URI: https://<your-api-domain>/api/auth/callback/google

@@ -18,10 +18,12 @@ Scope rules:
 Account rules:
 
 - The file `.opencode/skills/config.json` is optional local configuration.
-  It is not part of the repository. Read `commitAccount` from it when
-  the file exists.
+  It is not part of the repository. Read `commitAccount` and
+  `commentAccount` from it when the file exists.
 - Author each commit as `commitAccount`. Without the key, the repository
   git identity is the commit author.
+- Post issue comments as `commentAccount`. Without the key, use the
+  active `gh` account.
 - Do not add a `Co-authored-by:` line to a commit message.
 
 ## Workflow
@@ -142,14 +144,38 @@ Do the steps in order.
 
 ### 9. Report and stop
 
-Give the user this report:
+1. Build a concise report. Include only this content:
+   - The branch name and the commit hash.
+   - The test file and each new test name.
+   - The failure message of each failing test.
+   - Passing guard tests, when the issue prescribes them.
+   - The next step: the user runs the skill `icb-tdd-green` or writes the
+     feature.
+2. Write the report to a temporary Markdown file under `/tmp/opencode/`.
+   Use a list or a table. Do not repeat the issue body. Do not write the
+   report file into the repository.
+3. Check the active account. It must match `commentAccount`:
 
-1. The issue number and title.
-2. The branch name.
-3. The commit hash.
-4. The test file and each test name.
-5. The failure message of each new test.
-6. The next step: the user runs the skill `icb-tdd-green` or writes the
-   feature.
+   ```txt
+   gh auth status
+   ```
 
-The red phase is complete. Wait for the user.
+4. If the active account does not match `commentAccount`, stop and ask
+   the user. Do not post the comment with the wrong account. When the
+   user agrees to a switch, run:
+
+   ```txt
+   gh auth switch --hostname github.com --user <commentAccount>
+   ```
+
+   Then run step 3 again.
+
+5. Post the report as a comment on the issue:
+
+   ```txt
+   gh issue comment <number> --body-file <report-file>
+   ```
+
+6. If the post fails, give the report to the user in chat instead.
+7. Give the user the comment link. The red phase is complete. Wait for
+   the user.
