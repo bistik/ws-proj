@@ -1165,16 +1165,16 @@
         }
       },
       "indexes": {
-        "questions_worksheet_id_position_idx": {
-          "name": "questions_worksheet_id_position_idx",
+        "question_worksheet_id_position_idx": {
+          "name": "question_worksheet_id_position_idx",
           "columns": [
             "worksheet_id",
             "position"
           ],
           "isUnique": false
         },
-        "questions_worksheet_id_position_active_unique": {
-          "name": "questions_worksheet_id_position_active_unique",
+        "question_worksheet_id_position_active_unique": {
+          "name": "question_worksheet_id_position_active_unique",
           "columns": [
             "worksheet_id",
             "position"
