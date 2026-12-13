@@ -75,7 +75,15 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
 
   return (
     <tr className="border-b">
-      <td className="px-4 py-2">{unit.title}</td>
+      <td className="px-4 py-2">
+        <Link
+          to="/units/$unitId"
+          params={{ unitId: unit.id }}
+          className="hover:underline"
+        >
+          {unit.title}
+        </Link>
+      </td>
       <td className="px-4 py-2">{unit.worksheetCount}</td>
       <td className="px-4 py-2">{createdDate(unit)}</td>
       <td className="px-4 py-2">
