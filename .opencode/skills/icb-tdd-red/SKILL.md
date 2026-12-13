@@ -151,20 +151,31 @@ Do the steps in order.
    - Passing guard tests, when the issue prescribes them.
    - The next step: the user runs the skill `icb-tdd-green` or writes the
      feature.
-2. Write the report to a temporary Markdown file. Use a list or a table.
-   Do not repeat the issue body.
+2. Write the report to a temporary Markdown file under `/tmp/opencode/`.
+   Use a list or a table. Do not repeat the issue body. Do not write the
+   report file into the repository.
 3. Check the active account. It must match `commentAccount`:
 
    ```txt
    gh auth status
    ```
 
-4. Post the report as a comment on the issue:
+4. If the active account does not match `commentAccount`, stop and ask
+   the user. Do not post the comment with the wrong account. When the
+   user agrees to a switch, run:
+
+   ```txt
+   gh auth switch --hostname github.com --user <commentAccount>
+   ```
+
+   Then run step 3 again.
+
+5. Post the report as a comment on the issue:
 
    ```txt
    gh issue comment <number> --body-file <report-file>
    ```
 
-5. If the post fails, give the report to the user in chat instead.
-6. Give the user the comment link. The red phase is complete. Wait for
+6. If the post fails, give the report to the user in chat instead.
+7. Give the user the comment link. The red phase is complete. Wait for
    the user.
