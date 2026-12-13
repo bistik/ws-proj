@@ -1,12 +1,14 @@
+import { AppText } from "@/components/AppText";
 import { Link } from "expo-router";
 import { Text, View, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Index() {
   return (
-    <View style={styles.container}>
-      <Text>Home Screen</Text>
+    <SafeAreaView style={styles.container}>
+      <AppText>User index</AppText>
       <Link href="/xp">XP</Link>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -1,13 +1,14 @@
-import { Slot, Stack } from "expo-router";
+import { Slot, Stack, Tabs } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { Text, View } from "react-native";
 
 export default function RootLayout() {
   return (
-    <Slot />
-    // <Stack>
-    //   <Text>Layout</Text>
-    //   {/* <Stack /> */}
-    // </Stack>
+    <>
+      <StatusBar style="auto" />
+      <Stack>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      </Stack>
+    </>
   );
-  // return <Stack />;
 }
