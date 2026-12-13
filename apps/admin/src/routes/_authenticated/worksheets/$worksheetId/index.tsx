@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { getUnit } from '@/server/units/get-unit'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
@@ -34,12 +35,25 @@ export const Route = createFileRoute(
     // An unknown or foreign worksheet shows the not-found state, so
     // the questions call is not needed for it.
     if (worksheet.status !== 'ok') {
-      return { worksheet, questions: { status: 'error' as const } }
+      return {
+        worksheet,
+        questions: { status: 'error' as const },
+        unit: null,
+      }
     }
-    const questions = await listQuestions({
-      data: { worksheetId: params.worksheetId },
-    })
-    return { worksheet, questions }
+    // The questions and the unit depend only on the worksheet result,
+    // so the two calls run together to cut the page-load latency.
+    // A soft-deleted unit answers 404, so it shows no crumb.
+    const unitId = worksheet.worksheet.unitId
+    const [questions, unitResult] = await Promise.all([
+      listQuestions({
+        data: { worksheetId: params.worksheetId },
+      }),
+      unitId != null ? getUnit({ data: { unitId } }) : null,
+    ])
+    const unit =
+      unitResult != null && unitResult.status === 'ok' ? unitResult.unit : null
+    return { worksheet, questions, unit }
   },
   component: Worksheet,
 })
@@ -158,7 +172,7 @@ function QuestionRow({
 
 function Worksheet() {
   const { worksheetId } = Route.useParams()
-  const { worksheet, questions } = Route.useLoaderData()
+  const { worksheet, questions, unit } = Route.useLoaderData()
 
   if (worksheet.status === 'not-found') {
     return (
@@ -188,6 +202,21 @@ function Worksheet() {
 
   return (
     <div className="p-8">
+      {/* The breadcrumb shows only when the unit fetch answered ok.
+      A soft-deleted unit answers 404, so it shows no crumb. */}
+      {unit ? (
+        <nav aria-label="Breadcrumb" className="mb-4 text-sm text-neutral-500">
+          <Link
+            to="/units/$unitId"
+            params={{ unitId: unit.id }}
+            className="hover:underline"
+          >
+            {unit.title}
+          </Link>
+          <span className="mx-1.5">/</span>
+          <span>{worksheet.worksheet.title}</span>
+        </nav>
+      ) : null}
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-4xl font-bold">{worksheet.worksheet.title}</h1>
         {/* The API rejects question creation while the worksheet is

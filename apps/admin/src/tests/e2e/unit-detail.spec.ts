@@ -1,0 +1,161 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
+
+import { signUp } from '../sign-up'
+import { ADMIN_URL, API_URL } from '../urls'
+
+// Creates one unit through the API with the session of the context.
+// Returns the created row so a test can use the id.
+async function createUnit(context: BrowserContext, title: string) {
+  const res = await context.request.post(`${API_URL}/api/v1/units`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; title: string }
+}
+
+// Creates one worksheet in a unit through the API with the session of
+// the context. Returns the created row so a test can use the id.
+async function createWorksheetInUnit(
+  context: BrowserContext,
+  unitId: string,
+  title: string,
+) {
+  const res = await context.request.post(`${API_URL}/api/v1/worksheets`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title, unitId },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; title: string }
+}
+
+// Creates one worksheet without a unit through the API with the
+// session of the context.
+async function createWorksheetWithoutUnit(
+  context: BrowserContext,
+  title: string,
+) {
+  const res = await context.request.post(`${API_URL}/api/v1/worksheets`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title },
+  })
+  expect(res.status()).toBe(201)
+}
+
+// The unit detail page of one unit.
+function unitUrl(unitId: string) {
+  return `/units/${unitId}`
+}
+
+test('shows the unit title and the worksheets of the unit', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail User')
+  const unit = await createUnit(context, 'Algebra Unit')
+  const worksheets = [
+    await createWorksheetInUnit(context, unit.id, 'Unit Worksheet One'),
+    await createWorksheetInUnit(context, unit.id, 'Unit Worksheet Two'),
+  ]
+  // A worksheet outside the unit must not show on the unit page.
+  await createWorksheetWithoutUnit(context, 'Loose Worksheet')
+
+  await page.goto(unitUrl(unit.id))
+
+  await expect(
+    page.getByRole('heading', { name: 'Algebra Unit' }),
+  ).toBeVisible()
+
+  const table = page.getByRole('table')
+  await expect(table).toBeVisible()
+  await expect(table.locator('thead th')).toHaveText([
+    'Title',
+    'Is Published?',
+    'Created',
+  ])
+  for (const worksheet of worksheets) {
+    const row = table.locator('tbody tr').filter({ hasText: worksheet.title })
+    await expect(row).toBeVisible()
+    const link = row.getByRole('link', { name: worksheet.title })
+    await expect(link).toHaveAttribute('href', `/worksheets/${worksheet.id}`)
+  }
+  await expect(
+    table.locator('tbody tr').filter({ hasText: 'Loose Worksheet' }),
+  ).toHaveCount(0)
+})
+
+test('shows the empty state for a unit without worksheets', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Empty')
+  const unit = await createUnit(context, 'Empty Unit')
+
+  await page.goto(unitUrl(unit.id))
+
+  const cell = page.getByRole('table').locator('tbody td')
+  await expect(cell).toHaveText('No worksheets in this unit yet.')
+  await expect(cell).toHaveAttribute('colspan', '3')
+})
+
+test('shows a hint when the unit has more worksheets than the page shows', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail More')
+  const unit = await createUnit(context, 'Many Unit')
+
+  // The page shows up to 100 rows. 101 worksheets leave one hidden.
+  for (let index = 1; index <= 101; index += 1) {
+    await createWorksheetInUnit(
+      context,
+      unit.id,
+      `Bulk Worksheet ${String(index).padStart(3, '0')}`,
+    )
+  }
+
+  await page.goto(unitUrl(unit.id))
+
+  // The list is newest first, so the oldest worksheet stays hidden.
+  const table = page.getByRole('table')
+  await expect(table.locator('tbody tr')).toHaveCount(100)
+  await expect(
+    table.getByRole('cell', { name: 'Bulk Worksheet 001' }),
+  ).toHaveCount(0)
+  await expect(page.getByText('And 1 more worksheet.')).toBeVisible()
+})
+
+test('shows a not-found state for an unknown unit', async ({
+  context,
+  page,
+}) => {
+  // The name must not contain the words of the assertion below. The
+  // navbar shows the name in the DOM, so it would add a second match.
+  await signUp(context, 'Unit Detail Unknown')
+
+  await page.goto(unitUrl(crypto.randomUUID()))
+
+  // The router fallback also prints Not Found, so the heading proves
+  // the page state and not the generic fallback.
+  await expect(
+    page.getByRole('heading', { name: 'Unit not found' }),
+  ).toBeVisible()
+})
+
+test('links each unit title on the listing to the unit detail page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Listing')
+  const unit = await createUnit(context, 'Listing Unit')
+
+  await page.goto('/units')
+
+  const cell = page
+    .getByRole('table')
+    .getByRole('cell', { name: 'Listing Unit' })
+  await expect(cell).toBeVisible()
+  const link = cell.getByRole('link', { name: 'Listing Unit' })
+  await expect(link).toHaveAttribute('href', unitUrl(unit.id))
+})

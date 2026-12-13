@@ -21,6 +21,7 @@ import { Route as AuthenticatedUnitsIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedUnitsNewRouteImport } from './routes/_authenticated/units/new'
 import { Route as AuthenticatedWorksheetsIndexRouteImport } from './routes/_authenticated/worksheets/index'
 import { Route as AuthenticatedWorksheetsNewRouteImport } from './routes/_authenticated/worksheets/new'
+import { Route as AuthenticatedUnitsUnitIdIndexRouteImport } from './routes/_authenticated/units/$unitId/index'
 import { Route as AuthenticatedUnitsUnitIdEditRouteImport } from './routes/_authenticated/units/$unitId/edit'
 import { Route as AuthenticatedWorksheetsWorksheetIdIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/index'
 import { Route as AuthenticatedWorksheetsWorksheetIdEditRouteImport } from './routes/_authenticated/worksheets/$worksheetId/edit'
@@ -91,6 +92,12 @@ const AuthenticatedWorksheetsNewRoute =
     path: '/worksheets/new',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedUnitsUnitIdIndexRoute =
+  AuthenticatedUnitsUnitIdIndexRouteImport.update({
+    id: '/units/$unitId/',
+    path: '/units/$unitId/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedUnitsUnitIdEditRoute =
   AuthenticatedUnitsUnitIdEditRouteImport.update({
     id: '/units/$unitId/edit',
@@ -142,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
   '/units/$unitId/edit': typeof AuthenticatedUnitsUnitIdEditRoute
   '/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  '/units/$unitId/': typeof AuthenticatedUnitsUnitIdIndexRoute
   '/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
   '/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
@@ -161,6 +169,7 @@ export interface FileRoutesByTo {
   '/worksheets': typeof AuthenticatedWorksheetsIndexRoute
   '/units/$unitId/edit': typeof AuthenticatedUnitsUnitIdEditRoute
   '/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  '/units/$unitId': typeof AuthenticatedUnitsUnitIdIndexRoute
   '/worksheets/$worksheetId': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
   '/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
@@ -182,6 +191,7 @@ export interface FileRoutesById {
   '/_authenticated/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
   '/_authenticated/units/$unitId/edit': typeof AuthenticatedUnitsUnitIdEditRoute
   '/_authenticated/worksheets/$worksheetId/edit': typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  '/_authenticated/units/$unitId/': typeof AuthenticatedUnitsUnitIdIndexRoute
   '/_authenticated/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   '/_authenticated/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/worksheets/'
     | '/units/$unitId/edit'
     | '/worksheets/$worksheetId/edit'
+    | '/units/$unitId/'
     | '/worksheets/$worksheetId/'
     | '/worksheets/$worksheetId/questions/new'
     | '/worksheets/$worksheetId/questions/$questionId/edit'
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | '/worksheets'
     | '/units/$unitId/edit'
     | '/worksheets/$worksheetId/edit'
+    | '/units/$unitId'
     | '/worksheets/$worksheetId'
     | '/worksheets/$worksheetId/questions/new'
     | '/worksheets/$worksheetId/questions/$questionId/edit'
@@ -242,6 +254,7 @@ export interface FileRouteTypes {
     | '/_authenticated/worksheets/'
     | '/_authenticated/units/$unitId/edit'
     | '/_authenticated/worksheets/$worksheetId/edit'
+    | '/_authenticated/units/$unitId/'
     | '/_authenticated/worksheets/$worksheetId/'
     | '/_authenticated/worksheets/$worksheetId/questions/new'
     | '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit'
@@ -342,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorksheetsNewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/units/$unitId/': {
+      id: '/_authenticated/units/$unitId/'
+      path: '/units/$unitId'
+      fullPath: '/units/$unitId/'
+      preLoaderRoute: typeof AuthenticatedUnitsUnitIdIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/units/$unitId/edit': {
       id: '/_authenticated/units/$unitId/edit'
       path: '/units/$unitId/edit'
@@ -397,6 +417,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedWorksheetsIndexRoute: typeof AuthenticatedWorksheetsIndexRoute
   AuthenticatedUnitsUnitIdEditRoute: typeof AuthenticatedUnitsUnitIdEditRoute
   AuthenticatedWorksheetsWorksheetIdEditRoute: typeof AuthenticatedWorksheetsWorksheetIdEditRoute
+  AuthenticatedUnitsUnitIdIndexRoute: typeof AuthenticatedUnitsUnitIdIndexRoute
   AuthenticatedWorksheetsWorksheetIdIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
@@ -415,6 +436,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUnitsUnitIdEditRoute: AuthenticatedUnitsUnitIdEditRoute,
   AuthenticatedWorksheetsWorksheetIdEditRoute:
     AuthenticatedWorksheetsWorksheetIdEditRoute,
+  AuthenticatedUnitsUnitIdIndexRoute: AuthenticatedUnitsUnitIdIndexRoute,
   AuthenticatedWorksheetsWorksheetIdIndexRoute:
     AuthenticatedWorksheetsWorksheetIdIndexRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute:
