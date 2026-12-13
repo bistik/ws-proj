@@ -9,14 +9,14 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import {
+  question,
   questionAnswerSlots,
   questionOptions,
   questionSubmissions,
-  questions,
 } from "../schema";
 
-// One row of the questions table.
-export type QuestionRow = typeof questions.$inferSelect;
+// One row of the question table.
+export type QuestionRow = typeof question.$inferSelect;
 
 // One row of the question_options table.
 export type QuestionOptionRow = typeof questionOptions.$inferSelect;
@@ -31,9 +31,9 @@ export async function countActiveQuestions(
 ): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)` })
-    .from(questions)
+    .from(question)
     .where(
-      and(eq(questions.worksheetId, worksheetId), isNull(questions.deletedAt)),
+      and(eq(question.worksheetId, worksheetId), isNull(question.deletedAt)),
     );
   return Number(row?.count ?? 0);
 }
@@ -46,9 +46,9 @@ export async function findMaxActivePosition(
 ): Promise<number> {
   const [row] = await db
     .select({ max: sql<number>`coalesce(max(position), 0)` })
-    .from(questions)
+    .from(question)
     .where(
-      and(eq(questions.worksheetId, worksheetId), isNull(questions.deletedAt)),
+      and(eq(question.worksheetId, worksheetId), isNull(question.deletedAt)),
     );
   return Number(row?.max ?? 0);
 }
@@ -76,12 +76,12 @@ export async function findActiveQuestion(
 ): Promise<QuestionRow | undefined> {
   const [row] = await db
     .select()
-    .from(questions)
+    .from(question)
     .where(
       and(
-        eq(questions.id, id),
-        eq(questions.worksheetId, worksheetId),
-        isNull(questions.deletedAt),
+        eq(question.id, id),
+        eq(question.worksheetId, worksheetId),
+        isNull(question.deletedAt),
       ),
     )
     .limit(1);
@@ -97,11 +97,11 @@ export async function listActiveQuestions(
 ): Promise<QuestionRow[]> {
   return db
     .select()
-    .from(questions)
+    .from(question)
     .where(
-      and(eq(questions.worksheetId, worksheetId), isNull(questions.deletedAt)),
+      and(eq(question.worksheetId, worksheetId), isNull(question.deletedAt)),
     )
-    .orderBy(asc(questions.position), sql`rowid asc`);
+    .orderBy(asc(question.position), sql`rowid asc`);
 }
 
 // List the options of one question, ordered by position.

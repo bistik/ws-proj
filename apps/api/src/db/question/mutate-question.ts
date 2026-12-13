@@ -17,7 +17,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
-import { questionAnswerSlots, questionOptions, questions } from "../schema";
+import { question, questionAnswerSlots, questionOptions } from "../schema";
 import type { QuestionRow } from "./get-question";
 
 export type InsertOptionInput = {
@@ -55,7 +55,7 @@ export async function insertQuestion(
   input: InsertQuestionInput,
 ): Promise<QuestionRow> {
   const insertQuestionRow = db
-    .insert(questions)
+    .insert(question)
     .values({
       id: input.id,
       worksheetId: input.worksheetId,
@@ -191,7 +191,7 @@ export async function updateQuestion(
 // Build the UPDATE statement for the scalar fields of one active
 // question inside one worksheet.
 function buildQuestionUpdate(db: Db, input: UpdateQuestionInput) {
-  const patch: Partial<typeof questions.$inferInsert> = {
+  const patch: Partial<typeof question.$inferInsert> = {
     updatedAt: new Date(),
   };
   if (input.position !== undefined) {
@@ -208,13 +208,13 @@ function buildQuestionUpdate(db: Db, input: UpdateQuestionInput) {
   }
 
   return db
-    .update(questions)
+    .update(question)
     .set(patch)
     .where(
       and(
-        eq(questions.id, input.id),
-        eq(questions.worksheetId, input.worksheetId),
-        isNull(questions.deletedAt),
+        eq(question.id, input.id),
+        eq(question.worksheetId, input.worksheetId),
+        isNull(question.deletedAt),
       ),
     )
     .returning();
@@ -232,13 +232,13 @@ export async function softDeleteQuestion(
   input: SoftDeleteQuestionInput,
 ): Promise<QuestionRow | undefined> {
   const [row] = await db
-    .update(questions)
+    .update(question)
     .set({ deletedAt: new Date() })
     .where(
       and(
-        eq(questions.id, input.id),
-        eq(questions.worksheetId, input.worksheetId),
-        isNull(questions.deletedAt),
+        eq(question.id, input.id),
+        eq(question.worksheetId, input.worksheetId),
+        isNull(question.deletedAt),
       ),
     )
     .returning();
