@@ -194,7 +194,7 @@ function isPositionConflict(error: unknown): boolean {
   while (current instanceof Error) {
     if (
       current.message.includes("UNIQUE constraint failed") &&
-      current.message.includes("questions.position")
+      current.message.includes("question.position")
     ) {
       return true;
     }

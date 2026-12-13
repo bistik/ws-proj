@@ -146,8 +146,8 @@ export const worksheet = sqliteTable(
 // A question belongs to one worksheet. A null deleted_at means the row is
 // active. question_type is one of: short_text, multi_text, single_choice,
 // multiple_choice.
-export const questions = sqliteTable(
-  "questions",
+export const question = sqliteTable(
+  "question",
   {
     id: text("id").primaryKey(),
     worksheetId: text("worksheet_id")
@@ -167,14 +167,14 @@ export const questions = sqliteTable(
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
   },
   (table) => [
-    index("questions_worksheet_id_position_idx").on(
+    index("question_worksheet_id_position_idx").on(
       table.worksheetId,
       table.position,
     ),
     // Two active questions of one worksheet cannot share a position.
     // The partial index ignores soft-deleted rows, so a new question
     // can reuse the position of a soft-deleted one.
-    uniqueIndex("questions_worksheet_id_position_active_unique")
+    uniqueIndex("question_worksheet_id_position_active_unique")
       .on(table.worksheetId, table.position)
       .where(sql`${table.deletedAt} is null`),
   ],
@@ -188,7 +188,7 @@ export const questionOptions = sqliteTable(
     id: text("id").primaryKey(),
     questionId: text("question_id")
       .notNull()
-      .references(() => questions.id, { onDelete: "cascade" }),
+      .references(() => question.id, { onDelete: "cascade" }),
     label: text("label").notNull(),
     position: integer("position").notNull(),
     isCorrect: integer("is_correct", { mode: "boolean" }).notNull(),
@@ -207,7 +207,7 @@ export const questionAnswerSlots = sqliteTable(
     id: text("id").primaryKey(),
     questionId: text("question_id")
       .notNull()
-      .references(() => questions.id, { onDelete: "cascade" }),
+      .references(() => question.id, { onDelete: "cascade" }),
     slotIndex: integer("slot_index").notNull(),
     slotLabel: text("slot_label"),
     expectedAnswer: text("expected_answer"),
@@ -280,7 +280,7 @@ export const questionSubmissions = sqliteTable(
       .references(() => worksheetSubmissions.id, { onDelete: "cascade" }),
     questionId: text("question_id")
       .notNull()
-      .references(() => questions.id, { onDelete: "cascade" }),
+      .references(() => question.id, { onDelete: "cascade" }),
     // Null until graded. The total of a worksheet is the sum of this
     // column at read time.
     scoreAwarded: real("score_awarded"),

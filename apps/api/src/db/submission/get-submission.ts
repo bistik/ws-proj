@@ -7,9 +7,9 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import {
+  question,
   questionAnswerSlots,
   questionOptions,
-  questions,
   questionSubmissionAnswers,
   questionSubmissionOptions,
   questionSubmissions,
@@ -268,9 +268,9 @@ export async function listQuestionsByIds(
   }
   return db
     .select()
-    .from(questions)
-    .where(inArray(questions.id, questionIds))
-    .orderBy(asc(questions.position), sql`rowid asc`);
+    .from(question)
+    .where(inArray(question.id, questionIds))
+    .orderBy(asc(question.position), sql`rowid asc`);
 }
 
 // List the questions of the result view: the active questions plus
@@ -281,19 +281,19 @@ export async function listViewQuestions(
   worksheetId: string,
   questionIds: string[],
 ): Promise<QuestionRow[]> {
-  const scope = eq(questions.worksheetId, worksheetId);
+  const scope = eq(question.worksheetId, worksheetId);
   const where =
     questionIds.length === 0
-      ? and(scope, isNull(questions.deletedAt))
+      ? and(scope, isNull(question.deletedAt))
       : and(
           scope,
-          or(isNull(questions.deletedAt), inArray(questions.id, questionIds)),
+          or(isNull(question.deletedAt), inArray(question.id, questionIds)),
         );
   return db
     .select()
-    .from(questions)
+    .from(question)
     .where(where)
-    .orderBy(asc(questions.position), sql`rowid asc`);
+    .orderBy(asc(question.position), sql`rowid asc`);
 }
 
 // Sum the awarded scores of one header. SQLite skips null rows, so
