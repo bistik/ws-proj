@@ -73,6 +73,10 @@ const listRoute = createRoute({
       description: "One page of active units.",
       content: { "application/json": { schema: UnitListSchema } },
     },
+    400: {
+      description: "The query values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
     401: {
       description: "No authenticated session.",
       content: { "application/json": { schema: ErrorSchema } },
