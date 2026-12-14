@@ -231,12 +231,14 @@ tracks.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title, isPrimary } = c.req.valid("json");
   const db = c.get("db");
-  const row = await updateTrack(db, {
-    id,
-    userId: c.get("userId"),
-    title,
-    isPrimary,
-  });
+  const userId = c.get("userId");
+  // Load the row first. The unset of the previous primary track must
+  // not run when the target row does not exist.
+  const track = await findActiveTrack(db, id, userId);
+  if (!track) {
+    throw notFound();
+  }
+  const row = await updateTrack(db, { id, userId, title, isPrimary });
   if (!row) {
     throw notFound();
   }
@@ -270,7 +272,14 @@ const deleteRoute = createRoute({
 tracks.openapi(deleteRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await softDeleteTrack(db, { id, userId: c.get("userId") });
+  const userId = c.get("userId");
+  // Load the row first. The detach of the units must not run when
+  // the target row is missing, soft-deleted, or foreign.
+  const track = await findActiveTrack(db, id, userId);
+  if (!track) {
+    throw notFound();
+  }
+  const row = await softDeleteTrack(db, { id, userId });
   if (!row) {
     throw notFound();
   }
@@ -386,8 +395,9 @@ const reorderUnitsRoute = createRoute({
   tags: ["tracks"],
   summary: "Reorder the units of the track",
   description:
-    "The body holds every unit of the track, in the new order. The " +
-    "positions run from 1 to n, in the array order.",
+    "The body holds every unit of the track, in the new order, with " +
+    "at most 20 unit ids and no duplicate id. The positions run " +
+    "from 1 to n, in the array order.",
   security,
   request: {
     params: IdParamsSchema,
@@ -402,7 +412,9 @@ const reorderUnitsRoute = createRoute({
       content: { "application/json": { schema: TrackUnitsListSchema } },
     },
     400: {
-      description: "The unitIds field is missing.",
+      description:
+        "The unitIds field is missing, longer than 20 ids, or holds " +
+        "a duplicate id.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -425,6 +437,11 @@ tracks.openapi(reorderUnitsRoute, async (c) => {
   const track = await findActiveTrack(db, id, userId);
   if (!track) {
     throw notFound();
+  }
+  // The positions run from 1 to n, so every id must appear once. The
+  // schema caps the array at 20 ids.
+  if (new Set(unitIds).size !== unitIds.length) {
+    throw httpError(400, "The unitIds array holds a duplicate id");
   }
   await reorderTrackUnits(db, { trackId: id, unitIds });
   const units = await listTrackUnits(db, id, userId);

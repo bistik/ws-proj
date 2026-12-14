@@ -387,6 +387,76 @@ describe("tracks", () => {
     expect(listBody.tracks.filter((track) => track.isPrimary)).toHaveLength(1);
   });
 
+  test("keeps the primary track when the patch target is missing", async () => {
+    const user = await signUp();
+    const primary = await createTrack(user.token, "Primary");
+    const deleted = await createTrack(user.token, "Deleted");
+
+    const setRes = await app.request(
+      authRequest(`/api/v1/tracks/${primary.id}`, "PATCH", user.token, {
+        isPrimary: true,
+      }),
+      undefined,
+      env,
+    );
+    expect(setRes.status).toBe(200);
+
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/tracks/${deleted.id}`, "DELETE", user.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const cases = [
+      ["unknown", crypto.randomUUID()],
+      ["soft-deleted", deleted.id],
+    ] as const;
+
+    for (const [label, id] of cases) {
+      const res = await app.request(
+        authRequest(`/api/v1/tracks/${id}`, "PATCH", user.token, {
+          isPrimary: true,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status, label).toBe(404);
+
+      // A failed patch must not unset the primary track.
+      const check = await app.request(
+        authRequest(`/api/v1/tracks/${primary.id}`, "GET", user.token),
+        undefined,
+        env,
+      );
+      expect(check.status, label).toBe(200);
+      expect(await check.json<Track>()).toMatchObject({
+        id: primary.id,
+        isPrimary: true,
+      });
+    }
+  });
+
+  test("does not detach the units of a foreign track on a failed delete", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const track = await createTrack(alice.token, "Alice track");
+    const unit = await createUnit(alice.token, "Alice unit");
+
+    const addRes = await addTrackUnit(alice.token, track.id, unit.id);
+    expect(addRes.status).toBe(201);
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}`, "DELETE", bob.token),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(404);
+
+    // The failed delete keeps the unit of Alice linked to her track.
+    expect(await getUnitTrackId(unit.id)).toBe(track.id);
+  });
+
   test("soft-deletes a primary track and leaves no primary track", async () => {
     const user = await signUp();
     const track = await createTrack(user.token, "Primary track");
@@ -601,6 +671,52 @@ describe("tracks", () => {
       second.id,
     ]);
     expect(listBody.units.map((unit) => unit.trackPosition)).toEqual([1, 2, 3]);
+  });
+
+  test("rejects a reorder request with duplicate unit ids with 400", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "My track");
+    const first = await createUnit(user.token, "First unit");
+    const second = await createUnit(user.token, "Second unit");
+
+    for (const unit of [first, second]) {
+      const res = await addTrackUnit(user.token, track.id, unit.id);
+      expect(res.status).toBe(201);
+    }
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/units`, "PATCH", user.token, {
+        unitIds: [second.id, first.id, second.id],
+      }),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(400);
+
+    // The rejected request changes no position.
+    const list = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/units`, "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(list.status).toBe(200);
+    const body = await list.json<TrackUnitsResponse>();
+    expect(body.units.map((unit) => unit.id)).toEqual([first.id, second.id]);
+  });
+
+  test("rejects a reorder request with more than 20 unit ids with 400", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "My track");
+    const unitIds = Array.from({ length: 21 }, () => crypto.randomUUID());
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/units`, "PATCH", user.token, {
+        unitIds,
+      }),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(400);
   });
 
   test("removes a unit from the track and keeps the unit alive", async () => {

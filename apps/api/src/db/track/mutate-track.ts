@@ -113,10 +113,18 @@ export async function softDeleteTrack(
       ),
     )
     .returning();
+  // The owner guard keeps the detach to the units of the requesting
+  // user, even when the remove statement changes no row.
   const detach = db
     .update(unit)
     .set({ trackId: null, trackPosition: null, updatedAt: new Date() })
-    .where(and(eq(unit.trackId, input.id), isNull(unit.deletedAt)));
+    .where(
+      and(
+        eq(unit.trackId, input.id),
+        eq(unit.userId, input.userId),
+        isNull(unit.deletedAt),
+      ),
+    );
   // Drizzle types a filtered UPDATE as an Omit of the builder, so the
   // cast to the batch tuple type is required.
   const statements = [
@@ -139,25 +147,22 @@ export type LinkedUnitRow = {
   trackPosition: number;
 };
 
-// Link one unit to one track. The position is the highest position of
-// the track plus one. The UPDATE keeps the track_id is null guard, so
-// a concurrent link of the same unit changes no row and returns
-// undefined.
+// Link one unit to one track. The UPDATE computes the new position
+// with a subquery, so two concurrent links never take the same
+// position. A concurrent link of the same unit changes no row.
 export async function linkTrackUnit(
   db: Db,
   input: LinkTrackUnitInput,
 ): Promise<LinkedUnitRow | undefined> {
-  const [maxRow] = await db
-    .select({ max: sql<number | null>`max(${unit.trackPosition})` })
-    .from(unit)
-    .where(and(eq(unit.trackId, input.trackId), isNull(unit.deletedAt)));
-  const position = Number(maxRow?.max ?? 0) + 1;
+  // The position is the highest active position of the track plus
+  // one, read inside the same statement that writes it.
+  const nextPosition = sql`coalesce((select max(${unit.trackPosition}) from ${unit} where ${unit.trackId} = ${input.trackId} and ${unit.deletedAt} is null), 0) + 1`;
 
   const [row] = await db
     .update(unit)
     .set({
       trackId: input.trackId,
-      trackPosition: position,
+      trackPosition: nextPosition,
       updatedAt: new Date(),
     })
     .where(and(eq(unit.id, input.unitId), isNull(unit.trackId)))

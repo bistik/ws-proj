@@ -114,19 +114,20 @@ export const AddTrackUnitInputSchema = z
   .openapi("AddTrackUnitInput");
 
 // Body of the reorder-units endpoint. The array holds every unit of
-// the track, in the new order.
+// the track, in the new order, with at most 20 unit ids.
 export const ReorderTrackUnitsInputSchema = z
   .object({
     unitIds: z
       .array(z.string())
+      .max(20)
       .openapi({
         example: [
           "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",
           "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
         ],
-      })
-      .openapi("ReorderTrackUnitsInput"),
-  });
+      }),
+  })
+  .openapi("ReorderTrackUnitsInput");
 
 // Path parameter of the remove-unit endpoint.
 export const UnitIdParamsSchema = z.object({
