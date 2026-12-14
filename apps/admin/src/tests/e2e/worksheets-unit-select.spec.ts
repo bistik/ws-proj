@@ -41,6 +41,16 @@ async function getWorksheet(context: BrowserContext, worksheetId: string) {
   return (await res.json()) as { title: string; unitId: string | null }
 }
 
+// Soft deletes one unit through the API with the session of the
+// context, so a test can load the edit page with a stale unit link.
+async function deleteUnit(context: BrowserContext, unitId: string) {
+  const res = await context.request.delete(
+    `${API_URL}/api/v1/units/${unitId}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(204)
+}
+
 // The edit page of one worksheet.
 function editUrl(worksheetId: string) {
   return `/worksheets/${worksheetId}/edit`
@@ -57,6 +67,12 @@ function unitSelect(page: Page) {
 // The submit button of the edit form.
 function submitButton(page: Page) {
   return page.getByRole('button', { name: /save/i })
+}
+
+// The title field of the edit form. The label is the accessible
+// name.
+function titleField(page: Page) {
+  return page.getByLabel(/title/i)
 }
 
 // Watches the POST requests the browser makes and records their
@@ -172,11 +188,7 @@ test('clears the unit link when the No unit option is saved', async ({
 }) => {
   await signUp(context, 'Unit Clear User')
   const unit = await createUnit(context, 'Clear Source Unit')
-  const worksheet = await createWorksheet(
-    context,
-    'Clear Worksheet',
-    unit.id,
-  )
+  const worksheet = await createWorksheet(context, 'Clear Worksheet', unit.id)
   const posts = await trackPostBodies(page)
 
   await page.goto(editUrl(worksheet.id))
@@ -190,4 +202,32 @@ test('clears the unit link when the No unit option is saved', async ({
 
   const stored = await getWorksheet(context, worksheet.id)
   expect(stored.unitId).toBeNull()
+})
+
+test('saves a title change when the linked unit was soft-deleted', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Deleted Unit User')
+  const unit = await createUnit(context, 'Soft Deleted Save Unit')
+  const worksheet = await createWorksheet(
+    context,
+    'Deleted Unit Worksheet',
+    unit.id,
+  )
+  await deleteUnit(context, unit.id)
+
+  await page.goto(editUrl(worksheet.id))
+  await waitForHydration(page)
+  await expect(unitSelect(page)).toHaveValue(unit.id)
+  await expect(
+    unitSelect(page).locator('option', { hasText: 'Deleted unit' }),
+  ).toHaveCount(1)
+  await titleField(page).fill('Deleted Unit Worksheet Renamed')
+  await submitButton(page).click()
+
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+  const stored = await getWorksheet(context, worksheet.id)
+  expect(stored.title).toBe('Deleted Unit Worksheet Renamed')
+  expect(stored.unitId).toBe(unit.id)
 })

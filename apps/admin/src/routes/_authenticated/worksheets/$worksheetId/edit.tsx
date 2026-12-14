@@ -37,8 +37,8 @@ const titleSchema = z
   .min(1, 'Enter a title.')
   .max(255, 'The title must be at most 255 characters.')
 
-// The edit form of a worksheet. The save action sends the title, the
-// publish flag, and the unit in one PATCH body.
+// The edit form of a worksheet. The save action sends the title and
+// the publish flag always, and the unit only when it changed.
 function WorksheetEditForm({
   worksheetId,
   worksheet,
@@ -50,13 +50,23 @@ function WorksheetEditForm({
 }) {
   const navigate = useNavigate()
 
+  // The unit the worksheet stores. The empty string means no unit.
+  // It maps to the No unit option.
+  const loadedUnitId = worksheet.unitId ?? ''
+  // The stored unit is missing from the loaded list when it was
+  // soft-deleted or falls beyond the 100-unit list cap. One extra
+  // option keeps the select showing the true state.
+  const staleUnitId =
+    worksheet.unitId !== null &&
+    !units.some((unit) => unit.id === worksheet.unitId)
+      ? worksheet.unitId
+      : null
+
   const form = useForm({
     defaultValues: {
       title: worksheet.title,
       isPublished: worksheet.isPublished,
-      // The empty string means no unit. It maps to the No unit
-      // option and to a null unitId in the PATCH body.
-      unitId: worksheet.unitId ?? '',
+      unitId: loadedUnitId,
     },
     onSubmit: async ({ value }) => {
       try {
@@ -65,7 +75,10 @@ function WorksheetEditForm({
             worksheetId,
             title: value.title,
             isPublished: value.isPublished,
-            unitId: value.unitId || null,
+            // Send the unit only when it changed. Undefined keeps
+            // the stored link, so a stale unitId is never resent.
+            unitId:
+              value.unitId === loadedUnitId ? undefined : value.unitId || null,
           },
         })
         if (result.status === 'not-found') {
@@ -153,7 +166,12 @@ function WorksheetEditForm({
               name="unit"
               className="border-input bg-background h-9 rounded-md border px-3"
               value={field.state.value}
-              onBlur={() => field.handleBlur()}
+              onBlur={(event) => {
+                // A change before hydration never reaches the form
+                // state. The blur syncs the select value as a catch.
+                field.handleChange(event.target.value)
+                field.handleBlur()
+              }}
               onChange={(event) => field.handleChange(event.target.value)}
             >
               <option value="">No unit</option>
@@ -162,6 +180,9 @@ function WorksheetEditForm({
                   {unit.title}
                 </option>
               ))}
+              {staleUnitId ? (
+                <option value={staleUnitId}>Deleted unit</option>
+              ) : null}
             </select>
           </div>
         )}
