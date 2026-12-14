@@ -8,6 +8,8 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { listUnits } from '@/server/units/list-units'
+import type { UnitWithWorksheets } from '@/server/units/list-units'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { updateWorksheet } from '@/server/worksheets/update-worksheet'
@@ -16,10 +18,13 @@ export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/edit',
 )({
   loader: async ({ params }) => {
-    const worksheet = await getWorksheet({
-      data: { worksheetId: params.worksheetId },
-    })
-    return { worksheet }
+    // Both calls run together, so the page opens without a second
+    // round trip. A null unit list leaves the form usable.
+    const [worksheet, units] = await Promise.all([
+      getWorksheet({ data: { worksheetId: params.worksheetId } }),
+      listUnits({ data: { page: 1, limit: 100, order: 'asc' } }),
+    ])
+    return { worksheet, units }
   },
   component: EditWorksheet,
 })
@@ -32,14 +37,16 @@ const titleSchema = z
   .min(1, 'Enter a title.')
   .max(255, 'The title must be at most 255 characters.')
 
-// The edit form of a worksheet. The save action sends the title and
-// the publish flag in one PATCH body.
+// The edit form of a worksheet. The save action sends the title, the
+// publish flag, and the unit in one PATCH body.
 function WorksheetEditForm({
   worksheetId,
   worksheet,
+  units,
 }: {
   worksheetId: string
   worksheet: Worksheet
+  units: UnitWithWorksheets[]
 }) {
   const navigate = useNavigate()
 
@@ -47,6 +54,9 @@ function WorksheetEditForm({
     defaultValues: {
       title: worksheet.title,
       isPublished: worksheet.isPublished,
+      // The empty string means no unit. It maps to the No unit
+      // option and to a null unitId in the PATCH body.
+      unitId: worksheet.unitId ?? '',
     },
     onSubmit: async ({ value }) => {
       try {
@@ -55,6 +65,7 @@ function WorksheetEditForm({
             worksheetId,
             title: value.title,
             isPublished: value.isPublished,
+            unitId: value.unitId || null,
           },
         })
         if (result.status === 'not-found') {
@@ -133,6 +144,28 @@ function WorksheetEditForm({
           )
         }}
       </form.Field>
+      <form.Field name="unitId">
+        {(field) => (
+          <div className="grid gap-2">
+            <Label htmlFor="unit">Unit</Label>
+            <select
+              id="unit"
+              name="unit"
+              className="border-input bg-background h-9 rounded-md border px-3"
+              value={field.state.value}
+              onBlur={() => field.handleBlur()}
+              onChange={(event) => field.handleChange(event.target.value)}
+            >
+              <option value="">No unit</option>
+              {units.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </form.Field>
       <form.Field name="isPublished">
         {(field) => (
           <div className="flex items-center gap-2">
@@ -169,7 +202,7 @@ function WorksheetEditForm({
 
 function EditWorksheet() {
   const { worksheetId } = Route.useParams()
-  const { worksheet } = Route.useLoaderData()
+  const { worksheet, units } = Route.useLoaderData()
 
   // The wording matches the worksheet view page for the same input.
   if (worksheet.status === 'not-found') {
@@ -200,6 +233,7 @@ function EditWorksheet() {
       <WorksheetEditForm
         worksheetId={worksheetId}
         worksheet={worksheet.worksheet}
+        units={units?.units ?? []}
       />
     </div>
   )
