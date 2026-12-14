@@ -96,6 +96,3 @@ export const BadgeListSchema = z
     total: z.number().int().min(0),
   })
   .openapi("BadgeList");
-
-// Type of one badge row in a JSON response.
-export type BadgeJson = z.infer<typeof BadgeSchema>;
