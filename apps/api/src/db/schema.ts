@@ -145,6 +145,38 @@ export const badgeEarning = sqliteTable(
   ],
 );
 
+// A track is an ordered list of units, like a table of contents. The
+// homepage of the mobile app shows the primary track. A null deleted_at
+// means the row is active.
+export const track = sqliteTable(
+  "track",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    isPrimary: integer("is_primary", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    index("track_user_id_created_at_idx").on(table.userId, table.createdAt),
+    // Only one active primary track per user. The partial index
+    // ignores soft-deleted rows.
+    uniqueIndex("track_user_id_is_primary_active_unique")
+      .on(table.userId)
+      .where(sql`${table.isPrimary} = 1 and ${table.deletedAt} is null`),
+  ],
+);
+
 // A unit groups worksheets of the same type. A null deleted_at means
 // the row is active.
 export const unit = sqliteTable(
@@ -155,6 +187,13 @@ export const unit = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // Optional link to a track. Null means the unit belongs to no
+    // track. The track delete detaches the units.
+    trackId: text("track_id").references(() => track.id, {
+      onDelete: "set null",
+    }),
+    // Order of the unit inside its track, like question.position.
+    trackPosition: integer("track_position"),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -163,7 +202,10 @@ export const unit = sqliteTable(
       .default(sql`(unixepoch())`),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
   },
-  (table) => [index("unit_user_id_created_at_idx").on(table.userId, table.createdAt)],
+  (table) => [
+    index("unit_user_id_created_at_idx").on(table.userId, table.createdAt),
+    index("unit_track_id_idx").on(table.trackId),
+  ],
 );
 
 // A worksheet belongs to one user. A null deleted_at means the row is active.
