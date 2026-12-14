@@ -91,6 +91,29 @@ export const account = sqliteTable(
   ],
 );
 
+// A badge is an award that a learner can earn. A null deleted_at means
+// the row is active.
+export const badge = sqliteTable(
+  "badge",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    // Image URL of the badge. The API accepts only http and https.
+    url: text("url").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [index("badge_user_id_created_at_idx").on(table.userId, table.createdAt)],
+);
+
 // A unit groups worksheets of the same type. A null deleted_at means
 // the row is active.
 export const unit = sqliteTable(
