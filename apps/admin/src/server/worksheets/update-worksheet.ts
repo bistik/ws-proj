@@ -6,12 +6,15 @@ import { parseJsonBody } from '@/lib/parse-json-body'
 
 import type { Worksheet } from './get-worksheet'
 
-// The fields the edit form sends. The form always sends both, so the
-// PATCH body is never empty.
+// The fields the edit form sends. The form always sends the title
+// and the publish flag, so the PATCH body is never empty. The unit
+// goes in the body only when it changed. Null clears the link.
+// Undefined changes nothing.
 export type UpdateWorksheetInput = {
   worksheetId: string
   title: string
   isPublished: boolean
+  unitId?: string | null
 }
 
 // The outcome of one update attempt. Message holds the API error
@@ -23,8 +26,9 @@ export type UpdateWorksheetResult =
   | { status: 'error'; message: string | null }
 
 // Server only. Forwards the incoming cookie header to the API and
-// patches the title and the publish flag of one worksheet. A 404
-// maps to the not-found status, like getWorksheet does.
+// patches the title and the publish flag of one worksheet. It sends
+// the unit only when the form changed it. A 404 maps to the
+// not-found status, like getWorksheet does.
 export const updateWorksheet = createServerFn({ method: 'POST' })
   .validator((input: UpdateWorksheetInput) => input)
   .handler(async ({ data }): Promise<UpdateWorksheetResult> => {
@@ -42,6 +46,10 @@ export const updateWorksheet = createServerFn({ method: 'POST' })
           body: JSON.stringify({
             title: data.title,
             isPublished: data.isPublished,
+            // Undefined drops the key, so the API keeps the stored
+            // unit. This covers a stale unitId of a soft-deleted
+            // unit.
+            ...(data.unitId !== undefined ? { unitId: data.unitId } : {}),
           }),
         },
       )

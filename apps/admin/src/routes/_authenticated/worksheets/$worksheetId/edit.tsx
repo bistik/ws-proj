@@ -8,6 +8,8 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { listUnits } from '@/server/units/list-units'
+import type { UnitWithWorksheets } from '@/server/units/list-units'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { updateWorksheet } from '@/server/worksheets/update-worksheet'
@@ -16,10 +18,13 @@ export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/edit',
 )({
   loader: async ({ params }) => {
-    const worksheet = await getWorksheet({
-      data: { worksheetId: params.worksheetId },
-    })
-    return { worksheet }
+    // Both calls run together, so the page opens without a second
+    // round trip. A null unit list leaves the form usable.
+    const [worksheet, units] = await Promise.all([
+      getWorksheet({ data: { worksheetId: params.worksheetId } }),
+      listUnits({ data: { page: 1, limit: 100, order: 'asc' } }),
+    ])
+    return { worksheet, units }
   },
   component: EditWorksheet,
 })
@@ -33,20 +38,35 @@ const titleSchema = z
   .max(255, 'The title must be at most 255 characters.')
 
 // The edit form of a worksheet. The save action sends the title and
-// the publish flag in one PATCH body.
+// the publish flag always, and the unit only when it changed.
 function WorksheetEditForm({
   worksheetId,
   worksheet,
+  units,
 }: {
   worksheetId: string
   worksheet: Worksheet
+  units: UnitWithWorksheets[]
 }) {
   const navigate = useNavigate()
+
+  // The unit the worksheet stores. The empty string means no unit.
+  // It maps to the No unit option.
+  const loadedUnitId = worksheet.unitId ?? ''
+  // The stored unit is missing from the loaded list when it was
+  // soft-deleted or falls beyond the 100-unit list cap. One extra
+  // option keeps the select showing the true state.
+  const staleUnitId =
+    worksheet.unitId !== null &&
+    !units.some((unit) => unit.id === worksheet.unitId)
+      ? worksheet.unitId
+      : null
 
   const form = useForm({
     defaultValues: {
       title: worksheet.title,
       isPublished: worksheet.isPublished,
+      unitId: loadedUnitId,
     },
     onSubmit: async ({ value }) => {
       try {
@@ -55,6 +75,10 @@ function WorksheetEditForm({
             worksheetId,
             title: value.title,
             isPublished: value.isPublished,
+            // Send the unit only when it changed. Undefined keeps
+            // the stored link, so a stale unitId is never resent.
+            unitId:
+              value.unitId === loadedUnitId ? undefined : value.unitId || null,
           },
         })
         if (result.status === 'not-found') {
@@ -133,6 +157,36 @@ function WorksheetEditForm({
           )
         }}
       </form.Field>
+      <form.Field name="unitId">
+        {(field) => (
+          <div className="grid gap-2">
+            <Label htmlFor="unit">Unit</Label>
+            <select
+              id="unit"
+              name="unit"
+              className="border-input bg-background h-9 rounded-md border px-3"
+              value={field.state.value}
+              onBlur={(event) => {
+                // A change before hydration never reaches the form
+                // state. The blur syncs the select value as a catch.
+                field.handleChange(event.target.value)
+                field.handleBlur()
+              }}
+              onChange={(event) => field.handleChange(event.target.value)}
+            >
+              <option value="">No unit</option>
+              {units.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.title}
+                </option>
+              ))}
+              {staleUnitId ? (
+                <option value={staleUnitId}>Deleted unit</option>
+              ) : null}
+            </select>
+          </div>
+        )}
+      </form.Field>
       <form.Field name="isPublished">
         {(field) => (
           <div className="flex items-center gap-2">
@@ -169,7 +223,7 @@ function WorksheetEditForm({
 
 function EditWorksheet() {
   const { worksheetId } = Route.useParams()
-  const { worksheet } = Route.useLoaderData()
+  const { worksheet, units } = Route.useLoaderData()
 
   // The wording matches the worksheet view page for the same input.
   if (worksheet.status === 'not-found') {
@@ -200,6 +254,7 @@ function EditWorksheet() {
       <WorksheetEditForm
         worksheetId={worksheetId}
         worksheet={worksheet.worksheet}
+        units={units?.units ?? []}
       />
     </div>
   )
