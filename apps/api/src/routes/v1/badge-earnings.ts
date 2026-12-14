@@ -104,8 +104,8 @@ const summaryRoute = createRoute({
   summary: "Summarize the earned badges of the authenticated user",
   description:
     "One row per badge with the count and the first and last earn " +
-    "time. asc lists the badge with the newest last earn first, desc " +
-    "the oldest first. The order breaks ties with the badge id. A " +
+    "time. asc lists the badge with the oldest last earn first, desc " +
+    "the newest first. The order breaks ties with the badge id. A " +
     "soft-deleted badge stays in the summary, because the learner " +
     "earned it.",
   security,

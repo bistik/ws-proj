@@ -294,22 +294,23 @@ describe("badge earnings", () => {
     expect(body.limit).toBe(10);
     expect(body.total).toBe(2);
     expect(body.badges).toHaveLength(2);
-    // Gold star has the last earn at t3, so it comes first in asc.
+    // Silver star has the oldest last earn at t2, so it comes first
+    // in asc.
     expect(body.badges[0]).toEqual({
-      id: gold.id,
-      title: "Gold star",
-      url: "https://example.com/gold.png",
-      count: 2,
-      firstEarnedAt: iso(t1),
-      lastEarnedAt: iso(t3),
-    });
-    expect(body.badges[1]).toEqual({
       id: silver.id,
       title: "Silver star",
       url: "https://example.com/silver.png",
       count: 1,
       firstEarnedAt: iso(t2),
       lastEarnedAt: iso(t2),
+    });
+    expect(body.badges[1]).toEqual({
+      id: gold.id,
+      title: "Gold star",
+      url: "https://example.com/gold.png",
+      count: 2,
+      firstEarnedAt: iso(t1),
+      lastEarnedAt: iso(t3),
     });
 
     const desc = await app.request(
@@ -319,7 +320,7 @@ describe("badge earnings", () => {
     );
     expect(desc.status).toBe(200);
     const descBody = await desc.json<SummaryResponse>();
-    expect(descBody.badges.map((row) => row.id)).toEqual([silver.id, gold.id]);
+    expect(descBody.badges.map((row) => row.id)).toEqual([gold.id, silver.id]);
   });
 
   test("breaks the summary order ties with the badgeId", async () => {

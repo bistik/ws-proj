@@ -88,13 +88,13 @@ export async function summarizeBadgeEarnings(
 ): Promise<{ rows: BadgeEarningSummaryRow[]; total: number }> {
   const filter = eq(badgeEarning.userId, userId);
 
-  // asc lists the badge with the newest last earn first, desc the
-  // oldest first. Break order ties with the badge id in the direction
+  // asc lists the badge with the oldest last earn first, desc the
+  // newest first. Break order ties with the badge id in the direction
   // of the order.
   const orderBy =
     options.order === "asc"
-      ? [sql`max(${badgeEarning.earnedAt}) desc`, asc(badge.id)]
-      : [sql`max(${badgeEarning.earnedAt}) asc`, desc(badge.id)];
+      ? [sql`max(${badgeEarning.earnedAt}) asc`, asc(badge.id)]
+      : [sql`max(${badgeEarning.earnedAt}) desc`, desc(badge.id)];
 
   const [rows, [countRow]] = await Promise.all([
     db

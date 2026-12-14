@@ -63,7 +63,7 @@ export const BadgeEarningSummaryQuerySchema = z.object({
     .default("desc")
     .openapi({
       example: "desc",
-      description: "Sort order. asc lists the newest last earn first.",
+      description: "Sort order by last earn time.",
     }),
 });
 
