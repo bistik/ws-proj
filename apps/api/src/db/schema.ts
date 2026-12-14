@@ -114,6 +114,37 @@ export const badge = sqliteTable(
   (table) => [index("badge_user_id_created_at_idx").on(table.userId, table.createdAt)],
 );
 
+// One earned badge instance of one learner. One row is one earn event.
+// There is no count column: the count of a badge is COUNT(*) grouped by
+// badge_id at read time. The badge delete is soft, so these rows
+// survive it.
+export const badgeEarning = sqliteTable(
+  "badge_earning",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    badgeId: text("badge_id")
+      .notNull()
+      .references(() => badge.id),
+    // Null means the badge was awarded without a worksheet completion.
+    worksheetSubmissionId: text("worksheet_submission_id").references(
+      () => worksheetSubmissions.id,
+      { onDelete: "set null" },
+    ),
+    earnedAt: integer("earned_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    // The grouped count reads by user and badge.
+    index("badge_earning_user_id_badge_id_idx").on(table.userId, table.badgeId),
+    // The history list reads by user and earn time.
+    index("badge_earning_user_id_earned_at_idx").on(table.userId, table.earnedAt),
+  ],
+);
+
 // A unit groups worksheets of the same type. A null deleted_at means
 // the row is active.
 export const unit = sqliteTable(

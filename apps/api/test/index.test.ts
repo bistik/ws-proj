@@ -199,6 +199,8 @@ describe("documentation", () => {
       "/api/v1/worksheets/{worksheetId}/submissions/{id}",
       "/api/v1/worksheets/{worksheetId}/submissions/{id}/questions/{questionId}",
       "/api/v1/worksheets/{worksheetId}/submissions/{id}/submit",
+      "/api/v1/badge-earnings",
+      "/api/v1/badge-earnings/summary",
     ]);
     expect(Object.keys(spec.components.securitySchemes)).toEqual(
       expect.arrayContaining(["bearerAuth", "cookieAuth"]),

@@ -6,10 +6,11 @@
  * src/routes/v2, and lives side by side with this one. A client can
  * stay on version 1 while version 2 is built.
  *
- * Every endpoint of version 1 lives under /worksheets, /units, or
- * /badges: the worksheets resource, the questions sub-resource, the
- * submissions sub-resource, the units resource, and the badges
- * resource. The session middleware in
+ * Every endpoint of version 1 lives under /worksheets, /units,
+ * /badges, or /badge-earnings: the worksheets resource, the questions
+ * sub-resource, the submissions sub-resource, the units resource, the
+ * badges resource, and the badge-earnings resource. The session
+ * middleware in
  * session.ts runs once for all routers. It stores the user id and the
  * Drizzle instance in the Hono context. A request to any other path
  * under /api/v1 matches no route and no middleware, so it answers
@@ -17,6 +18,7 @@
  */
 
 import { OpenAPIHono } from "@hono/zod-openapi";
+import badgeEarningsRoutes from "./badge-earnings";
 import badgesRoutes from "./badges";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
@@ -32,6 +34,7 @@ const v1Routes = new OpenAPIHono<Env>();
 v1Routes.use("/worksheets/*", requireSession);
 v1Routes.use("/units/*", requireSession);
 v1Routes.use("/badges/*", requireSession);
+v1Routes.use("/badge-earnings/*", requireSession);
 
 // Worksheets REST endpoints. Served at /api/v1/worksheets.
 v1Routes.route("/worksheets", worksheetsRoutes);
@@ -53,5 +56,10 @@ v1Routes.route("/", questionsRoutes);
 // {worksheetId}/submissions. They are zod-openapi routes too, so the
 // OpenAPI document shows them beside the questions paths.
 v1Routes.route("/", submissionsRoutes);
+
+// Badge-earnings REST endpoints. Served at /api/v1/badge-earnings.
+// They are zod-openapi routes, so the OpenAPI document at
+// /api/openapi.json shows them beside the badges paths.
+v1Routes.route("/badge-earnings", badgeEarningsRoutes);
 
 export default v1Routes;
