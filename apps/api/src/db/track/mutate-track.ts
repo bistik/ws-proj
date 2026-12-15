@@ -148,8 +148,8 @@ export type LinkedUnitRow = {
 };
 
 // Link one unit to one track. The UPDATE computes the new position
-// with a subquery, so two concurrent links never take the same
-// position. A concurrent link of the same unit changes no row.
+// with a subquery. A concurrent link of the same unit changes no row.
+// Concurrent links to different units can still take the same position.
 export async function linkTrackUnit(
   db: Db,
   input: LinkTrackUnitInput,

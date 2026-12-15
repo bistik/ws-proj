@@ -8,6 +8,7 @@ export type Unit = {
   id: string
   title: string
   userId: string
+  trackId: string | null
   createdAt: string
   updatedAt: string
 }

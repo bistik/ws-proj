@@ -71,7 +71,10 @@ function UnitDetail() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-4 text-4xl font-bold">{unit.unit.title}</h1>
+      <h1 className="text-4xl font-bold">{unit.unit.title}</h1>
+      <p className="mt-2 mb-4 text-sm text-neutral-500">
+        Track: {unit.unit.trackTitle ?? 'No track'}
+      </p>
       <table className="w-full text-left text-sm">
         <thead>
           <tr>

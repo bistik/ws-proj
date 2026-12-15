@@ -7,7 +7,7 @@
  * soft-deleted, or owned by another user.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { unit } from "../schema";
 import type { Db } from "../db";
 import type { UnitRow } from "./get-unit";
@@ -30,18 +30,40 @@ export async function insertUnit(
 export type UpdateUnitInput = {
   id: string;
   userId: string;
-  title: string;
+  title?: string;
+  // Null removes the track link. Undefined changes nothing.
+  trackId?: string | null;
 };
 
-// Update the title of one active unit of one owner. The title is the
-// only mutable field, so the input requires it.
+// Update the title and track of one active unit of one owner. A new
+// track appends the unit to the end of that track.
 export async function updateUnit(
   db: Db,
   input: UpdateUnitInput,
 ): Promise<UnitRow | undefined> {
+  const patch: {
+    updatedAt: Date;
+    title?: string;
+    trackId?: string | null;
+    trackPosition?: number | null | SQL;
+  } = { updatedAt: new Date() };
+  if (input.title !== undefined) {
+    patch.title = input.title;
+  }
+  if (input.trackId !== undefined) {
+    if (input.trackId === null) {
+      patch.trackId = null;
+      patch.trackPosition = null;
+    } else {
+      patch.trackId = input.trackId;
+      // Keep the position when the track is unchanged.
+      patch.trackPosition = sql`case when ${unit.trackId} = ${input.trackId} then ${unit.trackPosition} else coalesce((select max(${unit.trackPosition}) from ${unit} where ${unit.trackId} = ${input.trackId} and ${unit.deletedAt} is null), 0) + 1 end`;
+    }
+  }
+
   const [row] = await db
     .update(unit)
-    .set({ title: input.title, updatedAt: new Date() })
+    .set(patch)
     .where(
       and(
         eq(unit.id, input.id),

@@ -12,9 +12,25 @@ type Unit = {
   id: string;
   title: string;
   userId: string;
+  trackId: string | null;
   createdAt: string;
   updatedAt: string;
 };
+
+// Shape of one track in the API responses.
+type Track = {
+  id: string;
+  title: string;
+};
+
+// Shape of one unit row in the track units list.
+type TrackUnit = {
+  id: string;
+  trackPosition: number;
+};
+
+// Shape of the track units list response.
+type TrackUnitsResponse = { units: TrackUnit[] };
 
 // Shape of one row of the list response.
 type UnitRow = Unit & { worksheetCount: number };
@@ -77,6 +93,30 @@ async function createUnit(token: string, title: string) {
   );
   expect(res.status, "POST /api/v1/units must create the unit").toBe(201);
   return res.json<Unit>();
+}
+
+// Create one track for the given user. Return the response body.
+async function createTrack(token: string, title: string) {
+  const res = await app.request(
+    authRequest("/api/v1/tracks", "POST", token, { title }),
+    undefined,
+    env,
+  );
+  expect(res.status, "POST /api/v1/tracks must create the track").toBe(201);
+  return res.json<Track>();
+}
+
+// Return the ordered units of one track for the given user.
+async function getTrackUnits(token: string, trackId: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/tracks/${trackId}/units`, "GET", token),
+    undefined,
+    env,
+  );
+  expect(res.status, "GET /api/v1/tracks/:id/units must return the units").toBe(
+    200,
+  );
+  return res.json<TrackUnitsResponse>();
 }
 
 // Create one worksheet for the given user. Return the response body.
@@ -360,7 +400,7 @@ describe("units", () => {
     expect(body.title).toBe("New title");
   });
 
-  test("rejects an update without a title or with an empty title", async () => {
+  test("rejects an update without a field or with an empty title", async () => {
     const user = await signUp();
     const unit = await createUnit(user.token, "My unit");
 
@@ -374,6 +414,189 @@ describe("units", () => {
       );
       expect(res.status, JSON.stringify(body)).toBe(400);
     }
+  });
+
+  test("rejects an update with an unknown, deleted, or foreign track with 400", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const unit = await createUnit(alice.token, "Alice unit");
+    const deletedTrack = await createTrack(alice.token, "Deleted track");
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/tracks/${deletedTrack.id}`, "DELETE", alice.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+    const foreignTrack = await createTrack(bob.token, "Bob track");
+
+    const cases = [
+      crypto.randomUUID(),
+      deletedTrack.id,
+      foreignTrack.id,
+    ];
+
+    for (const trackId of cases) {
+      const res = await app.request(
+        authRequest(`/api/v1/units/${unit.id}`, "PATCH", alice.token, {
+          trackId,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status, trackId).toBe(400);
+      expect(res.headers.get("content-type")).toContain("application/json");
+    }
+  });
+
+  test("links a unit to a track and appends it at the end", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "My track");
+    const first = await createUnit(user.token, "First unit");
+    const second = await createUnit(user.token, "Second unit");
+
+    for (const unit of [first, second]) {
+      const res = await app.request(
+        authRequest(`/api/v1/units/${unit.id}`, "PATCH", user.token, {
+          trackId: track.id,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json<Unit>();
+      expect(body.trackId).toBe(track.id);
+    }
+
+    const body = await getTrackUnits(user.token, track.id);
+    expect(body.units.map((unit) => unit.id)).toEqual([first.id, second.id]);
+    expect(body.units.map((unit) => unit.trackPosition)).toEqual([1, 2]);
+  });
+
+  test("moves a unit from one track to the end of another track", async () => {
+    const user = await signUp();
+    const sourceTrack = await createTrack(user.token, "Source track");
+    const targetTrack = await createTrack(user.token, "Target track");
+    const moved = await createUnit(user.token, "Moved unit");
+    const resident = await createUnit(user.token, "Resident unit");
+
+    const firstRes = await app.request(
+      authRequest(`/api/v1/units/${moved.id}`, "PATCH", user.token, {
+        trackId: sourceTrack.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(firstRes.status).toBe(200);
+    const secondRes = await app.request(
+      authRequest(`/api/v1/units/${resident.id}`, "PATCH", user.token, {
+        trackId: targetTrack.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(secondRes.status).toBe(200);
+
+    const moveRes = await app.request(
+      authRequest(`/api/v1/units/${moved.id}`, "PATCH", user.token, {
+        trackId: targetTrack.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(moveRes.status).toBe(200);
+    const movedBody = await moveRes.json<Unit>();
+    expect(movedBody.trackId).toBe(targetTrack.id);
+
+    const sourceBody = await getTrackUnits(user.token, sourceTrack.id);
+    expect(sourceBody.units).toEqual([]);
+    const targetBody = await getTrackUnits(user.token, targetTrack.id);
+    expect(targetBody.units.map((unit) => unit.id)).toEqual([
+      resident.id,
+      moved.id,
+    ]);
+    expect(targetBody.units.map((unit) => unit.trackPosition)).toEqual([1, 2]);
+  });
+
+  test("keeps the track position when the update sends the same trackId", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "My track");
+    const first = await createUnit(user.token, "First unit");
+    const second = await createUnit(user.token, "Second unit");
+
+    for (const unit of [first, second]) {
+      const res = await app.request(
+        authRequest(`/api/v1/units/${unit.id}`, "PATCH", user.token, {
+          trackId: track.id,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const sameRes = await app.request(
+      authRequest(`/api/v1/units/${first.id}`, "PATCH", user.token, {
+        trackId: track.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(sameRes.status).toBe(200);
+
+    const body = await getTrackUnits(user.token, track.id);
+    expect(body.units.map((unit) => unit.id)).toEqual([first.id, second.id]);
+    expect(body.units.map((unit) => unit.trackPosition)).toEqual([1, 2]);
+  });
+
+  test("clears the track link and the position with a null trackId", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "My track");
+    const unit = await createUnit(user.token, "My unit");
+    const linkRes = await app.request(
+      authRequest(`/api/v1/units/${unit.id}`, "PATCH", user.token, {
+        trackId: track.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(linkRes.status).toBe(200);
+
+    const res = await app.request(
+      authRequest(`/api/v1/units/${unit.id}`, "PATCH", user.token, {
+        trackId: null,
+      }),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json<Unit>();
+    expect(body.trackId).toBeNull();
+
+    const row = await env.DB.prepare(
+      "SELECT track_position as trackPosition FROM unit WHERE id = ?",
+    )
+      .bind(unit.id)
+      .first<{ trackPosition: number | null }>();
+    expect(row?.trackPosition).toBeNull();
+    const trackBody = await getTrackUnits(user.token, track.id);
+    expect(trackBody.units).toEqual([]);
+  });
+
+  test("returns 404 for a missing unit with an invalid trackId", async () => {
+    const user = await signUp();
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/units/${crypto.randomUUID()}`,
+        "PATCH",
+        user.token,
+        { trackId: crypto.randomUUID() },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
   });
 
   test("hides an update of a unit of a different user with 404", async () => {
