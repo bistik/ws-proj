@@ -1,13 +1,16 @@
+import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
-import { Link } from "expo-router";
+import { useAuth } from "@/utils/authContext";
 import { StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export default function Index() {
+export default function Login() {
+  const authContext = useAuth();
+
   return (
     <SafeAreaView style={styles.container}>
-      <AppText>User index</AppText>
-      <Link href="/">Home</Link>
+      <AppText>Login screen</AppText>
+      <AppButton title="Login" onPress={authContext.login} />
     </SafeAreaView>
   );
 }
