@@ -236,7 +236,7 @@ test('opens the edit placeholder from the Edit menu item', async ({
   ).toBeVisible()
 })
 
-test('opens the add placeholder from the Add track link', async ({
+test('opens the add form from the Add track link', async ({
   context,
   page,
 }) => {
@@ -251,9 +251,13 @@ test('opens the add placeholder from the Add track link', async ({
 
   await expect(page).toHaveURL(/\/tracks\/new$/)
   await expect(page.getByRole('heading', { name: 'Add track' })).toBeVisible()
+  await expect(page.getByLabel(/title/i)).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Create track' }),
+  ).toBeVisible()
   await expect(
     page.getByText('Track creation is not implemented yet.'),
-  ).toBeVisible()
+  ).toHaveCount(0)
 })
 
 test('shows the empty state when the user has no tracks', async ({
