@@ -2,12 +2,19 @@ import { Pressable, PressableProps, StyleSheet, Text } from "react-native";
 
 type ButtonProps = PressableProps & {
   title: string;
-  onPress?: () => void;
 };
 
-export function AppButton({ title, onPress, ...rest }: ButtonProps) {
+export function AppButton({ title, style, ...rest }: ButtonProps) {
   return (
-    <Pressable style={styles.buttonStyle} onPress={onPress} {...rest}>
+    <Pressable
+      accessibilityRole="button"
+      style={(state) => [
+        styles.buttonStyle,
+        typeof style === "function" ? style(state) : style,
+        state.pressed ? styles.pressedStyle : undefined,
+      ]}
+      {...rest}
+    >
       <Text style={styles.defaultText}>{title}</Text>
     </Pressable>
   );
@@ -21,6 +28,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: "solid",
     borderRadius: 12,
+  },
+  pressedStyle: {
+    opacity: 0.7,
   },
   defaultText: {
     fontSize: 20,

@@ -3,8 +3,9 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { LogBox } from "react-native";
 
-// Known SDK 58 bug: NativeTabs dispatches PRELOAD when the tabs
-// group mounts mid-session (expo/expo#51726). Remove after a fix.
+// Known SDK 58 bug: NativeTabs dispatches PRELOAD and
+// ROUTE_NAMES_CHANGED when the tabs group mounts mid-session
+// (expo/expo#51726). Remove after a fix.
 LogBox.ignoreLogs([/^The action '(PRELOAD|ROUTE_NAMES_CHANGED)'/]);
 
 export default function RootLayout() {

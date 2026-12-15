@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { createContext, PropsWithChildren, useContext, useState } from "react";
 
 type AuthState = {
@@ -19,16 +18,13 @@ export function useAuth(): AuthState {
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
-  const router = useRouter();
 
   const login = () => {
     setIsLoggedIn(true);
-    router.replace("/");
   };
 
   const logout = () => {
     setIsLoggedIn(false);
-    router.replace("/login");
   };
 
   return (
