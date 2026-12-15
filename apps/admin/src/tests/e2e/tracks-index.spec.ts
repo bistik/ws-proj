@@ -70,7 +70,7 @@ function trackRow(page: Page, title: string) {
 
 // Asserts that the page is the view placeholder of one track.
 async function expectViewPlaceholder(page: Page, trackId: string) {
-  await expect(page).toHaveURL(new RegExp(`/tracks/${trackId}$`))
+  await expect(page).toHaveURL(new RegExp(`${viewUrl(trackId)}$`))
   await expect(page.getByRole('heading', { name: 'View track' })).toBeVisible()
   await expect(
     page.getByText('The track view is not implemented yet.'),
@@ -98,10 +98,7 @@ test('navigates to /tracks from the navbar link', async ({ context, page }) => {
   await signUp(context, 'Tracks Nav User')
 
   await page.goto('/dashboard')
-  await page
-    .getByRole('banner')
-    .getByRole('link', { name: 'Tracks' })
-    .click()
+  await page.getByRole('banner').getByRole('link', { name: 'Tracks' }).click()
 
   await expect(page).toHaveURL(/\/tracks$/)
   await expect(page.getByRole('heading', { name: 'Tracks' })).toBeVisible()
@@ -132,7 +129,9 @@ test('lists the tracks of the user in a table', async ({ context, page }) => {
     table.getByRole('columnheader', { name: /actions/i }),
   ).toBeVisible()
   await expect(table.getByRole('cell', { name: 'Algebra Track' })).toBeVisible()
-  await expect(table.getByRole('cell', { name: 'Geometry Track' })).toBeVisible()
+  await expect(
+    table.getByRole('cell', { name: 'Geometry Track' }),
+  ).toBeVisible()
 })
 
 test('shows the unit count and the created date of each row', async ({
@@ -230,7 +229,7 @@ test('opens the edit placeholder from the Edit menu item', async ({
   await waitForHydration(page, editItem)
   await editItem.click()
 
-  await expect(page).toHaveURL(new RegExp(`/tracks/${track.id}/edit$`))
+  await expect(page).toHaveURL(new RegExp(`${editUrl(track.id)}$`))
   await expect(page.getByRole('heading', { name: 'Edit track' })).toBeVisible()
   await expect(
     page.getByText('Track editing is not implemented yet.'),
@@ -289,7 +288,5 @@ test('shows only the tracks of the signed-in user', async ({
 
   const table = page.getByRole('table')
   await expect(table.getByRole('cell', { name: 'Owned Track' })).toBeVisible()
-  await expect(
-    table.getByRole('cell', { name: 'Foreign Track' }),
-  ).toBeHidden()
+  await expect(table.getByRole('cell', { name: 'Foreign Track' })).toBeHidden()
 })
