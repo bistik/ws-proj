@@ -10,12 +10,19 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getUnit } from '@/server/units/get-unit'
 import type { Unit } from '@/server/units/list-units'
+import { listTracks } from '@/server/tracks/list-tracks'
+import type { TrackWithUnits } from '@/server/tracks/list-tracks'
 import { updateUnit } from '@/server/units/update-unit'
 
 export const Route = createFileRoute('/_authenticated/units/$unitId/edit')({
   loader: async ({ params }) => {
-    const unit = await getUnit({ data: { unitId: params.unitId } })
-    return { unit }
+    // Both calls run together, so the page opens without a second
+    // round trip. A null track list leaves the form usable.
+    const [unit, tracks] = await Promise.all([
+      getUnit({ data: { unitId: params.unitId } }),
+      listTracks({ data: { page: 1, limit: 100, order: 'asc' } }),
+    ])
+    return { unit, tracks }
   },
   component: EditUnit,
 })
@@ -28,19 +35,48 @@ const titleSchema = z
   .min(1, 'Enter a title.')
   .max(200, 'The title must be at most 200 characters.')
 
-// The edit form of a unit. The save action sends the title in one
-// PATCH body.
-function UnitEditForm({ unitId, unit }: { unitId: string; unit: Unit }) {
+// The edit form of a unit. The save action sends the title always
+// and the track only when it changed.
+function UnitEditForm({
+  unitId,
+  unit,
+  tracks,
+}: {
+  unitId: string
+  unit: Unit
+  tracks: TrackWithUnits[]
+}) {
   const navigate = useNavigate()
+
+  // The track the unit stores. The empty string means no track. It
+  // maps to the No track option.
+  const loadedTrackId = unit.trackId ?? ''
+  // The stored track is missing from the loaded list when it was
+  // soft-deleted or falls beyond the 100-track list cap. One extra
+  // option keeps the select showing the true state.
+  const staleTrackId =
+    unit.trackId !== null &&
+    !tracks.some((track) => track.id === unit.trackId)
+      ? unit.trackId
+      : null
 
   const form = useForm({
     defaultValues: {
       title: unit.title,
+      trackId: loadedTrackId,
     },
     onSubmit: async ({ value }) => {
       try {
         const result = await updateUnit({
-          data: { unitId, title: value.title },
+          data: {
+            unitId,
+            title: value.title,
+            // Send the track only when it changed. Omit the key
+            // otherwise, so a stale trackId is never resent.
+            ...(value.trackId === loadedTrackId
+              ? {}
+              : { trackId: value.trackId || null }),
+          },
         })
         if (result.status === 'not-found') {
           // The unit was deleted while the form was open. The list
@@ -113,6 +149,36 @@ function UnitEditForm({ unitId, unit }: { unitId: string; unit: Unit }) {
           )
         }}
       </form.Field>
+      <form.Field name="trackId">
+        {(field) => (
+          <div className="grid gap-2">
+            <Label htmlFor="track">Track</Label>
+            <select
+              id="track"
+              name="track"
+              className="border-input bg-background h-9 rounded-md border px-3"
+              value={field.state.value}
+              onBlur={(event) => {
+                // A change before hydration never reaches the form
+                // state. The blur syncs the select value as a catch.
+                field.handleChange(event.target.value)
+                field.handleBlur()
+              }}
+              onChange={(event) => field.handleChange(event.target.value)}
+            >
+              <option value="">No track</option>
+              {tracks.map((track) => (
+                <option key={track.id} value={track.id}>
+                  {track.title}
+                </option>
+              ))}
+              {staleTrackId ? (
+                <option value={staleTrackId}>Deleted track</option>
+              ) : null}
+            </select>
+          </div>
+        )}
+      </form.Field>
       {/* form.Subscribe gives the submit state, so the page needs no
       local state for it. */}
       <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -134,7 +200,7 @@ function UnitEditForm({ unitId, unit }: { unitId: string; unit: Unit }) {
 
 function EditUnit() {
   const { unitId } = Route.useParams()
-  const { unit } = Route.useLoaderData()
+  const { unit, tracks } = Route.useLoaderData()
 
   // The wording matches the worksheet edit page for the same input.
   if (unit.status === 'not-found') {
@@ -162,7 +228,11 @@ function EditUnit() {
   return (
     <div className="p-8">
       <h1 className="text-4xl font-bold">Edit unit</h1>
-      <UnitEditForm unitId={unitId} unit={unit.unit} />
+      <UnitEditForm
+        unitId={unitId}
+        unit={unit.unit}
+        tracks={tracks?.tracks ?? []}
+      />
     </div>
   )
 }

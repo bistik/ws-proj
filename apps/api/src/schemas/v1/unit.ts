@@ -14,8 +14,8 @@
 
 import { z } from "@hono/zod-openapi";
 
-// Title in a request body for create and update. Whitespace only fails
-// validation with 400, not with a database error.
+// Title in a create request body. Whitespace only fails validation
+// with 400, not with a database error.
 export const UnitTitleInputSchema = z
   .object({
     title: z
@@ -26,6 +26,33 @@ export const UnitTitleInputSchema = z
       .openapi({ example: "My unit" }),
   })
   .openapi("UnitTitleInput");
+
+// Body of the unit update endpoint. Title and track are each
+// optional. At least one field must be present.
+export const UpdateUnitInputSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .openapi({ example: "My unit" }),
+    trackId: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({
+        example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b",
+        description:
+          "Assigns the unit to an active track of the same user. Null " +
+          "removes the assignment.",
+      }),
+  })
+  .refine((body) => body.title !== undefined || body.trackId !== undefined, {
+    message: "At least one of title and trackId is required",
+  })
+  .openapi("UpdateUnitInput");
 
 // Query parameters of the list endpoint.
 export const UnitListQuerySchema = z.object({
@@ -58,6 +85,14 @@ export const UnitSchema = z
     id: z.string().openapi({ example: "c4d0e1f2-9d22-8b3c-af50-2b3c4d5e6f70" }),
     title: z.string().openapi({ example: "My unit" }),
     userId: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    trackId: z
+      .string()
+      .nullable()
+      .openapi({
+        example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b",
+        description:
+          "Track of the unit. Null means the unit belongs to no track.",
+      }),
     createdAt: z.string().openapi({ format: "date-time" }),
     updatedAt: z.string().openapi({ format: "date-time" }),
   })

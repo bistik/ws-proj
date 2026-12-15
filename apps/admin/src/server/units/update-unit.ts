@@ -9,6 +9,8 @@ import type { Unit } from './list-units'
 export type UpdateUnitInput = {
   unitId: string
   title: string
+  // Null clears the track link. Undefined changes nothing.
+  trackId?: string | null
 }
 
 // The outcome of one update attempt. Message holds the API error
@@ -20,8 +22,8 @@ export type UpdateUnitResult =
   | { status: 'error'; message: string | null }
 
 // Server only. Forwards the incoming cookie header to the API and
-// patches the title of one unit. A 404 maps to the not-found
-// status, like getUnit does.
+// patches one unit. It sends the track only when the form changed it.
+// A 404 maps to the not-found status, like getUnit does.
 export const updateUnit = createServerFn({ method: 'POST' })
   .validator((input: UpdateUnitInput) => input)
   .handler(async ({ data }): Promise<UpdateUnitResult> => {
@@ -36,7 +38,10 @@ export const updateUnit = createServerFn({ method: 'POST' })
             'content-type': 'application/json',
             ...(cookie ? { cookie } : {}),
           },
-          body: JSON.stringify({ title: data.title }),
+          body: JSON.stringify({
+            title: data.title,
+            ...(data.trackId !== undefined ? { trackId: data.trackId } : {}),
+          }),
         },
       )
     } catch (error) {

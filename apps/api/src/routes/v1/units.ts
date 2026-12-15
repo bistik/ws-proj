@@ -33,7 +33,9 @@ import {
   UnitListSchema,
   UnitSchema,
   UnitTitleInputSchema,
+  UpdateUnitInputSchema,
 } from "../../schemas/v1/unit";
+import { findActiveTrack } from "../../db/track/get-track";
 
 const units = new OpenAPIHono<Env>();
 
@@ -56,6 +58,7 @@ function toUnitJson(row: UnitRow) {
     id: row.id,
     title: row.title,
     userId: row.userId,
+    trackId: row.trackId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -185,16 +188,17 @@ const patchRoute = createRoute({
   method: "patch",
   path: "/{id}",
   tags: ["units"],
-  summary: "Update the title of one unit",
+  summary: "Update one unit",
   description:
-    "The title is the only mutable field, so the request body " +
-    "requires it.",
+    "Accepts an optional title and an optional trackId. At least one " +
+    "field must be present. A null trackId removes the assignment. A " +
+    "set trackId must name an active track of the same user.",
   security,
   request: {
     params: IdParamsSchema,
     body: {
       required: true,
-      content: { "application/json": { schema: UnitTitleInputSchema } },
+      content: { "application/json": { schema: UpdateUnitInputSchema } },
     },
   },
   responses: {
@@ -204,7 +208,9 @@ const patchRoute = createRoute({
     },
     400: {
       description:
-        "The title is missing, empty, or longer than 200 characters.",
+        "The title is empty or longer than 200 characters, the body " +
+        "is empty, or the track is unknown, soft-deleted, or owned by " +
+        "another user.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -221,12 +227,20 @@ const patchRoute = createRoute({
 
 units.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const { title } = c.req.valid("json");
+  const { title, trackId } = c.req.valid("json");
   const db = c.get("db");
+  const userId = c.get("userId");
+  if (trackId != null) {
+    const track = await findActiveTrack(db, trackId, userId);
+    if (!track) {
+      throw httpError(400, "Track not found");
+    }
+  }
   const row = await updateUnit(db, {
     id,
-    userId: c.get("userId"),
+    userId,
     title,
+    trackId,
   });
   if (!row) {
     throw notFound();
