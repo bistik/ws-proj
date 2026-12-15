@@ -53,10 +53,9 @@ function UnitEditForm({
   const loadedTrackId = unit.trackId ?? ''
   // The stored track is missing from the loaded list when it was
   // soft-deleted or falls beyond the 100-track list cap. One extra
-  // option keeps the select showing the true state.
+  // option shows the stored track id without guessing the cause.
   const staleTrackId =
-    unit.trackId !== null &&
-    !tracks.some((track) => track.id === unit.trackId)
+    unit.trackId !== null && !tracks.some((track) => track.id === unit.trackId)
       ? unit.trackId
       : null
 
@@ -173,7 +172,7 @@ function UnitEditForm({
                 </option>
               ))}
               {staleTrackId ? (
-                <option value={staleTrackId}>Deleted track</option>
+                <option value={staleTrackId}>Track {staleTrackId}</option>
               ) : null}
             </select>
           </div>

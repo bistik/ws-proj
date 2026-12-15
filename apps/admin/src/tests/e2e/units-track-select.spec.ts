@@ -239,12 +239,12 @@ test('sends no trackId when the track selection did not change', async ({
   expect(stored.trackId).toBe(track.id)
 })
 
-test('shows a Deleted track option when the stored track is not in the list and saves without changing it', async ({
+test('shows a fallback option with the stored track id when the track is not in the list and saves without changing it', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Deleted Track User')
-  const unit = await createUnit(context, 'Deleted Track Unit')
+  await signUp(context, 'Stale Track User')
+  const unit = await createUnit(context, 'Stale Track Unit')
   // The edit page loads up to 100 tracks in creation order. 100 older
   // tracks push the linked track past that cap, so it is missing from
   // the loaded list, like a soft-deleted track.
@@ -259,14 +259,14 @@ test('shows a Deleted track option when the stored track is not in the list and 
   await expect(trackSelect(page)).toBeVisible()
   await expect(trackSelect(page)).toHaveValue(track.id)
   await expect(
-    trackSelect(page).locator('option', { hasText: 'Deleted track' }),
+    trackSelect(page).locator('option', { hasText: track.id }),
   ).toHaveCount(1)
-  await titleField(page).fill('Deleted Track Unit Renamed')
+  await titleField(page).fill('Stale Track Unit Renamed')
   await submitButton(page).click()
 
   await expect(page).toHaveURL(/\/units$/)
   const stored = await getUnit(context, unit.id)
-  expect(stored.title).toBe('Deleted Track Unit Renamed')
+  expect(stored.title).toBe('Stale Track Unit Renamed')
   expect(stored.trackId).toBe(track.id)
 })
 

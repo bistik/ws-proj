@@ -230,6 +230,12 @@ units.openapi(patchRoute, async (c) => {
   const { title, trackId } = c.req.valid("json");
   const db = c.get("db");
   const userId = c.get("userId");
+  // Check the unit first, so a missing or foreign unit stays a 404
+  // even when the track id is invalid.
+  const existing = await findActiveUnit(db, id, userId);
+  if (!existing) {
+    throw notFound();
+  }
   if (trackId != null) {
     const track = await findActiveTrack(db, trackId, userId);
     if (!track) {
