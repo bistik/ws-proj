@@ -7,6 +7,7 @@ import { getUnit } from '@/server/units/get-unit'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
+import { copyQuestion } from '@/server/questions/copy-question'
 import type { Question } from '@/server/questions/create-short-text-question'
 import {
   AlertDialog,
@@ -85,6 +86,18 @@ function QuestionRow({
     setConfirmOpen(true)
   }
 
+  async function handleCopy() {
+    const result = await copyQuestion({
+      data: { worksheetId, questionId: question.id },
+    })
+    if (result.status === 'ok') {
+      toast.success('Question copied')
+      await router.invalidate()
+      return
+    }
+    toast.error(result.message ?? 'Copy question failed. Try again.')
+  }
+
   async function handleDelete(event: MouseEvent<HTMLButtonElement>) {
     // Keep the dialog open until the request answers, so a second
     // confirm cannot hit an already deleted question.
@@ -139,6 +152,11 @@ function QuestionRow({
                 >
                   Edit question
                 </Link>
+              </DropdownMenuItem>
+            ) : null}
+            {!isPublished ? (
+              <DropdownMenuItem onSelect={() => void handleCopy()}>
+                Copy question
               </DropdownMenuItem>
             ) : null}
             {!isPublished ? (

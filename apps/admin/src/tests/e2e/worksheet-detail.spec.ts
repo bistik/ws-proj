@@ -799,7 +799,7 @@ test('creates a copy at the end of the worksheet with the prefixed prompt', asyn
   await expect(table.locator('tbody tr').nth(2)).toContainText(
     'Copy of Copy Source Prompt One',
   )
-  await expect(toasterList(page)).toBeVisible()
+  await expect(toasterList(page).getByText('Question copied')).toBeVisible()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
 })
 
