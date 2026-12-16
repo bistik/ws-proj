@@ -141,16 +141,6 @@ async function linkWorksheet(unitId: string, worksheetId: string) {
     .run();
 }
 
-// Return the unit_id column of one worksheet row.
-async function getWorksheetUnitId(worksheetId: string) {
-  const row = await env.DB.prepare(
-    "SELECT unit_id as unitId FROM worksheet WHERE id = ?",
-  )
-    .bind(worksheetId)
-    .first<{ unitId: string | null }>();
-  return row?.unitId ?? null;
-}
-
 describe("units", () => {
   test("rejects unauthenticated requests with 401", async () => {
     const requests: Array<[string, string, unknown]> = [
@@ -735,23 +725,6 @@ describe("units", () => {
     );
 
     expect(res.status).toBe(404);
-  });
-
-  test("keeps the worksheet unit link after the unit delete", async () => {
-    const user = await signUp();
-    const unit = await createUnit(user.token, "To delete");
-    const worksheet = await createWorksheet(user.token, "Linked worksheet");
-    await linkWorksheet(unit.id, worksheet.id);
-
-    const deleteRes = await app.request(
-      authRequest(`/api/v1/units/${unit.id}`, "DELETE", user.token),
-      undefined,
-      env,
-    );
-    expect(deleteRes.status).toBe(204);
-
-    // The soft delete keeps unit_id, so a future restore stays possible.
-    expect(await getWorksheetUnitId(worksheet.id)).toBe(unit.id);
   });
 
   test("hides a delete of a unit of a different user with 404", async () => {

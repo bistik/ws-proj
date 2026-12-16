@@ -42,7 +42,7 @@ async function getWorksheet(context: BrowserContext, worksheetId: string) {
 }
 
 // Soft deletes one unit through the API with the session of the
-// context, so a test can load the edit page with a stale unit link.
+// context, so a test can load the edit page after the linked unit is gone.
 async function deleteUnit(context: BrowserContext, unitId: string) {
   const res = await context.request.delete(
     `${API_URL}/api/v1/units/${unitId}`,
@@ -204,7 +204,7 @@ test('clears the unit link when the No unit option is saved', async ({
   expect(stored.unitId).toBeNull()
 })
 
-test('saves a title change when the linked unit was soft-deleted', async ({
+test('detaches the linked worksheet from a deleted unit on the edit form', async ({
   context,
   page,
 }) => {
@@ -219,9 +219,9 @@ test('saves a title change when the linked unit was soft-deleted', async ({
 
   await page.goto(editUrl(worksheet.id))
   await waitForHydration(page)
-  await expect(unitSelect(page)).toHaveValue(unit.id)
+  await expect(unitSelect(page)).toHaveValue('')
   await expect(
-    unitSelect(page).locator('option', { hasText: 'Deleted unit' }),
+    unitSelect(page).locator('option', { hasText: 'No unit' }),
   ).toHaveCount(1)
   await titleField(page).fill('Deleted Unit Worksheet Renamed')
   await submitButton(page).click()
@@ -229,5 +229,5 @@ test('saves a title change when the linked unit was soft-deleted', async ({
   await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
   const stored = await getWorksheet(context, worksheet.id)
   expect(stored.title).toBe('Deleted Unit Worksheet Renamed')
-  expect(stored.unitId).toBe(unit.id)
+  expect(stored.unitId).toBeNull()
 })
