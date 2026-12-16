@@ -7,7 +7,7 @@
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { unit, worksheet } from "../schema";
+import { track, unit, worksheet } from "../schema";
 import type { Db } from "../db";
 
 // One row of the unit table.
@@ -28,6 +28,34 @@ export async function findActiveUnit(
     )
     .limit(1);
   return row;
+}
+
+// One unit row of the detail query. trackTitle comes from the left
+// join on the active track of the unit.
+export type UnitDetailRow = UnitRow & { trackTitle: string | null };
+
+// Load one active unit with the title of its active track. The left
+// join keeps a unit without an active track.
+export async function findActiveUnitWithTrack(
+  db: Db,
+  id: string,
+  userId: string,
+): Promise<UnitDetailRow | undefined> {
+  const [row] = await db
+    .select({ unit: unit, trackTitle: track.title })
+    .from(unit)
+    .leftJoin(
+      track,
+      and(eq(track.id, unit.trackId), isNull(track.deletedAt)),
+    )
+    .where(
+      and(eq(unit.id, id), eq(unit.userId, userId), isNull(unit.deletedAt)),
+    )
+    .limit(1);
+  if (!row) {
+    return undefined;
+  }
+  return { ...row.unit, trackTitle: row.trackTitle ?? null };
 }
 
 export type ListOptions = {

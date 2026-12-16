@@ -108,6 +108,27 @@ test('shows (No Track) as text and not a link for an untracked unit', async ({
   await expect(nav.getByText('Untracked Crumb Unit')).toBeVisible()
 })
 
+test('shows (No Track) for a unit whose track was deleted', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Breadcrumb Deleted Track')
+  const track = await createTrack(context, 'Deleted Crumb Track')
+  const unit = await createUnit(context, 'Deleted Crumb Unit')
+  await addTrackUnit(context, track.id, unit.id)
+  const deleteRes = await context.request.delete(
+    `${API_URL}/api/v1/tracks/${track.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(deleteRes.status()).toBe(204)
+
+  await page.goto(unitUrl(unit.id))
+
+  const nav = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(nav.getByText('(No Track)')).toBeVisible()
+  await expect(nav.getByText('Deleted Crumb Unit')).toBeVisible()
+})
+
 test('shows no old Track paragraph on the unit detail page', async ({
   context,
   page,

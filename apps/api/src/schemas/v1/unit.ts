@@ -98,6 +98,17 @@ export const UnitSchema = z
   })
   .openapi("Unit");
 
+// One unit in the get response. trackTitle comes from the active
+// track of the unit and is null when the track is missing or deleted.
+export const UnitWithTrackSchema = UnitSchema.extend({
+  trackTitle: z.string().nullable().openapi({
+    example: "My track",
+    description:
+      "Title of the active track of the unit. Null means the unit " +
+      "has no active track.",
+  }),
+}).openapi("UnitWithTrack");
+
 // One row of the list response. The list handler fills the worksheet
 // count from the active worksheets linked to the unit.
 export const UnitWithWorksheetsSchema = UnitSchema.extend({

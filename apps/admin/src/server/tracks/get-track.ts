@@ -8,10 +8,8 @@ import type { Track } from './list-tracks'
 // The result of one track fetch. Not-found covers a track that is
 // unknown, soft-deleted, or owned by another user. Error covers
 // every other API failure.
-export type TrackResult =
-  | { status: 'ok'; track: Track }
-  | { status: 'not-found' }
-  | { status: 'error' }
+type TrackResult =
+  { status: 'ok'; track: Track } | { status: 'not-found' } | { status: 'error' }
 
 // Server only. Fetches one track of the user. Forwards the incoming
 // cookie header to the API.

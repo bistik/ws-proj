@@ -4,14 +4,14 @@ import { getRequest } from '@tanstack/react-start/server'
 import { API_URL } from '@/lib/auth'
 
 // One unit of a track in the API response.
-export type TrackUnit = {
+type TrackUnit = {
   id: string
   title: string
   trackPosition: number
 }
 
 // The units of one track, ordered by trackPosition.
-export type ListTrackUnitsResult = {
+type ListTrackUnitsResult = {
   units: TrackUnit[]
 }
 

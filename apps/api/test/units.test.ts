@@ -17,6 +17,9 @@ type Unit = {
   updatedAt: string;
 };
 
+// Shape of one unit in the single-unit response.
+type UnitWithTrack = Unit & { trackTitle: string | null };
+
 // Shape of one track in the API responses.
 type Track = {
   id: string;
@@ -361,10 +364,66 @@ describe("units", () => {
     );
 
     expect(res.status).toBe(200);
-    const body = await res.json<Unit>();
+    const body = await res.json<UnitWithTrack>();
     expect(body.id).toBe(unit.id);
     expect(body.title).toBe("My unit");
     expect(body.userId).toBe(user.userId);
+    expect(body.trackTitle).toBeNull();
+  });
+
+  test("returns the track title with an owned unit", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "My track");
+    const unit = await createUnit(user.token, "My unit");
+    const linkRes = await app.request(
+      authRequest(`/api/v1/units/${unit.id}`, "PATCH", user.token, {
+        trackId: track.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(linkRes.status).toBe(200);
+
+    const res = await app.request(
+      authRequest(`/api/v1/units/${unit.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<UnitWithTrack>();
+    expect(body.trackId).toBe(track.id);
+    expect(body.trackTitle).toBe("My track");
+  });
+
+  test("returns a null track title when the linked track is soft-deleted", async () => {
+    const user = await signUp();
+    const track = await createTrack(user.token, "Deleted track");
+    const unit = await createUnit(user.token, "My unit");
+    const linkRes = await app.request(
+      authRequest(`/api/v1/units/${unit.id}`, "PATCH", user.token, {
+        trackId: track.id,
+      }),
+      undefined,
+      env,
+    );
+    expect(linkRes.status).toBe(200);
+
+    // Keep the unit link to check the left join filter on track.deleted_at.
+    await env.DB.prepare("UPDATE track SET deleted_at = unixepoch() WHERE id = ?")
+      .bind(track.id)
+      .run();
+
+    const res = await app.request(
+      authRequest(`/api/v1/units/${unit.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<UnitWithTrack>();
+    expect(body.id).toBe(unit.id);
+    expect(body.trackTitle).toBeNull();
   });
 
   test("hides a unit of a different user with 404", async () => {
