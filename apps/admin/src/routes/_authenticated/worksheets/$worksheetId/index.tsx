@@ -256,7 +256,7 @@ function Worksheet() {
           <Link
             to="/worksheets/$worksheetId/edit"
             params={{ worksheetId }}
-            className="text-sm font-medium underline"
+            className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
           >
             Edit worksheet
           </Link>
