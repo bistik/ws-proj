@@ -6,8 +6,8 @@ import { API_URL } from '@/lib/auth'
 export type Worksheet = {
   id: string
   title: string
-  // The stored unit of the worksheet. Null means no unit. The value
-  // stays stored after the unit is soft-deleted.
+  // Unit of the worksheet. Null means no unit. A unit delete sets
+  // this value to null.
   unitId: string | null
   isPublished: boolean
   createdAt: string

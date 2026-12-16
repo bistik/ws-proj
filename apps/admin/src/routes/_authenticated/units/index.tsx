@@ -112,7 +112,11 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Delete unit?</AlertDialogTitle>
               <AlertDialogDescription>
-                Delete “{unit.title}”? This cannot be undone.
+                {unit.worksheetCount > 0
+                  ? `Delete “${unit.title}”? ${unit.worksheetCount} ${
+                      unit.worksheetCount === 1 ? 'worksheet' : 'worksheets'
+                    } will have no unit.`
+                  : `Delete “${unit.title}”? This cannot be undone.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

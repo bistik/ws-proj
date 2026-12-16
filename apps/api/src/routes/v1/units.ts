@@ -262,9 +262,8 @@ const deleteRoute = createRoute({
   tags: ["units"],
   summary: "Soft delete one unit",
   description:
-    "Sets deleted_at. The unit disappears from all responses. The " +
-    "worksheets keep their unit_id link, so a future restore stays " +
-    "possible.",
+    "Sets deleted_at and detaches the active worksheets of the unit. " +
+    "The worksheets keep living without a unit link.",
   security,
   request: { params: IdParamsSchema },
   responses: {
@@ -284,7 +283,14 @@ const deleteRoute = createRoute({
 units.openapi(deleteRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await softDeleteUnit(db, { id, userId: c.get("userId") });
+  const userId = c.get("userId");
+  // Load the row first. The detach of the worksheets must not run
+  // when the target row is missing, soft-deleted, or foreign.
+  const unit = await findActiveUnit(db, id, userId);
+  if (!unit) {
+    throw notFound();
+  }
+  const row = await softDeleteUnit(db, { id, userId });
   if (!row) {
     throw notFound();
   }

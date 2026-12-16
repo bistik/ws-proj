@@ -152,7 +152,8 @@ export const WorksheetSchema = z
         example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0",
         description:
           "Unit of the worksheet. Null means it belongs to no unit. " +
-          "The value stays stored after the unit is soft-deleted.",
+          "A unit delete detaches its active worksheets and sets this " +
+          "field to null.",
       }),
     isPublished: z.boolean().openapi({
       example: false,

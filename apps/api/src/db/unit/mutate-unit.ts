@@ -8,7 +8,8 @@
  */
 
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
-import { unit } from "../schema";
+import type { BatchItem } from "drizzle-orm/batch";
+import { unit, worksheet } from "../schema";
 import type { Db } from "../db";
 import type { UnitRow } from "./get-unit";
 
@@ -80,14 +81,14 @@ export type SoftDeleteUnitInput = {
   userId: string;
 };
 
-// Soft delete one active unit of one owner. The row stays in the
-// database and the worksheets keep their unit_id link, so a future
-// restore stays possible.
+// Soft delete one active unit of one owner. The same D1 batch
+// detaches the active linked worksheets: they keep living without a
+// unit link.
 export async function softDeleteUnit(
   db: Db,
   input: SoftDeleteUnitInput,
 ): Promise<UnitRow | undefined> {
-  const [row] = await db
+  const remove = db
     .update(unit)
     .set({ deletedAt: new Date() })
     .where(
@@ -98,5 +99,24 @@ export async function softDeleteUnit(
       ),
     )
     .returning();
-  return row;
+  // The owner guard keeps the detach to the worksheets of the
+  // requesting user, even when the remove statement changes no row.
+  const detach = db
+    .update(worksheet)
+    .set({ unitId: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(worksheet.unitId, input.id),
+        eq(worksheet.userId, input.userId),
+        isNull(worksheet.deletedAt),
+      ),
+    );
+  // Drizzle types a filtered UPDATE as an Omit of the builder, so the
+  // cast to the batch tuple type is required.
+  const statements = [
+    remove,
+    detach,
+  ] as unknown as [typeof remove, typeof detach, ...BatchItem<"sqlite">[]];
+  const [unitRows] = await db.batch(statements);
+  return unitRows[0];
 }
