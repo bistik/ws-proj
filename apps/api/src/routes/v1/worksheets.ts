@@ -130,9 +130,9 @@ const createWorksheetRoute = createRoute({
   summary: "Create a worksheet",
   description:
     "The authenticated user becomes the owner. An optional unitId " +
-    "assigns the worksheet to an active unit of the same user. The " +
-    "responses return the stored unitId even after the unit is " +
-    "soft-deleted.",
+    "assigns the worksheet to an active unit of the same user. A unit " +
+    "delete detaches its active worksheets, so their unitId becomes " +
+    "null.",
   security,
   request: {
     body: {
@@ -180,8 +180,8 @@ const getRoute = createRoute({
   tags: ["worksheets"],
   summary: "Return one worksheet",
   description:
-    "The unitId value is the stored value. It stays returned even " +
-    "after the linked unit is soft-deleted.",
+    "A unit delete detaches its active worksheets, so their unitId " +
+    "becomes null.",
   security,
   request: { params: IdParamsSchema },
   responses: {
@@ -223,8 +223,8 @@ const patchRoute = createRoute({
     "removes the assignment. While isPublished is true, the question " +
     "endpoints reject every question create, update, and delete of " +
     "this worksheet with 400. The title update, the delete endpoint, " +
-    "and the unit update stay allowed while published. The responses " +
-    "return the stored unitId even after the unit is soft-deleted.",
+    "and the unit update stay allowed while published. A unit delete " +
+    "detaches its active worksheets, so their unitId becomes null.",
   security,
   request: {
     params: IdParamsSchema,

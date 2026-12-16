@@ -199,8 +199,8 @@ describe("unit delete", () => {
     );
     expect(deleteRes.status).toBe(204);
 
-    // Send the stored value back, like an edit form that loaded before
-    // the unit delete.
+    // Load the worksheet after the delete. An edit form that loads
+    // after the delete sends unitId: null.
     const stored = await getWorksheet(user.token, worksheet.id);
     const patchRes = await app.request(
       authRequest(
