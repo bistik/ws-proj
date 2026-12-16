@@ -8,7 +8,7 @@ import type { QuestionDetail } from './get-question'
 
 // The created question, owner view. See QuestionSchema in the API
 // for the full shape.
-export type Question = {
+type Question = {
   id: string
   worksheetId: string
   questionType: string
@@ -20,7 +20,7 @@ export type Question = {
 // The outcome of one copy attempt. On failure, message holds the
 // error text of the API when the body carries one. Null means the
 // generic retry wording.
-export type CopyQuestionResult =
+type CopyQuestionResult =
   | { status: 'ok'; question: Question }
   | { status: 'error'; message: string | null }
 
