@@ -19,9 +19,10 @@ function safeRedirect(value: unknown) {
 }
 
 export const Route = createFileRoute('/login')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    redirect: safeRedirect(search.redirect),
-  }),
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const redirect = safeRedirect(search.redirect)
+    return redirect === undefined ? {} : { redirect }
+  },
   component: Login,
 })
 

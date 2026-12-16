@@ -197,9 +197,10 @@ test('orders the worksheets by their latest submission, newest first', async ({
         const olderRow = body.worksheets.find(
           (worksheet) => worksheet.id === older.id,
         )
+        const latestSubmissionAt = olderRow?.latestSubmissionAt
         return (
-          olderRow?.latestSubmissionAt !== undefined &&
-          Date.parse(olderRow.latestSubmissionAt) + 1000 < Date.now()
+          typeof latestSubmissionAt === 'string' &&
+          Date.parse(latestSubmissionAt) + 1000 < Date.now()
         )
       },
       { timeout: 15_000 },
