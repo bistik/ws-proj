@@ -1144,7 +1144,7 @@ describe("worksheet unit field", () => {
     expect(body.unitId).toBe(unit.id);
   });
 
-  test("returns the stored unitId after the unit is soft-deleted", async () => {
+  test("clears the stored unitId when the unit is soft-deleted", async () => {
     const user = await signUp();
     const unit = await createUnit(user.token, "My unit");
 
@@ -1169,7 +1169,7 @@ describe("worksheet unit field", () => {
 
     expect(res.status).toBe(200);
     const body = await res.json<Worksheet>();
-    expect(body.unitId).toBe(unit.id);
+    expect(body.unitId).toBeNull();
   });
 });
 
@@ -1283,7 +1283,7 @@ describe("worksheet list unit filter", () => {
     expect(body.total).toBe(0);
   });
 
-  test("still returns the worksheets of a soft-deleted unit", async () => {
+  test("returns no worksheets for a soft-deleted unit", async () => {
     const user = await signUp();
     const unit = await createUnit(user.token, "My unit");
     await createWorksheet(user.token, "Linked", unit.id);
@@ -1298,8 +1298,8 @@ describe("worksheet list unit filter", () => {
 
     expect(res.status).toBe(200);
     const body = await res.json<ListResponse>();
-    expect(body.worksheets.map((sheet) => sheet.title)).toEqual(["Linked"]);
-    expect(body.total).toBe(1);
+    expect(body.worksheets).toEqual([]);
+    expect(body.total).toBe(0);
   });
 
   test("combines the unitId filter with hasSubmissions and order", async () => {

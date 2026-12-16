@@ -223,7 +223,7 @@ export const worksheet = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     // Optional link to a unit. Null means the worksheet belongs to no
-    // unit. The unit delete is soft, so the link survives it.
+    // unit. The unit delete detaches the active worksheets.
     unitId: text("unit_id").references(() => unit.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
