@@ -43,6 +43,12 @@ export function Navbar({ user }: { user: User }) {
         >
           Submissions
         </Link>
+        <Link
+          to="/badges"
+          className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          Badges
+        </Link>
       </nav>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger className="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-neutral-200 text-sm font-medium justify-self-end focus-visible:outline-2 focus-visible:outline-offset-2">
