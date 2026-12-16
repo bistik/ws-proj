@@ -79,7 +79,8 @@ export const UnitListQuerySchema = z.object({
 });
 
 // One unit in a JSON response. deleted_at is internal. It is not
-// here. The create, get, and patch routes return this shape.
+// here. The create and patch routes return this shape. The get route
+// returns UnitWithTrackSchema.
 export const UnitSchema = z
   .object({
     id: z.string().openapi({ example: "c4d0e1f2-9d22-8b3c-af50-2b3c4d5e6f70" }),
