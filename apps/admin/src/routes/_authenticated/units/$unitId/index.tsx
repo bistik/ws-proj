@@ -69,12 +69,27 @@ function UnitDetail() {
   // on this page.
   const hidden = worksheets.total - items.length
 
+  const trackId = unit.unit.trackId
+  const trackTitle = unit.unit.trackTitle
+
   return (
     <div className="p-8">
+      <nav aria-label="Breadcrumb" className="mb-4 text-sm text-neutral-500">
+        {trackId != null && trackTitle != null ? (
+          <Link
+            to="/tracks/$trackId"
+            params={{ trackId }}
+            className="hover:underline"
+          >
+            {trackTitle}
+          </Link>
+        ) : (
+          <span>(No Track)</span>
+        )}
+        <span className="mx-1.5">/</span>
+        <span>{unit.unit.title}</span>
+      </nav>
       <h1 className="text-4xl font-bold">{unit.unit.title}</h1>
-      <p className="mt-2 mb-4 text-sm text-neutral-500">
-        Track: {unit.unit.trackTitle ?? 'No track'}
-      </p>
       <table className="w-full text-left text-sm">
         <thead>
           <tr>

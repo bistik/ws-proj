@@ -17,6 +17,7 @@
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import {
   findActiveUnit,
+  findActiveUnitWithTrack,
   listActiveUnits,
   type UnitRow,
 } from "../../db/unit/get-unit";
@@ -33,6 +34,7 @@ import {
   UnitListSchema,
   UnitSchema,
   UnitTitleInputSchema,
+  UnitWithTrackSchema,
   UpdateUnitInputSchema,
 } from "../../schemas/v1/unit";
 import { findActiveTrack } from "../../db/track/get-track";
@@ -159,8 +161,8 @@ const getRoute = createRoute({
   request: { params: IdParamsSchema },
   responses: {
     200: {
-      description: "The unit.",
-      content: { "application/json": { schema: UnitSchema } },
+      description: "The unit with the title of its active track.",
+      content: { "application/json": { schema: UnitWithTrackSchema } },
     },
     401: {
       description: "No authenticated session.",
@@ -177,11 +179,11 @@ const getRoute = createRoute({
 units.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await findActiveUnit(db, id, c.get("userId"));
+  const row = await findActiveUnitWithTrack(db, id, c.get("userId"));
   if (!row) {
     throw notFound();
   }
-  return c.json(toUnitJson(row), 200);
+  return c.json({ ...toUnitJson(row), trackTitle: row.trackTitle }, 200);
 });
 
 const patchRoute = createRoute({

@@ -79,7 +79,8 @@ export const UnitListQuerySchema = z.object({
 });
 
 // One unit in a JSON response. deleted_at is internal. It is not
-// here. The create, get, and patch routes return this shape.
+// here. The create and patch routes return this shape. The get route
+// returns UnitWithTrackSchema.
 export const UnitSchema = z
   .object({
     id: z.string().openapi({ example: "c4d0e1f2-9d22-8b3c-af50-2b3c4d5e6f70" }),
@@ -97,6 +98,17 @@ export const UnitSchema = z
     updatedAt: z.string().openapi({ format: "date-time" }),
   })
   .openapi("Unit");
+
+// One unit in the get response. trackTitle comes from the active
+// track of the unit and is null when the track is missing or deleted.
+export const UnitWithTrackSchema = UnitSchema.extend({
+  trackTitle: z.string().nullable().openapi({
+    example: "My track",
+    description:
+      "Title of the active track of the unit. Null means the unit " +
+      "has no active track.",
+  }),
+}).openapi("UnitWithTrack");
 
 // One row of the list response. The list handler fills the worksheet
 // count from the active worksheets linked to the unit.

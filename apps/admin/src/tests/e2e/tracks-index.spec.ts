@@ -53,8 +53,8 @@ async function setPrimaryTrack(context: BrowserContext, trackId: string) {
   expect(res.status()).toBe(200)
 }
 
-// The view placeholder of one track.
-function viewUrl(trackId: string) {
+// The detail page of one track.
+function trackUrl(trackId: string) {
   return `/tracks/${trackId}`
 }
 
@@ -68,13 +68,10 @@ function trackRow(page: Page, title: string) {
   return page.getByRole('table').locator('tbody tr').filter({ hasText: title })
 }
 
-// Asserts that the page is the view placeholder of one track.
-async function expectViewPlaceholder(page: Page, trackId: string) {
-  await expect(page).toHaveURL(new RegExp(`${viewUrl(trackId)}$`))
-  await expect(page.getByRole('heading', { name: 'View track' })).toBeVisible()
-  await expect(
-    page.getByText('The track view is not implemented yet.'),
-  ).toBeVisible()
+// Asserts that the page is the detail page of one track.
+async function expectTrackPage(page: Page, trackId: string, title: string) {
+  await expect(page).toHaveURL(new RegExp(`${trackUrl(trackId)}$`))
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
 }
 
 test('shows the Tracks link before the Units link in the navbar', async ({
@@ -173,10 +170,7 @@ test('shows Yes only for the primary track of the user', async ({
   ).toHaveCount(0)
 })
 
-test('opens the view placeholder from the title link', async ({
-  context,
-  page,
-}) => {
+test('opens the track page from the title link', async ({ context, page }) => {
   await signUp(context, 'Track Title Link User')
   const track = await createTrack(context, 'Title Link Track')
 
@@ -187,10 +181,10 @@ test('opens the view placeholder from the title link', async ({
     .getByRole('link', { name: 'Title Link Track' })
     .click()
 
-  await expectViewPlaceholder(page, track.id)
+  await expectTrackPage(page, track.id, 'Title Link Track')
 })
 
-test('opens the view placeholder from the View menu item', async ({
+test('opens the track page from the View menu item', async ({
   context,
   page,
 }) => {
@@ -208,7 +202,7 @@ test('opens the view placeholder from the View menu item', async ({
   await waitForHydration(page, viewItem)
   await viewItem.click()
 
-  await expectViewPlaceholder(page, track.id)
+  await expectTrackPage(page, track.id, 'View Menu Track')
 })
 
 test('opens the edit placeholder from the Edit menu item', async ({
