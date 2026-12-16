@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
 import { openActionsMenu, waitForHydration } from '../hydration'
+import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
 
 // Creates a worksheet through the API with the session of the
@@ -51,6 +52,113 @@ async function createQuestion(
   expect(res.status()).toBe(201)
   const question = (await res.json()) as { id: string; position: number }
   return { ...question, prompt: promptText }
+}
+
+// Creates one multiple choice question through the API with the session
+// of the context. Returns the created row so a test can use the id.
+async function createChoiceQuestion(
+  context: BrowserContext,
+  worksheetId: string,
+  promptText: string,
+  options: { label: string; isCorrect: boolean }[],
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        questionType: 'multiple_choice',
+        promptText,
+        promptImageUrl: 'https://example.com/prompt.png',
+        points: 3,
+        options: options.map((option, index) => ({
+          label: option.label,
+          position: index + 1,
+          isCorrect: option.isCorrect,
+        })),
+      },
+    },
+  )
+  expect(res.status()).toBe(201)
+  const question = (await res.json()) as { id: string; position: number }
+  return { ...question, prompt: promptText }
+}
+
+// Creates one multi text question through the API with the session of
+// the context. Returns the created row so a test can use the id.
+async function createTextQuestion(
+  context: BrowserContext,
+  worksheetId: string,
+  promptText: string,
+  answerSlots: {
+    slotLabel: string | null
+    expectedAnswer: string | null
+  }[],
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        questionType: 'multi_text',
+        promptText,
+        points: 2,
+        answerSlots: answerSlots.map((slot, index) => ({
+          slotIndex: index + 1,
+          slotLabel: slot.slotLabel,
+          expectedAnswer: slot.expectedAnswer,
+        })),
+      },
+    },
+  )
+  expect(res.status()).toBe(201)
+  const question = (await res.json()) as { id: string; position: number }
+  return { ...question, prompt: promptText }
+}
+
+// One question owner view returned by the API.
+type QuestionDetail = {
+  id: string
+  questionType: string
+  promptText: string | null
+  promptImageUrl: string | null
+  points: number
+  options: {
+    label: string
+    position: number
+    isCorrect?: boolean
+  }[]
+  answerSlots: {
+    slotIndex: number
+    slotLabel: string | null
+    expectedAnswer?: string | null
+  }[]
+}
+
+// Lists all questions of one worksheet through the API with the
+// session of the context.
+async function listWorksheetQuestions(
+  context: BrowserContext,
+  worksheetId: string,
+) {
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = (await res.json()) as { questions: QuestionDetail[] }
+  return body.questions
+}
+
+// Opens the Actions menu of one question row and selects the copy item.
+async function clickCopyQuestion(page: Page, row: Locator) {
+  await openActionsMenu(page, row)
+  const copyItem = page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Copy question', exact: true })
+  await expect(copyItem).toBeVisible()
+  await waitForHydration(page, copyItem)
+  await copyItem.click()
 }
 
 // The worksheet detail page of one worksheet.
@@ -635,4 +743,233 @@ test('shows no breadcrumb for a worksheet without a unit', async ({
   await expect(
     page.getByRole('navigation', { name: 'Breadcrumb' }),
   ).toHaveCount(0)
+})
+
+test('shows a copy question action in the actions menu of each question row', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Copy Action')
+  const worksheet = await createWorksheet(context, 'Copy Action Worksheet')
+  const questions = [
+    await createQuestion(context, worksheet.id, 1, 'Copy Action Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Copy Action Prompt Two'),
+  ]
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const table = page.getByRole('table')
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await expect(
+      menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
+    ).toBeVisible()
+    // The copy item follows the edit item in the menu.
+    const items = menu.getByRole('menuitem')
+    await expect(items.nth(0)).toHaveText('Edit question')
+    await expect(items.nth(1)).toHaveText('Copy question')
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+})
+
+test('creates a copy at the end of the worksheet with the prefixed prompt', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Copy Row')
+  const worksheet = await createWorksheet(context, 'Copy Row Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Copy Source Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Copy Source Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const table = page.getByRole('table')
+  const sourceRow = table
+    .locator('tbody tr')
+    .filter({ hasText: 'Copy Source Prompt One' })
+  await clickCopyQuestion(page, sourceRow)
+
+  // The copy runs without a confirm modal, shows a toast, and reloads
+  // the list so the new row appears at the end.
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.locator('tbody tr').nth(2)).toContainText(
+    'Copy of Copy Source Prompt One',
+  )
+  await expect(toasterList(page)).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+})
+
+test('keeps the options and correct marks in a copy of a choice question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Copy Choice')
+  const worksheet = await createWorksheet(context, 'Copy Choice Worksheet')
+  const source = await createChoiceQuestion(
+    context,
+    worksheet.id,
+    'Copy Choice Prompt',
+    [
+      { label: 'Option A', isCorrect: true },
+      { label: 'Option B', isCorrect: false },
+      { label: 'Option C', isCorrect: true },
+    ],
+  )
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const table = page.getByRole('table')
+  const row = table
+    .locator('tbody tr')
+    .filter({ hasText: 'Copy Choice Prompt' })
+  await clickCopyQuestion(page, row)
+
+  await expect(
+    table.locator('tbody tr').filter({ hasText: 'Copy of Copy Choice Prompt' }),
+  ).toBeVisible()
+
+  const questions = await listWorksheetQuestions(context, worksheet.id)
+  const copy = questions.find(
+    (question) => question.promptText === 'Copy of Copy Choice Prompt',
+  )
+  if (!copy) {
+    throw new Error('the question list has no copy of the choice question')
+  }
+  expect(copy.id).not.toBe(source.id)
+  expect(copy.questionType).toBe('multiple_choice')
+  expect(copy.points).toBe(3)
+  expect(copy.promptImageUrl).toBe('https://example.com/prompt.png')
+  expect(
+    copy.options.map((option) => ({
+      label: option.label,
+      position: option.position,
+      isCorrect: option.isCorrect,
+    })),
+  ).toEqual([
+    { label: 'Option A', position: 1, isCorrect: true },
+    { label: 'Option B', position: 2, isCorrect: false },
+    { label: 'Option C', position: 3, isCorrect: true },
+  ])
+})
+
+test('keeps the answer slots and expected answers in a copy of a text question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Copy Text')
+  const worksheet = await createWorksheet(context, 'Copy Text Worksheet')
+  const source = await createTextQuestion(
+    context,
+    worksheet.id,
+    'Copy Text Prompt',
+    [
+      { slotLabel: 'First', expectedAnswer: '4' },
+      { slotLabel: null, expectedAnswer: null },
+    ],
+  )
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const table = page.getByRole('table')
+  const row = table.locator('tbody tr').filter({ hasText: 'Copy Text Prompt' })
+  await clickCopyQuestion(page, row)
+
+  await expect(
+    table.locator('tbody tr').filter({ hasText: 'Copy of Copy Text Prompt' }),
+  ).toBeVisible()
+
+  const questions = await listWorksheetQuestions(context, worksheet.id)
+  const copy = questions.find(
+    (question) => question.promptText === 'Copy of Copy Text Prompt',
+  )
+  if (!copy) {
+    throw new Error('the question list has no copy of the text question')
+  }
+  expect(copy.id).not.toBe(source.id)
+  expect(copy.questionType).toBe('multi_text')
+  expect(copy.points).toBe(2)
+  expect(
+    copy.answerSlots.map((slot) => ({
+      slotIndex: slot.slotIndex,
+      slotLabel: slot.slotLabel,
+      expectedAnswer: slot.expectedAnswer,
+    })),
+  ).toEqual([
+    { slotIndex: 1, slotLabel: 'First', expectedAnswer: '4' },
+    { slotIndex: 2, slotLabel: null, expectedAnswer: null },
+  ])
+})
+
+test('shows no copy question action for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Copy Published')
+  const worksheet = await createWorksheet(context, 'Copy Published Worksheet')
+  const questions = [
+    await createQuestion(context, worksheet.id, 1, 'Copy Published Prompt One'),
+    await createQuestion(context, worksheet.id, 2, 'Copy Published Prompt Two'),
+  ]
+
+  // A draft shows the copy action in every row, so the next assertion
+  // proves the published state hides it, and not that the action never
+  // exists.
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
+    await expect(
+      menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
+    ).toBeVisible()
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  for (const question of questions) {
+    const row = table.locator('tbody tr').filter({ hasText: question.prompt })
+    await expect(row).toBeVisible()
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await expect(
+      menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
+    ).toHaveCount(0)
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+})
+
+test('shows the API error toast and keeps the table unchanged when the copy fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Copy Failure')
+  const worksheet = await createWorksheet(context, 'Copy Failure Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Copy Failure Prompt')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  const row = table
+    .locator('tbody tr')
+    .filter({ hasText: 'Copy Failure Prompt' })
+
+  // Publish the worksheet after the page loads. The stale menu item
+  // still shows, and the API rejects the copy with 400.
+  await publishWorksheet(context, worksheet.id)
+  await clickCopyQuestion(page, row)
+
+  await expect(
+    toasterList(page).getByText(/published and its questions cannot change/i),
+  ).toBeVisible()
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(row).toBeVisible()
 })
