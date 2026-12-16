@@ -252,17 +252,26 @@ function Worksheet() {
       ) : null}
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-4xl font-bold">{worksheet.worksheet.title}</h1>
-        {/* The API rejects question creation while the worksheet is
-        published, so the link shows only for a draft. */}
-        {!worksheet.worksheet.isPublished ? (
+        <div className="flex items-center gap-4">
           <Link
-            to="/worksheets/$worksheetId/questions/new"
+            to="/worksheets/$worksheetId/edit"
             params={{ worksheetId }}
-            className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+            className="text-sm font-medium underline"
           >
-            Add question
+            Edit worksheet
           </Link>
-        ) : null}
+          {/* The API rejects question creation while the worksheet is
+          published, so the link shows only for a draft. */}
+          {!worksheet.worksheet.isPublished ? (
+            <Link
+              to="/worksheets/$worksheetId/questions/new"
+              params={{ worksheetId }}
+              className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+            >
+              Add question
+            </Link>
+          ) : null}
+        </div>
       </div>
       <table className="w-full text-left text-sm">
         <thead>

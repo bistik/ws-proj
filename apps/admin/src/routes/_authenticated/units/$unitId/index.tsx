@@ -90,6 +90,15 @@ function UnitDetail() {
         <span>{unit.unit.title}</span>
       </nav>
       <h1 className="text-4xl font-bold">{unit.unit.title}</h1>
+      <p className="my-4">
+        <Link
+          to="/units/$unitId/edit"
+          params={{ unitId: unit.unit.id }}
+          className="text-sm font-medium underline"
+        >
+          Edit unit
+        </Link>
+      </p>
       <table className="w-full text-left text-sm">
         <thead>
           <tr>
