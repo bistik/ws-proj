@@ -7,6 +7,7 @@ import { getUnit } from '@/server/units/get-unit'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
+import { copyQuestion } from '@/server/questions/copy-question'
 import type { Question } from '@/server/questions/create-short-text-question'
 import {
   AlertDialog,
@@ -65,7 +66,7 @@ function questionTypeLabel(question: Question) {
 }
 
 // One table row. The prompt text links to the question view page and
-// the Actions menu holds the edit link and the delete action. Both
+// the Actions menu holds the edit link, copy and delete actions. All
 // hide while the worksheet is published, because the API rejects it.
 function QuestionRow({
   worksheetId,
@@ -79,10 +80,34 @@ function QuestionRow({
   const router = useRouter()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [copying, setCopying] = useState(false)
 
   function openConfirm() {
     // Selecting the item already closes the menu.
     setConfirmOpen(true)
+  }
+
+  async function handleCopy() {
+    // Ignore a second copy while the first request is in flight.
+    if (copying) return
+    setCopying(true)
+    try {
+      const result = await copyQuestion({
+        data: { worksheetId, questionId: question.id },
+      })
+      if (result.status === 'ok') {
+        toast.success('Question copied')
+        await router.invalidate()
+        return
+      }
+      toast.error(result.message ?? 'Copy question failed. Try again.')
+    } catch (error) {
+      // A transport failure also ends the attempt. Show the retry wording.
+      console.error('copy question failed: the request threw', error)
+      toast.error('Copy question failed. Try again.')
+    } finally {
+      setCopying(false)
+    }
   }
 
   async function handleDelete(event: MouseEvent<HTMLButtonElement>) {
@@ -139,6 +164,14 @@ function QuestionRow({
                 >
                   Edit question
                 </Link>
+              </DropdownMenuItem>
+            ) : null}
+            {!isPublished ? (
+              <DropdownMenuItem
+                onSelect={() => void handleCopy()}
+                disabled={copying}
+              >
+                Copy question
               </DropdownMenuItem>
             ) : null}
             {!isPublished ? (
