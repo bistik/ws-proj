@@ -259,6 +259,46 @@ test('shows an add question link above the table', async ({
   await expect(page.getByRole('table')).toBeVisible()
 })
 
+test('shows an edit worksheet link above the questions table', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Edit Worksheet Link')
+  const worksheet = await createWorksheet(context, 'Edit Worksheet Link')
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const link = page.getByRole('link', { name: 'Edit worksheet' })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', `/worksheets/${worksheet.id}/edit`)
+  const table = page.getByRole('table')
+  await expect(table).toBeVisible()
+  const linkBox = await link.boundingBox()
+  if (linkBox === null) {
+    throw new Error('the edit worksheet link has no bounding box')
+  }
+  const tableBox = await table.boundingBox()
+  if (tableBox === null) {
+    throw new Error('the questions table has no bounding box')
+  }
+  expect(linkBox.y + linkBox.height).toBeLessThan(tableBox.y)
+})
+
+test('shows the edit worksheet link for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Edit Worksheet Published')
+  const worksheet = await createWorksheet(context, 'Edit Worksheet Published')
+  await publishWorksheet(context, worksheet.id)
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  const link = page.getByRole('link', { name: 'Edit worksheet' })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', `/worksheets/${worksheet.id}/edit`)
+})
+
 test('links each question row to the question view page', async ({
   context,
   page,

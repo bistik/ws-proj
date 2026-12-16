@@ -159,3 +159,28 @@ test('links each unit title on the listing to the unit detail page', async ({
   const link = cell.getByRole('link', { name: 'Listing Unit' })
   await expect(link).toHaveAttribute('href', unitUrl(unit.id))
 })
+
+test('shows an edit unit link above the worksheets table', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Edit Link')
+  const unit = await createUnit(context, 'Edit Link Unit')
+
+  await page.goto(unitUrl(unit.id))
+
+  const link = page.getByRole('link', { name: 'Edit unit' })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', `/units/${unit.id}/edit`)
+  const table = page.getByRole('table')
+  await expect(table).toBeVisible()
+  const linkBox = await link.boundingBox()
+  if (linkBox === null) {
+    throw new Error('the edit unit link has no bounding box')
+  }
+  const tableBox = await table.boundingBox()
+  if (tableBox === null) {
+    throw new Error('the worksheets table has no bounding box')
+  }
+  expect(linkBox.y + linkBox.height).toBeLessThan(tableBox.y)
+})
