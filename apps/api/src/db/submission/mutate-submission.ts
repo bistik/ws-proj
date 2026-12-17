@@ -8,10 +8,10 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
-  questionSubmissionAnswers,
-  questionSubmissionOptions,
-  questionSubmissions,
-  worksheetSubmissions,
+  questionSubmissionAnswer,
+  questionSubmissionOption,
+  questionSubmission,
+  worksheetSubmission,
 } from "../schema";
 import { chunk } from "../../utils/chunk";
 import {
@@ -24,7 +24,7 @@ import {
 // binds 7 parameters, one answer row 5, one option row 3.
 const ROWS_PER_STATEMENT = 10;
 
-export type StartSubmissionInput = {
+type StartSubmissionInput = {
   worksheetId: string;
   userId: string;
 };
@@ -36,7 +36,7 @@ export async function startSubmission(
   input: StartSubmissionInput,
 ): Promise<{ row: WorksheetSubmissionRow; created: boolean }> {
   const [row] = await db
-    .insert(worksheetSubmissions)
+    .insert(worksheetSubmission)
     .values({
       id: crypto.randomUUID(),
       worksheetId: input.worksheetId,
@@ -45,7 +45,7 @@ export async function startSubmission(
     })
     // The unique pair (worksheet_id, user_id) guards a double click.
     .onConflictDoNothing({
-      target: [worksheetSubmissions.worksheetId, worksheetSubmissions.userId],
+      target: [worksheetSubmission.worksheetId, worksheetSubmission.userId],
     })
     .returning();
   if (row) {
@@ -64,7 +64,7 @@ export async function startSubmission(
   return { row: existing, created: false };
 }
 
-export type SaveQuestionAnswerInput = {
+type SaveQuestionAnswerInput = {
   submissionId: string;
   questionId: string;
   // Choice questions: the ids of the selected options.
@@ -86,30 +86,30 @@ export async function saveQuestionAnswer(
   // insert the new rows. The deletes run inside the batch, so two
   // parallel saves both succeed and the second one wins.
   const pairScope = and(
-    eq(questionSubmissions.worksheetSubmissionId, input.submissionId),
-    eq(questionSubmissions.questionId, input.questionId),
+    eq(questionSubmission.worksheetSubmissionId, input.submissionId),
+    eq(questionSubmission.questionId, input.questionId),
   );
   const existingIds = db
-    .select({ id: questionSubmissions.id })
-    .from(questionSubmissions)
+    .select({ id: questionSubmission.id })
+    .from(questionSubmission)
     .where(pairScope);
 
   const statements: BatchItem<"sqlite">[] = [
     db
-      .delete(questionSubmissionOptions)
+      .delete(questionSubmissionOption)
       .where(
         inArray(
-          questionSubmissionOptions.questionSubmissionId,
+          questionSubmissionOption.questionSubmissionId,
           existingIds,
         ),
       ),
     db
-      .delete(questionSubmissionAnswers)
+      .delete(questionSubmissionAnswer)
       .where(
-        inArray(questionSubmissionAnswers.questionSubmissionId, existingIds),
+        inArray(questionSubmissionAnswer.questionSubmissionId, existingIds),
       ),
-    db.delete(questionSubmissions).where(pairScope),
-    db.insert(questionSubmissions).values({
+    db.delete(questionSubmission).where(pairScope),
+    db.insert(questionSubmission).values({
       id: questionSubmissionId,
       worksheetSubmissionId: input.submissionId,
       questionId: input.questionId,
@@ -123,7 +123,7 @@ export async function saveQuestionAnswer(
   for (const rows of chunk(input.optionIds, ROWS_PER_STATEMENT)) {
     statements.push(
       db
-        .insert(questionSubmissionOptions)
+        .insert(questionSubmissionOption)
         .values(
           rows.map((questionOptionId) => ({
             id: crypto.randomUUID(),
@@ -137,7 +137,7 @@ export async function saveQuestionAnswer(
   for (const rows of chunk(input.answers, ROWS_PER_STATEMENT)) {
     statements.push(
       db
-        .insert(questionSubmissionAnswers)
+        .insert(questionSubmissionAnswer)
         .values(
           rows.map((answer) => ({
             id: crypto.randomUUID(),
@@ -170,7 +170,7 @@ export type FinalSubmitQuestion = {
   }>;
 };
 
-export type FinalSubmitInput = {
+type FinalSubmitInput = {
   submissionId: string;
   // "graded" when no question submission holds a null score. Else
   // "submitted".
@@ -191,7 +191,7 @@ export async function finalSubmit(
 ): Promise<WorksheetSubmissionRow | undefined> {
   const now = new Date();
   const headerUpdate = db
-    .update(worksheetSubmissions)
+    .update(worksheetSubmission)
     .set({
       status: input.status,
       submittedAt: now,
@@ -202,8 +202,8 @@ export async function finalSubmit(
     // is still in progress.
     .where(
       and(
-        eq(worksheetSubmissions.id, input.submissionId),
-        eq(worksheetSubmissions.status, "in_progress"),
+        eq(worksheetSubmission.id, input.submissionId),
+        eq(worksheetSubmission.status, "in_progress"),
       ),
     )
     .returning();
@@ -215,18 +215,18 @@ export async function finalSubmit(
   if (input.existingSubmissionIds.length > 0) {
     statements.push(
       db
-        .delete(questionSubmissionOptions)
+        .delete(questionSubmissionOption)
         .where(
           inArray(
-            questionSubmissionOptions.questionSubmissionId,
+            questionSubmissionOption.questionSubmissionId,
             input.existingSubmissionIds,
           ),
         ),
       db
-        .delete(questionSubmissionAnswers)
+        .delete(questionSubmissionAnswer)
         .where(
           inArray(
-            questionSubmissionAnswers.questionSubmissionId,
+            questionSubmissionAnswer.questionSubmissionId,
             input.existingSubmissionIds,
           ),
         ),
@@ -234,10 +234,10 @@ export async function finalSubmit(
   }
   statements.push(
     db
-      .delete(questionSubmissions)
+      .delete(questionSubmission)
       .where(
         eq(
-          questionSubmissions.worksheetSubmissionId,
+          questionSubmission.worksheetSubmissionId,
           input.submissionId,
         ),
       ),
@@ -262,7 +262,7 @@ export async function finalSubmit(
     updatedAt: now,
   }));
   for (const rows of chunk(questionRows, ROWS_PER_STATEMENT)) {
-    statements.push(db.insert(questionSubmissions).values(rows));
+    statements.push(db.insert(questionSubmission).values(rows));
   }
 
   const optionRows = input.questions.flatMap((question) =>
@@ -273,7 +273,7 @@ export async function finalSubmit(
     })),
   );
   for (const rows of chunk(optionRows, ROWS_PER_STATEMENT)) {
-    statements.push(db.insert(questionSubmissionOptions).values(rows));
+    statements.push(db.insert(questionSubmissionOption).values(rows));
   }
 
   const answerRows = input.questions.flatMap((question) =>
@@ -286,7 +286,7 @@ export async function finalSubmit(
     })),
   );
   for (const rows of chunk(answerRows, ROWS_PER_STATEMENT)) {
-    statements.push(db.insert(questionSubmissionAnswers).values(rows));
+    statements.push(db.insert(questionSubmissionAnswer).values(rows));
   }
 
   const [headerRows] = await db.batch(statements);

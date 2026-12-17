@@ -478,8 +478,8 @@ const patchQuestionRoute = createRoute({
     "least one on a multiple_choice question. A published worksheet " +
     "rejects the update with 400. The API does not " +
     "regrade: already submitted answers keep their recorded result " +
-    "in question_submissions_answers and " +
-    "question_submission_options, also after a correct mark change. " +
+    "in question_submission_answer and " +
+    "question_submission_option, also after a correct mark change. " +
     "The points become read-only after the first submission: a " +
     "changed points value answers 400 when the question has " +
     "submissions. The same points value stays allowed. The response " +

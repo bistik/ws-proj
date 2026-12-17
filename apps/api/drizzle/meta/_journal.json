@@ -78,6 +78,13 @@
       "when": 1797253378600,
       "tag": "0010_add_track_table",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797485077823,
+      "tag": "0011_rename_plural_tables",
+      "breakpoints": true
     }
   ]
 }

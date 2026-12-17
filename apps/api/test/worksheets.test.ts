@@ -169,7 +169,7 @@ async function insertWorksheetSubmission(
 ) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO worksheet_submissions " +
+    "INSERT INTO worksheet_submission " +
       "(id, worksheet_id, user_id, status, created_at, updated_at) " +
       "VALUES (?, ?, ?, 'in_progress', ?, ?)",
   )

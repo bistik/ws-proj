@@ -8,22 +8,22 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import {
   question,
-  questionAnswerSlots,
-  questionOptions,
-  questionSubmissionAnswers,
-  questionSubmissionOptions,
-  questionSubmissions,
+  questionAnswerSlot,
+  questionOption,
+  questionSubmissionAnswer,
+  questionSubmissionOption,
+  questionSubmission,
   user,
-  worksheetSubmissions,
+  worksheetSubmission,
 } from "../schema";
 import type { QuestionRow } from "../question/get-question";
 
-// One row of the worksheet_submissions table.
-export type WorksheetSubmissionRow = typeof worksheetSubmissions.$inferSelect;
+// One row of the worksheet_submission table.
+export type WorksheetSubmissionRow = typeof worksheetSubmission.$inferSelect;
 
-// One row of the question_submissions table.
+// One row of the question_submission table.
 export type QuestionSubmissionRow =
-  typeof questionSubmissions.$inferSelect;
+  typeof questionSubmission.$inferSelect;
 
 // One selected option row of one question submission.
 export type SubmissionOptionRow = {
@@ -60,8 +60,8 @@ export async function findSubmissionById(
 ): Promise<WorksheetSubmissionRow | undefined> {
   const [row] = await db
     .select()
-    .from(worksheetSubmissions)
-    .where(eq(worksheetSubmissions.id, id))
+    .from(worksheetSubmission)
+    .where(eq(worksheetSubmission.id, id))
     .limit(1);
   return row;
 }
@@ -74,11 +74,11 @@ export async function findSubmissionByPair(
 ): Promise<WorksheetSubmissionRow | undefined> {
   const [row] = await db
     .select()
-    .from(worksheetSubmissions)
+    .from(worksheetSubmission)
     .where(
       and(
-        eq(worksheetSubmissions.worksheetId, worksheetId),
-        eq(worksheetSubmissions.userId, userId),
+        eq(worksheetSubmission.worksheetId, worksheetId),
+        eq(worksheetSubmission.userId, userId),
       ),
     )
     .limit(1);
@@ -92,8 +92,8 @@ export async function listQuestionSubmissions(
 ): Promise<QuestionSubmissionRow[]> {
   return db
     .select()
-    .from(questionSubmissions)
-    .where(eq(questionSubmissions.worksheetSubmissionId, submissionId));
+    .from(questionSubmission)
+    .where(eq(questionSubmission.worksheetSubmissionId, submissionId));
 }
 
 export type ListSubmissionsOptions = {
@@ -120,10 +120,10 @@ export async function listSubmissionsByWorksheet(
 ): Promise<{ rows: SubmissionWithNameRow[]; total: number }> {
   const scope =
     options.forUserId === undefined
-      ? eq(worksheetSubmissions.worksheetId, worksheetId)
+      ? eq(worksheetSubmission.worksheetId, worksheetId)
       : and(
-          eq(worksheetSubmissions.worksheetId, worksheetId),
-          eq(worksheetSubmissions.userId, options.forUserId),
+          eq(worksheetSubmission.worksheetId, worksheetId),
+          eq(worksheetSubmission.userId, options.forUserId),
         );
 
   // created_at has second precision. The submission rowid breaks the
@@ -132,29 +132,29 @@ export async function listSubmissionsByWorksheet(
   const orderBy =
     options.order === "asc"
       ? [
-          asc(worksheetSubmissions.createdAt),
-          sql`worksheet_submissions.rowid asc`,
+          asc(worksheetSubmission.createdAt),
+          sql`worksheet_submission.rowid asc`,
         ]
       : [
-          desc(worksheetSubmissions.createdAt),
-          sql`worksheet_submissions.rowid desc`,
+          desc(worksheetSubmission.createdAt),
+          sql`worksheet_submission.rowid desc`,
         ];
 
   const [rows, [countRow]] = await Promise.all([
     db
       .select({
-        submission: worksheetSubmissions,
+        submission: worksheetSubmission,
         submitterName: user.name,
       })
-      .from(worksheetSubmissions)
-      .innerJoin(user, eq(worksheetSubmissions.userId, user.id))
+      .from(worksheetSubmission)
+      .innerJoin(user, eq(worksheetSubmission.userId, user.id))
       .where(scope)
       .orderBy(...orderBy)
       .limit(options.limit)
       .offset((options.page - 1) * options.limit),
     db
       .select({ count: sql<number>`count(*)` })
-      .from(worksheetSubmissions)
+      .from(worksheetSubmission)
       .where(scope),
   ]);
 
@@ -172,18 +172,18 @@ export async function listSubmissionOptionRows(
   }
   return db
     .select({
-      questionSubmissionId: questionSubmissionOptions.questionSubmissionId,
-      questionOptionId: questionSubmissionOptions.questionOptionId,
+      questionSubmissionId: questionSubmissionOption.questionSubmissionId,
+      questionOptionId: questionSubmissionOption.questionOptionId,
     })
-    .from(questionSubmissionOptions)
+    .from(questionSubmissionOption)
     .innerJoin(
-      questionOptions,
-      eq(questionSubmissionOptions.questionOptionId, questionOptions.id),
+      questionOption,
+      eq(questionSubmissionOption.questionOptionId, questionOption.id),
     )
     .where(
-      inArray(questionSubmissionOptions.questionSubmissionId, submissionIds),
+      inArray(questionSubmissionOption.questionSubmissionId, submissionIds),
     )
-    .orderBy(asc(questionOptions.position), sql`question_options.rowid asc`);
+    .orderBy(asc(questionOption.position), sql`question_option.rowid asc`);
 }
 
 // List the answer rows of the given question submissions, ordered by
@@ -197,25 +197,25 @@ export async function listSubmissionAnswerRows(
   }
   return db
     .select({
-      questionSubmissionId: questionSubmissionAnswers.questionSubmissionId,
-      questionAnswerSlotId: questionSubmissionAnswers.questionAnswerSlotId,
-      answerText: questionSubmissionAnswers.answerText,
-      isSlotCorrect: questionSubmissionAnswers.isSlotCorrect,
+      questionSubmissionId: questionSubmissionAnswer.questionSubmissionId,
+      questionAnswerSlotId: questionSubmissionAnswer.questionAnswerSlotId,
+      answerText: questionSubmissionAnswer.answerText,
+      isSlotCorrect: questionSubmissionAnswer.isSlotCorrect,
     })
-    .from(questionSubmissionAnswers)
+    .from(questionSubmissionAnswer)
     .innerJoin(
-      questionAnswerSlots,
+      questionAnswerSlot,
       eq(
-        questionSubmissionAnswers.questionAnswerSlotId,
-        questionAnswerSlots.id,
+        questionSubmissionAnswer.questionAnswerSlotId,
+        questionAnswerSlot.id,
       ),
     )
     .where(
-      inArray(questionSubmissionAnswers.questionSubmissionId, submissionIds),
+      inArray(questionSubmissionAnswer.questionSubmissionId, submissionIds),
     )
     .orderBy(
-      asc(questionAnswerSlots.slotIndex),
-      sql`question_answer_slots.rowid asc`,
+      asc(questionAnswerSlot.slotIndex),
+      sql`question_answer_slot.rowid asc`,
     );
 }
 
@@ -229,13 +229,13 @@ export async function listOptionsOfQuestions(
   }
   return db
     .select({
-      questionId: questionOptions.questionId,
-      optionId: questionOptions.id,
-      isCorrect: questionOptions.isCorrect,
+      questionId: questionOption.questionId,
+      optionId: questionOption.id,
+      isCorrect: questionOption.isCorrect,
     })
-    .from(questionOptions)
-    .where(inArray(questionOptions.questionId, questionIds))
-    .orderBy(asc(questionOptions.position), sql`rowid asc`);
+    .from(questionOption)
+    .where(inArray(questionOption.questionId, questionIds))
+    .orderBy(asc(questionOption.position), sql`rowid asc`);
 }
 
 // List the answer slots of many questions, ordered by slot index.
@@ -248,13 +248,13 @@ export async function listSlotsOfQuestions(
   }
   return db
     .select({
-      questionId: questionAnswerSlots.questionId,
-      slotId: questionAnswerSlots.id,
-      expectedAnswer: questionAnswerSlots.expectedAnswer,
+      questionId: questionAnswerSlot.questionId,
+      slotId: questionAnswerSlot.id,
+      expectedAnswer: questionAnswerSlot.expectedAnswer,
     })
-    .from(questionAnswerSlots)
-    .where(inArray(questionAnswerSlots.questionId, questionIds))
-    .orderBy(asc(questionAnswerSlots.slotIndex), sql`rowid asc`);
+    .from(questionAnswerSlot)
+    .where(inArray(questionAnswerSlot.questionId, questionIds))
+    .orderBy(asc(questionAnswerSlot.slotIndex), sql`rowid asc`);
 }
 
 // Load question rows by id, including soft-deleted ones. The result
@@ -304,9 +304,9 @@ export async function sumScoreAwarded(
 ): Promise<number | null> {
   const [row] = await db
     .select({
-      total: sql<number | null>`sum(${questionSubmissions.scoreAwarded})`,
+      total: sql<number | null>`sum(${questionSubmission.scoreAwarded})`,
     })
-    .from(questionSubmissions)
-    .where(eq(questionSubmissions.worksheetSubmissionId, submissionId));
+    .from(questionSubmission)
+    .where(eq(questionSubmission.worksheetSubmissionId, submissionId));
   return row?.total ?? null;
 }

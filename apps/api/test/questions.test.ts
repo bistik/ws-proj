@@ -141,7 +141,7 @@ async function insertWorksheetSubmission(
 ) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO worksheet_submissions (id, worksheet_id, user_id, status) " +
+    "INSERT INTO worksheet_submission (id, worksheet_id, user_id, status) " +
       "VALUES (?, ?, ?, 'in_progress')",
   )
     .bind(id, worksheetId, userId)
@@ -157,7 +157,7 @@ async function insertQuestionSubmission(
 ) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO question_submissions (id, worksheet_submission_id, question_id) " +
+    "INSERT INTO question_submission (id, worksheet_submission_id, question_id) " +
       "VALUES (?, ?, ?)",
   )
     .bind(id, worksheetSubmissionId, questionId)

@@ -17,17 +17,17 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
-import { question, questionAnswerSlots, questionOptions } from "../schema";
+import { question, questionAnswerSlot, questionOption } from "../schema";
 import type { QuestionRow } from "./get-question";
 
-export type InsertOptionInput = {
+type InsertOptionInput = {
   id: string;
   label: string;
   position: number;
   isCorrect: boolean;
 };
 
-export type InsertAnswerSlotInput = {
+type InsertAnswerSlotInput = {
   id: string;
   slotIndex: number;
   slotLabel: string | null;
@@ -80,7 +80,7 @@ export async function insertQuestion(
   // (see src/schemas/v1/question.ts).
   if (input.options.length > 0) {
     statements.push(
-      db.insert(questionOptions).values(
+      db.insert(questionOption).values(
         input.options.map((option) => ({
           questionId: input.id,
           ...option,
@@ -93,7 +93,7 @@ export async function insertQuestion(
   // options, the create schema limits the answer slots to 20 rows.
   if (input.answerSlots.length > 0) {
     statements.push(
-      db.insert(questionAnswerSlots).values(
+      db.insert(questionAnswerSlot).values(
         input.answerSlots.map((slot) => ({
           questionId: input.id,
           ...slot,
@@ -145,29 +145,29 @@ export async function updateQuestionWithRelations(
     questionUpdate,
     ...slots.map((slot) =>
       db
-        .update(questionAnswerSlots)
+        .update(questionAnswerSlot)
         .set({
           slotLabel: slot.slotLabel,
           expectedAnswer: slot.expectedAnswer,
         })
         .where(
           and(
-            eq(questionAnswerSlots.questionId, input.id),
-            eq(questionAnswerSlots.slotIndex, slot.slotIndex),
+            eq(questionAnswerSlot.questionId, input.id),
+            eq(questionAnswerSlot.slotIndex, slot.slotIndex),
           ),
         ),
     ),
     ...options.map((option) =>
       db
-        .update(questionOptions)
+        .update(questionOption)
         .set({
           label: option.label,
           isCorrect: option.isCorrect,
         })
         .where(
           and(
-            eq(questionOptions.questionId, input.id),
-            eq(questionOptions.id, option.id),
+            eq(questionOption.questionId, input.id),
+            eq(questionOption.id, option.id),
           ),
         ),
     ),
