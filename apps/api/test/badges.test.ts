@@ -6,7 +6,7 @@ import app from "../src/index";
 const ORIGIN = "http://localhost:3000";
 // Base URL declared in vitest.config.ts.
 const BASE_URL = "http://localhost:8787";
-const PUBLIC_BADGE_PREFIX = "https://static.icecreambat.com/badge/";
+const PUBLIC_BADGE_PREFIX = `${env.PUBLIC_BADGE_IMAGE_BASE_URL}/badge/`;
 
 // Small 1x1 PNG file for multipart requests.
 const PNG_BASE64 =

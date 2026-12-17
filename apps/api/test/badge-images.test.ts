@@ -6,7 +6,7 @@ import app from "../src/index";
 const ORIGIN = "http://localhost:3000";
 // Base URL declared in vitest.config.ts.
 const BASE_URL = "http://localhost:8787";
-const PUBLIC_BADGE_PREFIX = "https://static.icecreambat.com/badge/";
+const PUBLIC_BADGE_PREFIX = `${env.PUBLIC_BADGE_IMAGE_BASE_URL}/badge/`;
 const CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 type Badge = {
@@ -29,6 +29,11 @@ function pngBytes(base64 = PNG_A_BASE64) {
 
 function pngFile(bytes: Uint8Array) {
   return new File([bytes], "badge.png", { type: "image/png" });
+}
+
+function badgeKeyFromUrl(url: string) {
+  const prefix = `${env.PUBLIC_BADGE_IMAGE_BASE_URL}/`;
+  return url.slice(prefix.length);
 }
 
 function badgeForm(title: string, image?: File) {
@@ -159,6 +164,39 @@ describe("badge images", () => {
     expect(Array.from(stored)).toEqual(Array.from(bytes));
   });
 
+  test("serves the uploaded image from the configured public URL", async () => {
+    const user = await signUp();
+    const badge = await createBadge(user.token, "Served badge");
+
+    const res = await app.request(badge.url, undefined, env);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe(CACHE_CONTROL);
+    const stored = new Uint8Array(await res.arrayBuffer());
+    expect(Array.from(stored)).toEqual(Array.from(pngBytes()));
+  });
+
+  test("returns 404 for a missing image on the local static route", async () => {
+    const res = await app.request(
+      `${BASE_URL}/api/dev/static/badge/missing.png`,
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+  });
+
+  test("disables the local static route in production", async () => {
+    const user = await signUp();
+    const badge = await createBadge(user.token, "Production badge");
+    const productionEnv = { ...env, ENVIRONMENT: "production" };
+
+    const res = await app.request(badge.url, undefined, productionEnv);
+
+    expect(res.status).toBe(404);
+  });
+
   test("rejects a create with a wrong or disguised file type", async () => {
     const user = await signUp();
     const encoder = new TextEncoder();
@@ -239,7 +277,7 @@ describe("badge images", () => {
   test("replaces the image on patch and deletes the old R2 object", async () => {
     const user = await signUp();
     const oldBadge = await createBadge(user.token, "Old title", pngBytes());
-    const oldKey = new URL(oldBadge.url).pathname.slice(1);
+    const oldKey = badgeKeyFromUrl(oldBadge.url);
     const newBytes = pngBytes(PNG_B_BASE64);
 
     const form = new FormData();
@@ -264,7 +302,7 @@ describe("badge images", () => {
     const oldObject = await env.STATIC_BUCKET.get(oldKey);
     expect(oldObject).toBeNull();
 
-    const newKey = new URL(badge.url).pathname.slice(1);
+    const newKey = badgeKeyFromUrl(badge.url);
     const newObject = await env.STATIC_BUCKET.get(newKey);
     expect(newObject).not.toBeNull();
     if (!newObject) {

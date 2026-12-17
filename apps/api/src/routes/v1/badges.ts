@@ -180,7 +180,7 @@ badges.openapi(createBadgeRoute, async (c) => {
     const row = await insertBadge(db, {
       id,
       title,
-      url: publicBadgeImageUrl(key),
+      url: publicBadgeImageUrl(c.env.PUBLIC_BADGE_IMAGE_BASE_URL, key),
       userId: c.get("userId"),
     });
     return c.json(toBadgeJson(row), 201);
@@ -299,7 +299,9 @@ badges.openapi(patchRoute, async (c) => {
       id,
       userId,
       title,
-      url: newKey ? publicBadgeImageUrl(newKey) : undefined,
+      url: newKey
+        ? publicBadgeImageUrl(c.env.PUBLIC_BADGE_IMAGE_BASE_URL, newKey)
+        : undefined,
     });
   } catch (err) {
     if (newKey) {
@@ -315,7 +317,11 @@ badges.openapi(patchRoute, async (c) => {
   }
 
   if (newKey) {
-    const oldKey = badgeImageKeyFromUrl(existing.url, id);
+    const oldKey = badgeImageKeyFromUrl(
+      c.env.PUBLIC_BADGE_IMAGE_BASE_URL,
+      existing.url,
+      id,
+    );
     if (oldKey) {
       await deleteBadgeImage(c.env.STATIC_BUCKET, oldKey);
     }

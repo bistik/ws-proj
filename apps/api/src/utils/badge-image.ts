@@ -3,7 +3,6 @@
  * WebP images up to 2 MB and detects the type from the file signature.
  */
 
-export const PUBLIC_BADGE_IMAGE_PREFIX = "https://static.icecreambat.com/badge/";
 export const BADGE_IMAGE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 export const MAX_BADGE_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -65,25 +64,31 @@ export function badgeImageKey(
     : `badge/${id}.${ext}`;
 }
 
-export function publicBadgeImageUrl(key: string): string {
-  return `https://static.icecreambat.com/${key}`;
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+export function publicBadgeImageUrl(baseUrl: string, key: string): string {
+  return `${trimTrailingSlash(baseUrl)}/${key}`;
 }
 
 // Return the R2 key of a public badge URL only when the key belongs
 // to the given badge. External URLs and other objects return undefined.
 export function badgeImageKeyFromUrl(
+  baseUrl: string,
   url: string,
   badgeId: string,
 ): string | undefined {
-  if (!url.startsWith(PUBLIC_BADGE_IMAGE_PREFIX)) {
+  const urlPrefix = `${trimTrailingSlash(baseUrl)}/badge/`;
+  if (!url.startsWith(urlPrefix)) {
     return undefined;
   }
-  const key = `badge/${url.slice(PUBLIC_BADGE_IMAGE_PREFIX.length)}`;
-  const prefix = `badge/${badgeId}`;
-  if (!key.startsWith(prefix)) {
+  const key = `badge/${url.slice(urlPrefix.length)}`;
+  const keyPrefix = `badge/${badgeId}`;
+  if (!key.startsWith(keyPrefix)) {
     return undefined;
   }
-  const suffix = key.slice(prefix.length);
+  const suffix = key.slice(keyPrefix.length);
   const ext = "\\.(?:png|jpg|webp)$";
   const unversioned = new RegExp(`^${ext}`);
   const versioned = new RegExp(

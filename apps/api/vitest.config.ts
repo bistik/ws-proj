@@ -24,6 +24,9 @@ export default defineConfig({
           bindings: {
             // Not "production". This enables the Better Auth OpenAPI docs.
             ENVIRONMENT: "test",
+            // Base URL for public badge image URLs in tests.
+            PUBLIC_BADGE_IMAGE_BASE_URL:
+              "http://localhost:8787/api/dev/static",
             BETTER_AUTH_URL: "http://localhost:8787",
             // Long value. Better Auth requires at least 32 characters.
             BETTER_AUTH_SECRET: "unit-test-secret-value-that-is-long-enough",
