@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
  * submission tables. The d1_migrations table can stay plural.
  */
 
-// Read the table names from the D1 schema table.
+// Read the table names from the sqlite_master schema table.
 async function tableExists(name: string) {
   const row = await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
