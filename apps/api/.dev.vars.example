@@ -10,6 +10,10 @@ BETTER_AUTH_SECRET=
 # See wrangler.jsonc: the deployed worker uses ENVIRONMENT=production.
 ENVIRONMENT=development
 
+# Base URL for public badge image URLs. Local dev serves badge images
+# from the Worker at /api/dev/static. Production value lives in wrangler.jsonc.
+PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8787/api/dev/static
+
 # Comma-separated list of frontend origins.
 # xp:// is the mobile app scheme. exp://** matches Expo dev origins.
 # Do not trust exp:// in production.

@@ -22,6 +22,16 @@ import {
   softDeleteBadge,
   updateBadge,
 } from "../../db/badge/mutate-badge";
+import {
+  BadgeImageError,
+  badgeImageKey,
+  badgeImageKeyFromUrl,
+  deleteBadgeImage,
+  publicBadgeImageUrl,
+  putBadgeImage,
+  validateBadgeImage,
+  type BadgeImageType,
+} from "../../utils/badge-image";
 import type { Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
@@ -32,7 +42,19 @@ import {
   BadgeSchema,
 } from "../../schemas/v1/badge";
 
-const badges = new OpenAPIHono<Env>();
+const badges = new OpenAPIHono<Env>({
+  defaultHook: (result, c) => {
+    if (!result.success) {
+      return c.json(
+        {
+          error:
+            result.error.issues[0]?.message ?? "Invalid request body",
+        },
+        400,
+      );
+    }
+  },
+});
 
 // Both security schemes below are defined in src/routes/index.ts. One
 // entry in the array means one allowed scheme. A request must satisfy
@@ -111,7 +133,7 @@ const createBadgeRoute = createRoute({
   request: {
     body: {
       required: true,
-      content: { "application/json": { schema: BadgeInputSchema } },
+      content: { "multipart/form-data": { schema: BadgeInputSchema } },
     },
   },
   responses: {
@@ -121,7 +143,7 @@ const createBadgeRoute = createRoute({
     },
     400: {
       description:
-        "The title or the url is missing, empty, or invalid.",
+        "The title or image is missing, invalid, or too large.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -132,15 +154,40 @@ const createBadgeRoute = createRoute({
 });
 
 badges.openapi(createBadgeRoute, async (c) => {
-  const { title, url } = c.req.valid("json");
+  const { title, image } = c.req.valid("form");
+
+  let imageData: { bytes: Uint8Array; type: BadgeImageType };
+  try {
+    imageData = await validateBadgeImage(image);
+  } catch (err) {
+    if (err instanceof BadgeImageError) {
+      throw httpError(400, err.message);
+    }
+    throw err;
+  }
+
+  const id = crypto.randomUUID();
+  const key = badgeImageKey(id, imageData.type.ext);
+  await putBadgeImage(
+    c.env.STATIC_BUCKET,
+    key,
+    imageData.bytes,
+    imageData.type,
+  );
+
   const db = c.get("db");
-  const row = await insertBadge(db, {
-    id: crypto.randomUUID(),
-    title,
-    url,
-    userId: c.get("userId"),
-  });
-  return c.json(toBadgeJson(row), 201);
+  try {
+    const row = await insertBadge(db, {
+      id,
+      title,
+      url: publicBadgeImageUrl(c.env.PUBLIC_BADGE_IMAGE_BASE_URL, key),
+      userId: c.get("userId"),
+    });
+    return c.json(toBadgeJson(row), 201);
+  } catch (err) {
+    await deleteBadgeImage(c.env.STATIC_BUCKET, key);
+    throw err;
+  }
 });
 
 const getRoute = createRoute({
@@ -181,7 +228,7 @@ const patchRoute = createRoute({
   method: "patch",
   path: "/{id}",
   tags: ["badges"],
-  summary: "Update the title and the url of one badge",
+  summary: "Update the title and the image of one badge",
   description:
     "Each field is optional, but the body needs at least one. An " +
     "absent field stays unchanged.",
@@ -190,7 +237,7 @@ const patchRoute = createRoute({
     params: IdParamsSchema,
     body: {
       required: true,
-      content: { "application/json": { schema: BadgePatchInputSchema } },
+      content: { "multipart/form-data": { schema: BadgePatchInputSchema } },
     },
   },
   responses: {
@@ -200,7 +247,7 @@ const patchRoute = createRoute({
     },
     400: {
       description:
-        "The body has no field, or the title or the url is invalid.",
+        "The body has no field, or the title or image is invalid.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -217,16 +264,67 @@ const patchRoute = createRoute({
 
 badges.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const { title, url } = c.req.valid("json");
+  const { title, image } = c.req.valid("form");
   const db = c.get("db");
-  const row = await updateBadge(db, {
-    id,
-    userId: c.get("userId"),
-    title,
-    url,
-  });
-  if (!row) {
+  const userId = c.get("userId");
+
+  const existing = await findActiveBadge(db, id, userId);
+  if (!existing) {
     throw notFound();
+  }
+
+  let newKey: string | undefined;
+  if (image) {
+    let imageData: { bytes: Uint8Array; type: BadgeImageType };
+    try {
+      imageData = await validateBadgeImage(image);
+    } catch (err) {
+      if (err instanceof BadgeImageError) {
+        throw httpError(400, err.message);
+      }
+      throw err;
+    }
+    newKey = badgeImageKey(id, imageData.type.ext, crypto.randomUUID());
+    await putBadgeImage(
+      c.env.STATIC_BUCKET,
+      newKey,
+      imageData.bytes,
+      imageData.type,
+    );
+  }
+
+  let row;
+  try {
+    row = await updateBadge(db, {
+      id,
+      userId,
+      title,
+      url: newKey
+        ? publicBadgeImageUrl(c.env.PUBLIC_BADGE_IMAGE_BASE_URL, newKey)
+        : undefined,
+    });
+  } catch (err) {
+    if (newKey) {
+      await deleteBadgeImage(c.env.STATIC_BUCKET, newKey);
+    }
+    throw err;
+  }
+  if (!row) {
+    if (newKey) {
+      await deleteBadgeImage(c.env.STATIC_BUCKET, newKey);
+    }
+    throw notFound();
+  }
+
+  if (newKey) {
+    const oldKey = badgeImageKeyFromUrl(
+      c.env.PUBLIC_BADGE_IMAGE_BASE_URL,
+      existing.url,
+      id,
+    );
+    if (oldKey) {
+      await deleteBadgeImage(c.env.STATIC_BUCKET, oldKey);
+    }
   }
   return c.json(toBadgeJson(row), 200);
 });

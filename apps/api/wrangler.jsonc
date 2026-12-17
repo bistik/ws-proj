@@ -12,6 +12,9 @@
     // Production frontend origins, plus the mobile app scheme xp://.
     // Local dev overrides this in .dev.vars.
     "BETTER_AUTH_TRUSTED_ORIGINS": "https://admin.icecreambat.com,xp://",
+    // Base URL for public badge image URLs.
+    // Local dev overrides this in .dev.vars.
+    "PUBLIC_BADGE_IMAGE_BASE_URL": "https://static.icecreambat.com",
   },
   // "kv_namespaces": [
   //   {
@@ -19,12 +22,12 @@
   //     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   //   }
   // ],
-  // "r2_buckets": [
-  //   {
-  //     "binding": "MY_BUCKET",
-  //     "bucket_name": "my-bucket"
-  //   }
-  // ],
+  "r2_buckets": [
+    {
+      "binding": "STATIC_BUCKET",
+      "bucket_name": "icb-static"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

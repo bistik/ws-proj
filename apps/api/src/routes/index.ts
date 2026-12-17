@@ -11,6 +11,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Bindings } from "../bindings";
 import { httpError } from "../http-error";
 import authRoutes from "./auth";
+import devRoutes from "./dev";
 import docsRoutes from "./docs";
 import v1Routes from "./v1";
 
@@ -69,6 +70,9 @@ routes.doc31("/api/openapi.json", {
     { name: "submissions", description: "Submissions of a worksheet." },
   ],
 });
+
+// Development-only static files from the public R2 bucket.
+routes.route("/", devRoutes);
 
 // Interactive docs page. Reads /api/openapi.json.
 routes.route("/", docsRoutes);

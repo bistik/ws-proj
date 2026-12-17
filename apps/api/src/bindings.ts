@@ -1,6 +1,12 @@
 export type Bindings = {
   DB: D1Database;
 
+  // Public static bucket for badge images.
+  STATIC_BUCKET: R2Bucket;
+
+  // Base URL for public badge image URLs. No trailing slash.
+  PUBLIC_BADGE_IMAGE_BASE_URL: string;
+
   // Secret that signs session tokens. Set it with `wrangler secret put`.
   BETTER_AUTH_SECRET: string;
 

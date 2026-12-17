@@ -89,14 +89,29 @@ async function signUp() {
   return { token: body.token, userId: body.user.id };
 }
 
+// Small 1x1 PNG file for multipart badge create requests.
+const PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+function pngFile() {
+  const bytes = Uint8Array.from(atob(PNG_BASE64), (char) => char.charCodeAt(0));
+  return new File([bytes], "badge.png", { type: "image/png" });
+}
+
 // Create one badge for the given user. Return the response body.
-async function createBadge(
-  token: string,
-  title: string,
-  url = "https://example.com/badge.png",
-) {
+async function createBadge(token: string, title: string) {
+  const form = new FormData();
+  form.set("title", title);
+  form.set("image", pngFile());
   const res = await app.request(
-    authRequest("/api/v1/badges", "POST", token, { title, url }),
+    new Request(`${BASE_URL}/api/v1/badges`, {
+      method: "POST",
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${token}`,
+      },
+      body: form,
+    }),
     undefined,
     env,
   );
@@ -266,16 +281,8 @@ describe("badge earnings", () => {
 
   test("summarizes the earnings per badge", async () => {
     const user = await signUp();
-    const gold = await createBadge(
-      user.token,
-      "Gold star",
-      "https://example.com/gold.png",
-    );
-    const silver = await createBadge(
-      user.token,
-      "Silver star",
-      "https://example.com/silver.png",
-    );
+    const gold = await createBadge(user.token, "Gold star");
+    const silver = await createBadge(user.token, "Silver star");
     const t1 = 1_700_000_100;
     const t2 = 1_700_000_200;
     const t3 = 1_700_000_300;
@@ -299,7 +306,7 @@ describe("badge earnings", () => {
     expect(body.badges[0]).toEqual({
       id: silver.id,
       title: "Silver star",
-      url: "https://example.com/silver.png",
+      url: silver.url,
       count: 1,
       firstEarnedAt: iso(t2),
       lastEarnedAt: iso(t2),
@@ -307,7 +314,7 @@ describe("badge earnings", () => {
     expect(body.badges[1]).toEqual({
       id: gold.id,
       title: "Gold star",
-      url: "https://example.com/gold.png",
+      url: gold.url,
       count: 2,
       firstEarnedAt: iso(t1),
       lastEarnedAt: iso(t3),
