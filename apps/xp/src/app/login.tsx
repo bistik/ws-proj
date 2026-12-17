@@ -1,16 +1,95 @@
 import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
-import { useAuth } from "@/utils/authContext";
-import { StyleSheet } from "react-native";
+import { AppTextField } from "@/components/AppTextField";
+import { authClient } from "@/lib/auth-client";
+import { router } from "expo-router";
+import { useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Login() {
-  const authContext = useAuth();
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  const handleLogin = async () => {
+    setErrorMsg(null);
+    setIsSubmitting(true);
+    try {
+      const { error } = await authClient.signIn.email({ email, password });
+      if (error) {
+        throw new Error(error.message ?? "Login failed");
+      }
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : "Login failed");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSocialLogin = async () => {
+    setErrorMsg(null);
+    setIsSubmitting(true);
+    try {
+      const callbackURL =
+        Platform.OS === "web" ? `${window.location.origin}/` : "/";
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL,
+      });
+      if (error) {
+        throw new Error(error.message ?? "Google Login failed");
+      }
+      const session = await authClient.getSession();
+      if (session.data) {
+        router.replace("/");
+      }
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error ? error.message : "Google Login failed",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
-      <AppText>Login screen</AppText>
-      <AppButton title="Login" onPress={authContext.login} />
+      <View style={styles.form}>
+        <AppText style={styles.title}>Login screen</AppText>
+        {errorMsg ? <AppText>{errorMsg}</AppText> : null}
+        <AppTextField
+          label="Email"
+          placeholder="Email"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
+        />
+        <AppTextField
+          label="Password"
+          placeholder="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+        />
+        <AppButton
+          title="Login"
+          onPress={handleLogin}
+          disabled={isSubmitting}
+        />
+        <AppButton
+          title="Login with Google"
+          onPress={handleSocialLogin}
+          disabled={isSubmitting}
+        />
+      </View>
     </SafeAreaView>
   );
 }
@@ -20,5 +99,16 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  form: {
+    width: "100%",
+    maxWidth: 380,
+    gap: 16,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "700",
+    textAlign: "center",
   },
 });

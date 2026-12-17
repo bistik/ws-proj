@@ -22,9 +22,12 @@ export function AppButton({ title, style, ...rest }: ButtonProps) {
 
 const styles = StyleSheet.create({
   buttonStyle: {
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#4052d6",
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderWidth: 1,
     borderStyle: "solid",
     borderRadius: 12,

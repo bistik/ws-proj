@@ -15,7 +15,39 @@ Requirements: Node.js and pnpm.
    pnpm install
    ```
 
-2. Start the dev server from `apps/xp`:
+2. Set the API base URL in `apps/xp/.env`:
+
+   ```txt
+   EXPO_PUBLIC_API_URL=http://localhost:8787
+   ```
+
+   On an Android emulator, use `http://10.0.2.2:8787`. On a physical
+   device, use the LAN address of the host machine.
+
+   For a physical device, start the API with LAN access from the
+   repository root:
+
+   ```txt
+   pnpm --filter api exec wrangler dev --ip 0.0.0.0
+   ```
+
+   Or run it from `apps/api`:
+
+   ```txt
+   pnpm exec wrangler dev --ip 0.0.0.0
+   ```
+
+   The default `pnpm dev` command listens on localhost only. Use
+   `--ip 0.0.0.0` only on a trusted network.
+
+3. Add the Expo web origin to `BETTER_AUTH_TRUSTED_ORIGINS` in
+   `apps/api/.dev.vars`. Expo web uses port `8081` by default:
+
+   ```txt
+   BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000,xp://,exp://**,http://localhost:8081
+   ```
+
+4. Start the dev server from `apps/xp`:
 
    ```txt
    pnpm start
@@ -33,6 +65,5 @@ Run these from `apps/xp`:
 | `pnpm android` | Start the app on an Android emulator |
 | `pnpm ios` | Start the app on an iOS simulator |
 | `pnpm web` | Start the app in a web browser |
+| `pnpm lint` | Lint the app |
 | `pnpm exec tsc --noEmit` | Typecheck the app |
-
-Linting is not set up yet. See #110.

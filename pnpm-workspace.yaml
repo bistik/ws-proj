@@ -7,3 +7,14 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+
+minimumReleaseAgeExclude:
+  - "@expo/cli@58.1.26"
+  - "@expo/metro-config@58.0.28"
+  - "@expo/router-server@58.0.28"
+  - babel-preset-expo@58.0.31
+  - expo-modules-core@58.2.3
+  - expo-server@58.1.2
+  - expo@58.1.4
+  - "@expo/ui@58.2.0"
+  - expo-router@58.1.1

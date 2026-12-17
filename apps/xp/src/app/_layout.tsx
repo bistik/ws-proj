@@ -1,6 +1,7 @@
-import { AuthProvider, useAuth } from "@/utils/authContext";
-import { Stack } from "expo-router";
+import { authClient } from "@/lib/auth-client";
+import { SplashScreen, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { LogBox } from "react-native";
 
 // Known SDK 58 bug: NativeTabs dispatches PRELOAD and
@@ -10,15 +11,28 @@ LogBox.ignoreLogs([/^The action '(PRELOAD|ROUTE_NAMES_CHANGED)'/]);
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
+    <>
       <StatusBar style="auto" />
       <RootNavigator />
-    </AuthProvider>
+    </>
   );
 }
 
+SplashScreen.preventAutoHideAsync();
+
 function RootNavigator() {
-  const { isLoggedIn } = useAuth();
+  const { data: session, isPending } = authClient.useSession();
+  const isLoggedIn = !!session;
+
+  useEffect(() => {
+    if (!isPending) {
+      SplashScreen.hide();
+    }
+  }, [isPending]);
+
+  if (isPending) {
+    return null;
+  }
 
   return (
     <Stack>
