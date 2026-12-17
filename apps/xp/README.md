@@ -15,7 +15,16 @@ Requirements: Node.js and pnpm.
    pnpm install
    ```
 
-2. Start the dev server from `apps/xp`:
+2. Set the API base URL in `apps/xp/.env`:
+
+   ```txt
+   EXPO_PUBLIC_API_URL=http://localhost:8787
+   ```
+
+   On an Android emulator, use `http://10.0.2.2:8787`. On a physical
+   device, use the LAN address of the host machine.
+
+3. Start the dev server from `apps/xp`:
 
    ```txt
    pnpm start
