@@ -177,7 +177,7 @@ test('opens the edit placeholder from the Edit menu item', async ({
   ).toBeVisible()
 })
 
-test('opens the add placeholder from the Add badge link', async ({
+test('opens the add form from the Add badge link', async ({
   context,
   page,
 }) => {
@@ -192,9 +192,13 @@ test('opens the add placeholder from the Add badge link', async ({
 
   await expect(page).toHaveURL(/\/badges\/new$/)
   await expect(page.getByRole('heading', { name: 'Add badge' })).toBeVisible()
-  await expect(
-    page.getByText('Badge creation is not implemented yet.'),
-  ).toBeVisible()
+  await expect(page.getByLabel(/title/i)).toBeVisible()
+  const image = page.getByLabel(/image/i)
+  await expect(image).toHaveAttribute('type', 'file')
+  await expect(image).toHaveAttribute(
+    'accept',
+    'image/png,image/jpeg,image/webp',
+  )
 })
 
 test('shows the empty state when the user has no badges', async ({
