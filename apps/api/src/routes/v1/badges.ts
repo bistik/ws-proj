@@ -42,7 +42,19 @@ import {
   BadgeSchema,
 } from "../../schemas/v1/badge";
 
-const badges = new OpenAPIHono<Env>();
+const badges = new OpenAPIHono<Env>({
+  defaultHook: (result, c) => {
+    if (!result.success) {
+      return c.json(
+        {
+          error:
+            result.error.issues[0]?.message ?? "Invalid request body",
+        },
+        400,
+      );
+    }
+  },
+});
 
 // Both security schemes below are defined in src/routes/index.ts. One
 // entry in the array means one allowed scheme. A request must satisfy
@@ -142,15 +154,7 @@ const createBadgeRoute = createRoute({
 });
 
 badges.openapi(createBadgeRoute, async (c) => {
-  const body = await c.req.parseBody();
-  const parsed = BadgeInputSchema.safeParse(body);
-  if (!parsed.success) {
-    throw httpError(
-      400,
-      parsed.error.issues[0]?.message ?? "Invalid request body",
-    );
-  }
-  const { title, image } = parsed.data;
+  const { title, image } = c.req.valid("form");
 
   let imageData: { bytes: Uint8Array; type: BadgeImageType };
   try {
@@ -260,15 +264,7 @@ const patchRoute = createRoute({
 
 badges.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const body = await c.req.parseBody();
-  const parsed = BadgePatchInputSchema.safeParse(body);
-  if (!parsed.success) {
-    throw httpError(
-      400,
-      parsed.error.issues[0]?.message ?? "Invalid request body",
-    );
-  }
-  const { title, image } = parsed.data;
+  const { title, image } = c.req.valid("form");
   const db = c.get("db");
   const userId = c.get("userId");
 
@@ -319,7 +315,7 @@ badges.openapi(patchRoute, async (c) => {
   }
 
   if (newKey) {
-    const oldKey = badgeImageKeyFromUrl(existing.url);
+    const oldKey = badgeImageKeyFromUrl(existing.url, id);
     if (oldKey) {
       await deleteBadgeImage(c.env.STATIC_BUCKET, oldKey);
     }

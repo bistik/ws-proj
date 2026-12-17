@@ -69,12 +69,32 @@ export function publicBadgeImageUrl(key: string): string {
   return `https://static.icecreambat.com/${key}`;
 }
 
-// Return the R2 key of a public badge URL. External URLs return undefined.
-export function badgeImageKeyFromUrl(url: string): string | undefined {
+// Return the R2 key of a public badge URL only when the key belongs
+// to the given badge. External URLs and other objects return undefined.
+export function badgeImageKeyFromUrl(
+  url: string,
+  badgeId: string,
+): string | undefined {
   if (!url.startsWith(PUBLIC_BADGE_IMAGE_PREFIX)) {
     return undefined;
   }
-  return `badge/${url.slice(PUBLIC_BADGE_IMAGE_PREFIX.length)}`;
+  const key = `badge/${url.slice(PUBLIC_BADGE_IMAGE_PREFIX.length)}`;
+  const prefix = `badge/${badgeId}`;
+  if (!key.startsWith(prefix)) {
+    return undefined;
+  }
+  const suffix = key.slice(prefix.length);
+  const ext = "\\.(?:png|jpg|webp)$";
+  const unversioned = new RegExp(`^${ext}`);
+  const versioned = new RegExp(
+    "^-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" +
+      ext,
+    "i",
+  );
+  if (!unversioned.test(suffix) && !versioned.test(suffix)) {
+    return undefined;
+  }
+  return key;
 }
 
 export async function putBadgeImage(

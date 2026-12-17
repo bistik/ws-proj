@@ -105,8 +105,9 @@ async function createBadge(
 async function expectJsonError(res: Response, status: number, label: string) {
   expect(res.status, label).toBe(status);
   expect(res.headers.get("content-type"), label).toContain("application/json");
-  const body = await res.json<{ error?: string }>();
-  expect(body.error, label).toBeTruthy();
+  const body = await res.json<{ error?: unknown }>();
+  expect(typeof body.error, label).toBe("string");
+  expect(body.error, label).not.toBe("");
 }
 
 describe("badge images", () => {
@@ -272,6 +273,32 @@ describe("badge images", () => {
     expect(newObject.httpMetadata?.contentType).toBe("image/png");
     const stored = new Uint8Array(await newObject.arrayBuffer());
     expect(Array.from(stored)).toEqual(Array.from(newBytes));
+  });
+
+  test("does not delete an unrelated object from a legacy badge URL", async () => {
+    const user = await signUp();
+    const badge = await createBadge(user.token, "Legacy badge");
+    const legacyKey = "badge/icb_cone.png";
+    await env.STATIC_BUCKET.put(legacyKey, pngBytes());
+    await env.DB.prepare("UPDATE badge SET url = ? WHERE id = ?")
+      .bind(`${PUBLIC_BADGE_PREFIX}icb_cone.png`, badge.id)
+      .run();
+
+    const form = new FormData();
+    form.set("image", pngFile(pngBytes(PNG_B_BASE64)));
+    const res = await app.request(
+      multipartRequest(
+        `/api/v1/badges/${badge.id}`,
+        "PATCH",
+        form,
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(await env.STATIC_BUCKET.get(legacyKey)).not.toBeNull();
   });
 
   test("rejects a patch with no field", async () => {
