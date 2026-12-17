@@ -24,7 +24,14 @@ Requirements: Node.js and pnpm.
    On an Android emulator, use `http://10.0.2.2:8787`. On a physical
    device, use the LAN address of the host machine.
 
-   For a physical device, start the API from `apps/api` with LAN access:
+   For a physical device, start the API with LAN access from the
+   repository root:
+
+   ```txt
+   pnpm --filter api exec wrangler dev --ip 0.0.0.0
+   ```
+
+   Or run it from `apps/api`:
 
    ```txt
    pnpm exec wrangler dev --ip 0.0.0.0
