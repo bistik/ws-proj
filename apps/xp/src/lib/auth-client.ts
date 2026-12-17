@@ -21,15 +21,38 @@ const sessionCacheKey = `${storagePrefix}_session_data`;
 let authStore: ClientStore | undefined;
 let signOutPending = false;
 let savedSession: unknown = null;
+let originalSessionSet: ClientStore["atoms"]["session"]["set"] | undefined;
+let guardedSessionAtom: ClientStore["atoms"]["session"] | undefined;
 
 function isSignOutUrl(url: string | URL) {
   const { pathname } = new URL(url.toString());
   return pathname.endsWith("/sign-out");
 }
 
+function blockSessionClear() {
+  const sessionAtom = authStore?.atoms.session;
+  if (!sessionAtom || originalSessionSet) return;
+  const originalSet = sessionAtom.set;
+  originalSessionSet = originalSet;
+  guardedSessionAtom = sessionAtom;
+  sessionAtom.set = (value) => {
+    if (signOutPending && value?.data === null) return;
+    originalSet(value);
+  };
+}
+
+function unblockSessionClear() {
+  if (guardedSessionAtom && originalSessionSet) {
+    guardedSessionAtom.set = originalSessionSet;
+  }
+  originalSessionSet = undefined;
+  guardedSessionAtom = undefined;
+}
+
 function restoreSessionAfterFailedSignOut() {
   if (!signOutPending) return;
   signOutPending = false;
+  unblockSessionClear();
   if (authStore && savedSession !== null) {
     authStore.atoms.session.set(savedSession);
   }
@@ -54,17 +77,21 @@ const guardedStorage: ExpoClientStorage = {
 };
 
 // @better-auth/expo 1.7.30 clears the native session before /sign-out
-// completes. Hold the local session until the request succeeds, so a
-// failed logout keeps the user signed in.
+// completes. Hold the session atom and storage until the request succeeds,
+// so a failed logout keeps the user signed in.
 const signOutGuardPlugin: BetterFetchPlugin = {
   id: "xp-signout-guard",
   name: "XP sign-out guard",
   async init(url, options) {
     if (Platform.OS === "web") return { url, options };
     const { pathname } = new URL(url, options?.baseURL);
-    if (!pathname.endsWith("/sign-out")) return { url, options };
+    if (!pathname.endsWith("/sign-out")) {
+      if (signOutPending) restoreSessionAfterFailedSignOut();
+      return { url, options };
+    }
     savedSession = authStore?.atoms.session.get() ?? null;
     signOutPending = true;
+    blockSessionClear();
     const fetchImpl = options?.customFetchImpl ?? fetch;
     return {
       url,
@@ -85,6 +112,7 @@ const signOutGuardPlugin: BetterFetchPlugin = {
     onSuccess(context) {
       if (isSignOutUrl(context.request.url)) {
         signOutPending = false;
+        unblockSessionClear();
         savedSession = null;
       }
     },
