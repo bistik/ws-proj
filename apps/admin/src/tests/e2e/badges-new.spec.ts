@@ -206,6 +206,28 @@ test('rejects an image with a wrong type without sending a request', async ({
   expect(posts.count).toBe(0)
 })
 
+test('rejects a file with an image MIME and non-image bytes without sending a request', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Badge New Fake Image')
+  const posts = await badgePosts(page)
+
+  await page.goto('/badges/new')
+  await waitForHydration(page)
+  await titleField(page).fill('E2E Fake Image Badge')
+  await imageField(page).setInputFiles({
+    name: 'fake.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('not an image'),
+  })
+  await submitButton(page).click()
+
+  await expect(page.getByText(/png|jpeg|webp|format|type/i)).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(posts.count).toBe(0)
+})
+
 test('creates a badge, confirms with a toast, and returns to the index', async ({
   context,
   page,
@@ -230,7 +252,7 @@ test('creates a badge, confirms with a toast, and returns to the index', async (
     row.getByRole('cell', { name: 'E2E Created Badge' }),
   ).toBeVisible()
   await expect(row.locator('td').nth(1)).toHaveText(
-    /^https:\/\/static\.icecreambat\.com\/badge\//,
+    /\/badge\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|webp)$/i,
   )
 })
 

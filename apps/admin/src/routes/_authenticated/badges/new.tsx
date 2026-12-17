@@ -22,20 +22,40 @@ const titleSchema = z
   .min(1, 'Enter a title.')
   .max(200, 'The title must be at most 200 characters.')
 
-const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+const IMAGE_ERROR = 'The image must be a PNG, JPEG, or WebP file.'
+
+function startsWith(bytes: Uint8Array, signature: number[]) {
+  return signature.every((byte, index) => bytes[index] === byte)
+}
+
+// Match the API signature check, so the client does not depend on
+// the browser MIME value.
+async function hasImageSignature(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+  const png = startsWith(
+    bytes,
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  )
+  const jpeg = startsWith(bytes, [0xff, 0xd8, 0xff])
+  const webp =
+    startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    bytes.length >= 12 &&
+    String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]) === 'WEBP'
+  return png || jpeg || webp
+}
 
 // Same rules as the API image schema: PNG, JPEG, or WebP, at most 2 MB.
 const imageSchema = z
   .instanceof(File, { message: 'Select an image.' })
   .refine(
-    (file) => IMAGE_TYPES.includes(file.type),
-    'The image must be a PNG, JPEG, or WebP file.',
-  )
-  .refine(
     (file) => file.size <= MAX_IMAGE_BYTES,
     'The image must be at most 2 MB.',
   )
+
+const imageSignatureSchema = z
+  .instanceof(File, { message: 'Select an image.' })
+  .refine(hasImageSignature, IMAGE_ERROR)
 
 function NewBadge() {
   const navigate = useNavigate()
@@ -115,6 +135,7 @@ function NewBadge() {
           name="image"
           validators={{
             onChange: imageSchema,
+            onChangeAsync: imageSignatureSchema,
           }}
         >
           {(field) => {
