@@ -24,7 +24,14 @@ Requirements: Node.js and pnpm.
    On an Android emulator, use `http://10.0.2.2:8787`. On a physical
    device, use the LAN address of the host machine.
 
-3. Start the dev server from `apps/xp`:
+3. Add the Expo web origin to `BETTER_AUTH_TRUSTED_ORIGINS` in
+   `apps/api/.dev.vars`. Expo web uses port `8081` by default:
+
+   ```txt
+   BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000,xp://,exp://**,http://localhost:8081
+   ```
+
+4. Start the dev server from `apps/xp`:
 
    ```txt
    pnpm start

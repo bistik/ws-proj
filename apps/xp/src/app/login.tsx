@@ -4,7 +4,7 @@ import { AppTextField } from "@/components/AppTextField";
 import { authClient } from "@/lib/auth-client";
 import { router } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Login() {
@@ -32,9 +32,11 @@ export default function Login() {
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
+      const callbackURL =
+        Platform.OS === "web" ? `${window.location.origin}/` : "/";
       const { error } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/",
+        callbackURL,
       });
       if (error) {
         throw new Error(error.message ?? "Google Login failed");
