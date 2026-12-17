@@ -6,7 +6,7 @@
  */
 
 import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
-import { worksheet, worksheetSubmissions } from "../schema";
+import { worksheet, worksheetSubmission } from "../schema";
 import type { Db } from "../db";
 
 // One row of the worksheet table.
@@ -59,7 +59,7 @@ export type ListOptions = {
 };
 
 // One row of the list query. The submission fields come from the left
-// join on worksheet_submissions.
+// join on worksheet_submission.
 export type WorksheetListRow = WorksheetRow & {
   submissionCount: number;
   // Unix seconds of the newest submission. Null without one.
@@ -84,12 +84,12 @@ export async function listActiveWorksheets(
 
   // COUNT never returns null. With no submission row it stays 0, so a
   // left join keeps the worksheet in the list. MAX returns null then.
-  const submissionCount = sql<number>`count(${worksheetSubmissions.id})`;
+  const submissionCount = sql<number>`count(${worksheetSubmission.id})`;
   const latestSubmissionAt = sql<
     number | null
-  >`max(${worksheetSubmissions.createdAt})`;
+  >`max(${worksheetSubmission.createdAt})`;
 
-  const submissions = eq(worksheetSubmissions.worksheetId, worksheet.id);
+  const submissions = eq(worksheetSubmission.worksheetId, worksheet.id);
   const having = options.hasSubmissions ? gt(submissionCount, 0) : undefined;
 
   // created_at has second precision. Add rowid as a tiebreaker so rows
@@ -113,7 +113,7 @@ export async function listActiveWorksheets(
           db
             .select({ one: sql<number>`1` })
             .from(worksheet)
-            .leftJoin(worksheetSubmissions, submissions)
+            .leftJoin(worksheetSubmission, submissions)
             .where(active)
             .groupBy(worksheet.id)
             .having(having)
@@ -129,7 +129,7 @@ export async function listActiveWorksheets(
         latestSubmissionAt: latestSubmissionAt,
       })
       .from(worksheet)
-      .leftJoin(worksheetSubmissions, submissions)
+      .leftJoin(worksheetSubmission, submissions)
       .where(active)
       .groupBy(worksheet.id)
       .having(having)

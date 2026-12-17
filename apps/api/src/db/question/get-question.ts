@@ -10,19 +10,19 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import {
   question,
-  questionAnswerSlots,
-  questionOptions,
-  questionSubmissions,
+  questionAnswerSlot,
+  questionOption,
+  questionSubmission,
 } from "../schema";
 
 // One row of the question table.
 export type QuestionRow = typeof question.$inferSelect;
 
-// One row of the question_options table.
-export type QuestionOptionRow = typeof questionOptions.$inferSelect;
+// One row of the question_option table.
+export type QuestionOptionRow = typeof questionOption.$inferSelect;
 
-// One row of the question_answer_slots table.
-export type QuestionAnswerSlotRow = typeof questionAnswerSlots.$inferSelect;
+// One row of the question_answer_slot table.
+export type QuestionAnswerSlotRow = typeof questionAnswerSlot.$inferSelect;
 
 // Count the active questions of one worksheet.
 export async function countActiveQuestions(
@@ -62,8 +62,8 @@ export async function countQuestionSubmissions(
 ): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)` })
-    .from(questionSubmissions)
-    .where(eq(questionSubmissions.questionId, questionId));
+    .from(questionSubmission)
+    .where(eq(questionSubmission.questionId, questionId));
   return Number(row?.count ?? 0);
 }
 
@@ -111,9 +111,9 @@ export async function listQuestionOptions(
 ): Promise<QuestionOptionRow[]> {
   return db
     .select()
-    .from(questionOptions)
-    .where(eq(questionOptions.questionId, questionId))
-    .orderBy(asc(questionOptions.position), sql`rowid asc`);
+    .from(questionOption)
+    .where(eq(questionOption.questionId, questionId))
+    .orderBy(asc(questionOption.position), sql`rowid asc`);
 }
 
 // List the answer slots of one question, ordered by slot index.
@@ -123,7 +123,7 @@ export async function listQuestionAnswerSlots(
 ): Promise<QuestionAnswerSlotRow[]> {
   return db
     .select()
-    .from(questionAnswerSlots)
-    .where(eq(questionAnswerSlots.questionId, questionId))
-    .orderBy(asc(questionAnswerSlots.slotIndex), sql`rowid asc`);
+    .from(questionAnswerSlot)
+    .where(eq(questionAnswerSlot.questionId, questionId))
+    .orderBy(asc(questionAnswerSlot.slotIndex), sql`rowid asc`);
 }

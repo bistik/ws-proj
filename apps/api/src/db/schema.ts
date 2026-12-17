@@ -130,7 +130,7 @@ export const badgeEarning = sqliteTable(
       .references(() => badge.id),
     // Null means the badge was awarded without a worksheet completion.
     worksheetSubmissionId: text("worksheet_submission_id").references(
-      () => worksheetSubmissions.id,
+      () => worksheetSubmission.id,
       { onDelete: "set null" },
     ),
     earnedAt: integer("earned_at", { mode: "timestamp" })
@@ -278,8 +278,8 @@ export const question = sqliteTable(
 
 // An option of a choice question. is_correct allows exactly one true row
 // for single_choice and one or more true rows for multiple_choice.
-export const questionOptions = sqliteTable(
-  "question_options",
+export const questionOption = sqliteTable(
+  "question_option",
   {
     id: text("id").primaryKey(),
     questionId: text("question_id")
@@ -297,8 +297,8 @@ export const questionOptions = sqliteTable(
 
 // An answer slot of a text question. slot_index maps to one text field in
 // the UI. expected_answer is the grading reference.
-export const questionAnswerSlots = sqliteTable(
-  "question_answer_slots",
+export const questionAnswerSlot = sqliteTable(
+  "question_answer_slot",
   {
     id: text("id").primaryKey(),
     questionId: text("question_id")
@@ -319,8 +319,8 @@ export const questionAnswerSlots = sqliteTable(
 // A worksheet submission header. One row per learner per worksheet.
 // status is one of: in_progress, submitted, graded. There is no
 // total_score column: the total is SUM(score_awarded) at read time.
-export const worksheetSubmissions = sqliteTable(
-  "worksheet_submissions",
+export const worksheetSubmission = sqliteTable(
+  "worksheet_submission",
   {
     id: text("id").primaryKey(),
     worksheetId: text("worksheet_id")
@@ -367,13 +367,13 @@ export const worksheetSubmissions = sqliteTable(
 // created when the learner submits that question. The learner is read
 // through the header, so there is no user_id column. The grading
 // columns stay null until the grading sets them.
-export const questionSubmissions = sqliteTable(
-  "question_submissions",
+export const questionSubmission = sqliteTable(
+  "question_submission",
   {
     id: text("id").primaryKey(),
     worksheetSubmissionId: text("worksheet_submission_id")
       .notNull()
-      .references(() => worksheetSubmissions.id, { onDelete: "cascade" }),
+      .references(() => worksheetSubmission.id, { onDelete: "cascade" }),
     questionId: text("question_id")
       .notNull()
       .references(() => question.id, { onDelete: "cascade" }),
@@ -404,16 +404,16 @@ export const questionSubmissions = sqliteTable(
 );
 
 // One selected option of a choice question submission.
-export const questionSubmissionOptions = sqliteTable(
-  "question_submission_options",
+export const questionSubmissionOption = sqliteTable(
+  "question_submission_option",
   {
     id: text("id").primaryKey(),
     questionSubmissionId: text("question_submission_id")
       .notNull()
-      .references(() => questionSubmissions.id, { onDelete: "cascade" }),
+      .references(() => questionSubmission.id, { onDelete: "cascade" }),
     questionOptionId: text("question_option_id")
       .notNull()
-      .references(() => questionOptions.id, { onDelete: "cascade" }),
+      .references(() => questionOption.id, { onDelete: "cascade" }),
   },
   (table) => [
     // The unique pair also indexes the question_submission_id
@@ -429,16 +429,16 @@ export const questionSubmissionOptions = sqliteTable(
 
 // One text answer of one answer slot. A missing row means the learner
 // did not answer that slot.
-export const questionSubmissionAnswers = sqliteTable(
-  "question_submission_answers",
+export const questionSubmissionAnswer = sqliteTable(
+  "question_submission_answer",
   {
     id: text("id").primaryKey(),
     questionSubmissionId: text("question_submission_id")
       .notNull()
-      .references(() => questionSubmissions.id, { onDelete: "cascade" }),
+      .references(() => questionSubmission.id, { onDelete: "cascade" }),
     questionAnswerSlotId: text("question_answer_slot_id")
       .notNull()
-      .references(() => questionAnswerSlots.id, { onDelete: "cascade" }),
+      .references(() => questionAnswerSlot.id, { onDelete: "cascade" }),
     answerText: text("answer_text").notNull(),
     // Null until graded.
     isSlotCorrect: integer("is_slot_correct", { mode: "boolean" }),
