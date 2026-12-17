@@ -6,6 +6,16 @@ import app from "../src/index";
 const ORIGIN = "http://localhost:3000";
 // Base URL declared in vitest.config.ts.
 const BASE_URL = "http://localhost:8787";
+const PUBLIC_BADGE_PREFIX = "https://static.icecreambat.com/badge/";
+
+// Small 1x1 PNG file for multipart requests.
+const PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+function pngFile() {
+  const bytes = Uint8Array.from(atob(PNG_BASE64), (char) => char.charCodeAt(0));
+  return new File([bytes], "badge.png", { type: "image/png" });
+}
 
 // Shape of a badge in the API responses.
 type Badge = {
@@ -50,6 +60,33 @@ function authRequest(path: string, method: string, token: string, body?: unknown
   });
 }
 
+// Build an authenticated multipart request with a bearer token.
+function authMultipartRequest(
+  path: string,
+  method: string,
+  token: string,
+  form: FormData,
+) {
+  return new Request(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      Origin: ORIGIN,
+      Authorization: `Bearer ${token}`,
+    },
+    body: form,
+  });
+}
+
+// Form body with a title and an optional image.
+function badgeForm(title: string, image?: File) {
+  const form = new FormData();
+  form.set("title", title);
+  if (image) {
+    form.set("image", image);
+  }
+  return form;
+}
+
 // Sign up a new user. Return the bearer token and the user id.
 async function signUp() {
   const email = `test-${crypto.randomUUID()}@example.com`;
@@ -67,13 +104,14 @@ async function signUp() {
 }
 
 // Create one badge for the given user. Return the response body.
-async function createBadge(
-  token: string,
-  title: string,
-  url = "https://example.com/badge.png",
-) {
+async function createBadge(token: string, title: string) {
   const res = await app.request(
-    authRequest("/api/v1/badges", "POST", token, { title, url }),
+    authMultipartRequest(
+      "/api/v1/badges",
+      "POST",
+      token,
+      badgeForm(title, pngFile()),
+    ),
     undefined,
     env,
   );
@@ -100,14 +138,16 @@ describe("badges", () => {
     }
   });
 
-  test("creates a badge with a title and a url", async () => {
+  test("creates a badge with a title and an image", async () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/v1/badges", "POST", user.token, {
-        title: "Gold star",
-        url: "https://example.com/gold-star.png",
-      }),
+      authMultipartRequest(
+        "/api/v1/badges",
+        "POST",
+        user.token,
+        badgeForm("Gold star", pngFile()),
+      ),
       undefined,
       env,
     );
@@ -116,7 +156,8 @@ describe("badges", () => {
     const body = await res.json<Badge>();
     expect(body.id).toBeTruthy();
     expect(body.title).toBe("Gold star");
-    expect(body.url).toBe("https://example.com/gold-star.png");
+    expect(body.url.startsWith(PUBLIC_BADGE_PREFIX)).toBe(true);
+    expect(body.url).toBe(`${PUBLIC_BADGE_PREFIX}${body.id}.png`);
     expect(body.userId).toBe(user.userId);
     // deleted_at is an internal column. The API must not expose it.
     expect(body).not.toHaveProperty("deletedAt");
@@ -126,10 +167,12 @@ describe("badges", () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/v1/badges", "POST", user.token, {
-        title: "x".repeat(200),
-        url: "https://example.com/badge.png",
-      }),
+      authMultipartRequest(
+        "/api/v1/badges",
+        "POST",
+        user.token,
+        badgeForm("x".repeat(200), pngFile()),
+      ),
       undefined,
       env,
     );
@@ -143,10 +186,12 @@ describe("badges", () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/v1/badges", "POST", user.token, {
-        title: "x".repeat(201),
-        url: "https://example.com/badge.png",
-      }),
+      authMultipartRequest(
+        "/api/v1/badges",
+        "POST",
+        user.token,
+        badgeForm("x".repeat(201), pngFile()),
+      ),
       undefined,
       env,
     );
@@ -157,50 +202,52 @@ describe("badges", () => {
   test("rejects a create request with an invalid title", async () => {
     const user = await signUp();
 
-    const cases: unknown[] = [
-      { title: "", url: "https://example.com/badge.png" },
-      { title: "   ", url: "https://example.com/badge.png" },
-      { url: "https://example.com/badge.png" },
+    const cases: FormData[] = [
+      badgeForm("", pngFile()),
+      badgeForm("   ", pngFile()),
+      (() => {
+        const form = new FormData();
+        form.set("image", pngFile());
+        return form;
+      })(),
     ];
 
-    for (const body of cases) {
+    for (const form of cases) {
       const res = await app.request(
-        authRequest("/api/v1/badges", "POST", user.token, body),
+        authMultipartRequest("/api/v1/badges", "POST", user.token, form),
         undefined,
         env,
       );
-      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.status).toBe(400);
     }
   });
 
-  test("rejects a create request with a url without http or https", async () => {
+  test("rejects a create request without an image", async () => {
     const user = await signUp();
 
-    const cases: unknown[] = [
-      { title: "My badge", url: "ftp://example.com/badge.png" },
-      { title: "My badge", url: "example.com/badge.png" },
-      { title: "My badge", url: "" },
-      { title: "My badge" },
-    ];
+    const form = new FormData();
+    form.set("title", "My badge");
+    // An external url field is not accepted as an image source.
+    form.set("url", "https://example.com/badge.png");
 
-    for (const body of cases) {
-      const res = await app.request(
-        authRequest("/api/v1/badges", "POST", user.token, body),
-        undefined,
-        env,
-      );
-      expect(res.status, JSON.stringify(body)).toBe(400);
-    }
+    const res = await app.request(
+      authMultipartRequest("/api/v1/badges", "POST", user.token, form),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(400);
   });
 
-  test("trims the title and the url on create", async () => {
+  test("trims the title on create", async () => {
     const user = await signUp();
 
     const res = await app.request(
-      authRequest("/api/v1/badges", "POST", user.token, {
-        title: "  Gold star  ",
-        url: "  https://example.com/gold-star.png  ",
-      }),
+      authMultipartRequest(
+        "/api/v1/badges",
+        "POST",
+        user.token,
+        badgeForm("  Gold star  ", pngFile()),
+      ),
       undefined,
       env,
     );
@@ -208,7 +255,7 @@ describe("badges", () => {
     expect(res.status).toBe(201);
     const body = await res.json<Badge>();
     expect(body.title).toBe("Gold star");
-    expect(body.url).toBe("https://example.com/gold-star.png");
+    expect(body.url.startsWith(PUBLIC_BADGE_PREFIX)).toBe(true);
   });
 
   test("lists only the badges of the user in the requested order", async () => {
@@ -301,7 +348,7 @@ describe("badges", () => {
     const body = await res.json<Badge>();
     expect(body.id).toBe(badge.id);
     expect(body.title).toBe("Gold star");
-    expect(body.url).toBe("https://example.com/badge.png");
+    expect(body.url).toBe(badge.url);
     expect(body.userId).toBe(user.userId);
   });
 
@@ -320,15 +367,19 @@ describe("badges", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 
-  test("updates the title and the url of an owned badge", async () => {
+  test("updates the title of an owned badge", async () => {
     const user = await signUp();
     const badge = await createBadge(user.token, "Old title");
 
+    const form = new FormData();
+    form.set("title", "New title");
     const res = await app.request(
-      authRequest(`/api/v1/badges/${badge.id}`, "PATCH", user.token, {
-        title: "New title",
-        url: "https://example.com/new.png",
-      }),
+      authMultipartRequest(
+        `/api/v1/badges/${badge.id}`,
+        "PATCH",
+        user.token,
+        form,
+      ),
       undefined,
       env,
     );
@@ -337,57 +388,76 @@ describe("badges", () => {
     const body = await res.json<Badge>();
     expect(body.id).toBe(badge.id);
     expect(body.title).toBe("New title");
-    expect(body.url).toBe("https://example.com/new.png");
+    expect(body.url).toBe(badge.url);
   });
 
   test("keeps an absent field unchanged on patch", async () => {
     const user = await signUp();
     const badge = await createBadge(user.token, "My badge");
 
+    const titleForm = new FormData();
+    titleForm.set("title", "New title");
     const titleOnly = await app.request(
-      authRequest(`/api/v1/badges/${badge.id}`, "PATCH", user.token, {
-        title: "New title",
-      }),
+      authMultipartRequest(
+        `/api/v1/badges/${badge.id}`,
+        "PATCH",
+        user.token,
+        titleForm,
+      ),
       undefined,
       env,
     );
     expect(titleOnly.status).toBe(200);
     const titleBody = await titleOnly.json<Badge>();
-    // The patch sends no url, so the url stays unchanged.
+    // The patch sends no image, so the url stays unchanged.
     expect(titleBody.title).toBe("New title");
-    expect(titleBody.url).toBe("https://example.com/badge.png");
+    expect(titleBody.url).toBe(badge.url);
 
-    const urlOnly = await app.request(
-      authRequest(`/api/v1/badges/${badge.id}`, "PATCH", user.token, {
-        url: "https://example.com/other.png",
-      }),
+    const imageForm = new FormData();
+    imageForm.set("image", pngFile());
+    const imageOnly = await app.request(
+      authMultipartRequest(
+        `/api/v1/badges/${badge.id}`,
+        "PATCH",
+        user.token,
+        imageForm,
+      ),
       undefined,
       env,
     );
-    expect(urlOnly.status).toBe(200);
-    const urlBody = await urlOnly.json<Badge>();
+    expect(imageOnly.status).toBe(200);
+    const imageBody = await imageOnly.json<Badge>();
     // The patch sends no title, so the title stays unchanged.
-    expect(urlBody.title).toBe("New title");
-    expect(urlBody.url).toBe("https://example.com/other.png");
+    expect(imageBody.title).toBe("New title");
+    expect(imageBody.url.startsWith(PUBLIC_BADGE_PREFIX)).toBe(true);
+    expect(imageBody.url).not.toBe(badge.url);
   });
 
   test("rejects a patch with no field or with an empty title", async () => {
     const user = await signUp();
     const badge = await createBadge(user.token, "My badge");
 
-    const cases: unknown[] = [
-      {},
-      { title: "" },
-      { title: "New title", url: "ftp://example.com/badge.png" },
+    const cases: FormData[] = [
+      new FormData(),
+      badgeForm("", pngFile()),
+      badgeForm(
+        "New title",
+        new File(["not an image"], "badge.txt", { type: "text/plain" }),
+      ),
     ];
 
-    for (const body of cases) {
+    for (const form of cases) {
       const res = await app.request(
-        authRequest(`/api/v1/badges/${badge.id}`, "PATCH", user.token, body),
+        authMultipartRequest(
+          `/api/v1/badges/${badge.id}`,
+          "PATCH",
+          user.token,
+          form,
+        ),
         undefined,
         env,
       );
-      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.status).toBe(400);
     }
   });
 
@@ -396,10 +466,15 @@ describe("badges", () => {
     const bob = await signUp();
     const badge = await createBadge(alice.token, "Alice badge");
 
+    const form = new FormData();
+    form.set("title", "Bob title");
     const res = await app.request(
-      authRequest(`/api/v1/badges/${badge.id}`, "PATCH", bob.token, {
-        title: "Bob title",
-      }),
+      authMultipartRequest(
+        `/api/v1/badges/${badge.id}`,
+        "PATCH",
+        bob.token,
+        form,
+      ),
       undefined,
       env,
     );

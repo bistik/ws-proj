@@ -98,7 +98,7 @@ export const badge = sqliteTable(
   {
     id: text("id").primaryKey(),
     title: text("title").notNull(),
-    // Image URL of the badge. The API accepts only http and https.
+    // Public image URL of the badge. The API generates it from the R2 key.
     url: text("url").notNull(),
     userId: text("user_id")
       .notNull()

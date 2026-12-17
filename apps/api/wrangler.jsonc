@@ -19,12 +19,12 @@
   //     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   //   }
   // ],
-  // "r2_buckets": [
-  //   {
-  //     "binding": "MY_BUCKET",
-  //     "bucket_name": "my-bucket"
-  //   }
-  // ],
+  "r2_buckets": [
+    {
+      "binding": "STATIC_BUCKET",
+      "bucket_name": "icb-static"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

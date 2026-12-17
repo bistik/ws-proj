@@ -4,8 +4,8 @@
  * The request schemas validate the input of every route. The response
  * schemas describe the output in the generated OpenAPI document.
  *
- * A badge title is 1 to 200 characters after the trim. A badge url is
- * an http or https URL after the trim. An invalid title or url fails
+ * A badge title is 1 to 200 characters after the trim. A badge image
+ * is a File from a multipart body. An invalid title or image fails
  * validation with 400.
  *
  * Version 2 gets its own folder, src/schemas/v2. It can copy or extend
@@ -22,18 +22,16 @@ const TitleSchema = z
   .max(200)
   .openapi({ example: "Gold star" });
 
-// Image URL in a request body. Only http and https pass validation.
-const UrlSchema = z
-  .string()
-  .trim()
-  .url({ protocol: /^https?$/ })
-  .openapi({ example: "https://example.com/badge.png" });
+// Image file in a multipart request body.
+const ImageSchema = z
+  .instanceof(File)
+  .openapi({ type: "string", format: "binary" });
 
 // Body of the badge create endpoint.
 export const BadgeInputSchema = z
   .object({
     title: TitleSchema,
-    url: UrlSchema,
+    image: ImageSchema,
   })
   .openapi("BadgeInput");
 
@@ -42,11 +40,11 @@ export const BadgeInputSchema = z
 export const BadgePatchInputSchema = z
   .object({
     title: TitleSchema.optional(),
-    url: UrlSchema.optional(),
+    image: ImageSchema.optional(),
   })
   .refine(
-    (body) => body.title !== undefined || body.url !== undefined,
-    { message: "The body needs a title or a url." },
+    (body) => body.title !== undefined || body.image !== undefined,
+    { message: "The body needs a title or an image." },
   )
   .openapi("BadgePatchInput");
 
