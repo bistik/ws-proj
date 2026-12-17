@@ -24,7 +24,7 @@ import {
 // binds 7 parameters, one answer row 5, one option row 3.
 const ROWS_PER_STATEMENT = 10;
 
-export type StartSubmissionInput = {
+type StartSubmissionInput = {
   worksheetId: string;
   userId: string;
 };
@@ -64,7 +64,7 @@ export async function startSubmission(
   return { row: existing, created: false };
 }
 
-export type SaveQuestionAnswerInput = {
+type SaveQuestionAnswerInput = {
   submissionId: string;
   questionId: string;
   // Choice questions: the ids of the selected options.
@@ -170,7 +170,7 @@ export type FinalSubmitQuestion = {
   }>;
 };
 
-export type FinalSubmitInput = {
+type FinalSubmitInput = {
   submissionId: string;
   // "graded" when no question submission holds a null score. Else
   // "submitted".

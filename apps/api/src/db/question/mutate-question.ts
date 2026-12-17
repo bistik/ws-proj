@@ -20,14 +20,14 @@ import type { Db } from "../db";
 import { question, questionAnswerSlot, questionOption } from "../schema";
 import type { QuestionRow } from "./get-question";
 
-export type InsertOptionInput = {
+type InsertOptionInput = {
   id: string;
   label: string;
   position: number;
   isCorrect: boolean;
 };
 
-export type InsertAnswerSlotInput = {
+type InsertAnswerSlotInput = {
   id: string;
   slotIndex: number;
   slotLabel: string | null;
