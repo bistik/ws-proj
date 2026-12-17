@@ -5,16 +5,23 @@ import { signUp } from '../sign-up'
 import { openActionsMenu, waitForHydration } from '../hydration'
 import { ADMIN_URL, API_URL } from '../urls'
 
+// Small 1x1 PNG file for badge uploads.
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+
 // Creates one badge through the API with the session of the context.
-// Returns the created row so a test can use the id and createdAt.
-async function createBadge(
-  context: BrowserContext,
-  title: string,
-  url: string,
-) {
+// Returns the created row so a test can use the id, url, and createdAt.
+async function createBadge(context: BrowserContext, title: string) {
   const res = await context.request.post(`${API_URL}/api/v1/badges`, {
     headers: { Origin: ADMIN_URL },
-    data: { title, url },
+    multipart: {
+      title,
+      image: {
+        name: 'badge.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(PNG_BASE64, 'base64'),
+      },
+    },
   })
   expect(res.status()).toBe(201)
   return (await res.json()) as {
@@ -82,11 +89,7 @@ test('lists the badges of the user with title, URL, and created date', async ({
   page,
 }) => {
   await signUp(context, 'Badge List User')
-  const badge = await createBadge(
-    context,
-    'Gold Star',
-    'https://example.com/gold.png',
-  )
+  const badge = await createBadge(context, 'Gold Star')
 
   await page.goto('/badges')
 
@@ -104,7 +107,7 @@ test('lists the badges of the user with title, URL, and created date', async ({
   ).toBeVisible()
   await expect(table.getByRole('cell', { name: 'Gold Star' })).toBeVisible()
   await expect(
-    table.getByRole('cell', { name: 'https://example.com/gold.png' }),
+    table.getByRole('cell', { name: badge.url, exact: true }),
   ).toBeVisible()
   await expect(badgeRow(page, 'Gold Star')).toContainText(
     badge.createdAt.slice(0, 10),
@@ -116,11 +119,7 @@ test('opens the view placeholder from the title link', async ({
   page,
 }) => {
   await signUp(context, 'Badge Title Link User')
-  const badge = await createBadge(
-    context,
-    'Title Link Badge',
-    'https://example.com/title.png',
-  )
+  const badge = await createBadge(context, 'Title Link Badge')
 
   await page.goto('/badges')
 
@@ -137,11 +136,7 @@ test('opens the view placeholder from the View menu item', async ({
   page,
 }) => {
   await signUp(context, 'Badge View Menu User')
-  const badge = await createBadge(
-    context,
-    'View Menu Badge',
-    'https://example.com/view.png',
-  )
+  const badge = await createBadge(context, 'View Menu Badge')
 
   await page.goto('/badges')
 
@@ -162,11 +157,7 @@ test('opens the edit placeholder from the Edit menu item', async ({
   page,
 }) => {
   await signUp(context, 'Badge Edit Menu User')
-  const badge = await createBadge(
-    context,
-    'Edit Menu Badge',
-    'https://example.com/edit.png',
-  )
+  const badge = await createBadge(context, 'Edit Menu Badge')
 
   await page.goto('/badges')
 
@@ -193,11 +184,7 @@ test('opens the add placeholder from the Add badge link', async ({
   await signUp(context, 'Badge Add Link User')
   // One badge keeps the empty state away, so the header link is the
   // only Add badge link on the page.
-  await createBadge(
-    context,
-    'Add Link Badge',
-    'https://example.com/add-link.png',
-  )
+  await createBadge(context, 'Add Link Badge')
 
   await page.goto('/badges')
 
@@ -233,17 +220,9 @@ test('shows only the badges of the signed-in user', async ({
   // separate context, so the two sessions never share cookies.
   const otherContext = await browser.newContext()
   await signUp(page.context(), 'Badge Owner User')
-  await createBadge(
-    page.context(),
-    'Owned Badge',
-    'https://example.com/owned.png',
-  )
+  await createBadge(page.context(), 'Owned Badge')
   await signUp(otherContext, 'Badge Other User')
-  await createBadge(
-    otherContext,
-    'Foreign Badge',
-    'https://example.com/foreign.png',
-  )
+  await createBadge(otherContext, 'Foreign Badge')
   await otherContext.close()
 
   await page.goto('/badges')
