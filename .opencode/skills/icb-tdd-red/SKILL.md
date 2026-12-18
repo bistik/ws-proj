@@ -75,44 +75,67 @@ Do the steps in order.
    - `src/index.ts` — the routes.
    - `src/db/schema.ts` — the tables. Read it when the issue needs stored
      data.
+4. For `apps/admin`, also read the related spec file under
+   `src/tests/e2e/`.
 
 ### 5. Plan the tests
 
-1. Turn each acceptance criterion into one or more test cases.
-2. For a bug, write one test that reproduces the wrong behavior from the
+1. Turn each acceptance criterion into one test case.
+2. Keep the test set small. Each test must cover a behavior that no other
+   test covers.
+3. Reuse helpers from existing test files when they exist.
+4. For a bug, write one test that reproduces the wrong behavior from the
    issue.
-3. Keep the list for the final report.
+5. Keep the list for the final report.
 
 ### 6. Write the tests
 
-1. For `apps/api`, create `test/<topic>.test.ts`. Choose a short topic name
-   from the feature. Do not add tests to `test/index.test.ts`.
-2. If the affected app has no test runner, stop. Agree with the user on the
+1. Put the tests in the test file named by the issue. If the issue names no
+   file:
+   - For `apps/api`, create `test/<topic>.test.ts`. Choose a short topic name
+     from the feature. Do not add tests to `test/index.test.ts`.
+   - For `apps/admin`, add the tests to the matching spec file under
+     `src/tests/e2e/`, or create a new spec file.
+2. Do not change an existing test unless the issue requires it.
+3. If the affected app has no test runner, stop. Agree with the user on the
    test approach first.
-3. Follow the patterns in `apps/api/test/index.test.ts`:
+4. Follow the patterns in `apps/api/test/index.test.ts`:
    - Import `env` from `cloudflare:test`.
    - Call the app with `app.request(...)`.
    - Send the `Origin` header. Use `http://localhost:3000`.
    - Copy the `jsonRequest` and `cookieHeader` helpers when you need them.
-4. Write clear test names. Start each name with a verb.
-5. Give each test one clear purpose.
+5. Write clear test names. Start each name with a verb.
+6. Give each test one clear purpose.
 
 ### 7. Verify the red phase
 
-1. Run the suite from the affected app directory:
+1. Do not run the full suite. CI runs the full suite. Never run `pnpm test`
+   with no test filter in this skill.
+2. Run only the new tests from the affected app directory:
+   - For `apps/api`:
 
-   ```txt
-   pnpm test
-   ```
+     ```txt
+     pnpm exec vitest run <test-file>
+     ```
 
-2. Check the results:
+   - For `apps/admin`:
+
+     ```txt
+     pnpm exec playwright test <spec-file> -g "<test-name-regex>"
+     ```
+
+   Do not put `--` between the command and the arguments. In Playwright, `--`
+   stops option parsing and runs every test file.
+3. Check the results of the new tests:
    - Each new test must fail.
    - Each failure must show the missing feature. Examples: status 404, a
      wrong response body, `no such table`.
    - A failure from a test mistake is not valid. Examples: syntax error, bad
-     import, wrong helper use. Fix the test. Run the suite again.
-   - Each old test must still pass. If an old test fails, stop and report.
-3. If the issue needs a new table, the error `no such table` is a valid red
+     import, wrong helper use. Fix the test. Run only that test again.
+4. Do not run old tests. Do not check that an old test still passes. CI
+   runs the full suite.
+5. If the issue prescribes guard tests, run only those guard tests.
+6. If the issue needs a new table, the error `no such table` is a valid red
    failure. `pnpm db:generate` belongs to the green phase.
 
 ### 8. Commit the red phase
