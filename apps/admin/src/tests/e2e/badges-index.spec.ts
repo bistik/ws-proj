@@ -37,7 +37,7 @@ function badgeUrl(badgeId: string) {
   return `/badges/${badgeId}`
 }
 
-// The edit placeholder of one badge.
+// The edit page of one badge.
 function editUrl(badgeId: string) {
   return `/badges/${badgeId}/edit`
 }
@@ -206,7 +206,7 @@ test('opens the view placeholder from the View menu item', async ({
   await expectBadgeViewPlaceholder(page, badge.id)
 })
 
-test('opens the edit placeholder from the Edit menu item', async ({
+test('opens the edit form from the Edit menu item', async ({
   context,
   page,
 }) => {
@@ -226,8 +226,9 @@ test('opens the edit placeholder from the Edit menu item', async ({
 
   await expect(page).toHaveURL(new RegExp(`${editUrl(badge.id)}$`))
   await expect(page.getByRole('heading', { name: 'Edit badge' })).toBeVisible()
+  await expect(page.getByLabel(/title/i)).toHaveValue('Edit Menu Badge')
   await expect(
-    page.getByText('Badge editing is not implemented yet.'),
+    page.getByRole('link', { name: badge.url, exact: true }),
   ).toBeVisible()
 })
 
