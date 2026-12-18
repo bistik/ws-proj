@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { StatusPage } from '@/components/ui/status-page'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { Submission } from '@/server/submissions/list-submissions'
 import { listSubmissions } from '@/server/submissions/list-submissions'
@@ -36,29 +37,29 @@ function WorksheetSubmissions() {
 
   if (worksheet.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Worksheet not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The worksheet does not exist, was deleted, or belongs to another user.
-        </p>
+      <StatusPage
+        title="Worksheet not found"
+        description="The worksheet does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      >
         <Link to="/submissions" className="mt-2 inline-block text-sm underline">
           Back to submissions
         </Link>
-      </div>
+      </StatusPage>
     )
   }
 
   if (worksheet.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Worksheet</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the worksheet. Try again.
-        </p>
+      <StatusPage
+        title="Worksheet"
+        description="Could not load the worksheet. Try again."
+        status="error"
+      >
         <Link to="/submissions" className="mt-2 inline-block text-sm underline">
           Back to submissions
         </Link>
-      </div>
+      </StatusPage>
     )
   }
 

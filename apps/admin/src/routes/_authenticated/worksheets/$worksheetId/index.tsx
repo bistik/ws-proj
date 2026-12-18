@@ -25,6 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { StatusPage } from '@/components/ui/status-page'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/',
@@ -209,23 +210,21 @@ function Worksheet() {
 
   if (worksheet.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Worksheet not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The worksheet does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Worksheet not found"
+        description="The worksheet does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (worksheet.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Worksheet</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the worksheet. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title="Worksheet"
+        description="Could not load the worksheet. Try again."
+        status="error"
+      />
     )
   }
 

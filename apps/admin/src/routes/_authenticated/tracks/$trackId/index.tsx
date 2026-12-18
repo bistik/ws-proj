@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { StatusPage } from '@/components/ui/status-page'
 import { getTrack } from '@/server/tracks/get-track'
 import { listTrackUnits } from '@/server/tracks/list-track-units'
 
@@ -22,23 +23,21 @@ function TrackDetail() {
 
   if (track.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Track not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The track does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Track not found"
+        description="The track does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (track.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Track</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the track. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title="Track"
+        description="Could not load the track. Try again."
+        status="error"
+      />
     )
   }
 
