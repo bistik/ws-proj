@@ -8,6 +8,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { StatusPage } from '@/components/ui/status-page'
 import { getUnit } from '@/server/units/get-unit'
 import type { Unit } from '@/server/units/list-units'
 import { listTracks } from '@/server/tracks/list-tracks'
@@ -204,23 +205,21 @@ function EditUnit() {
   // The wording matches the worksheet edit page for the same input.
   if (unit.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Unit not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The unit does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Unit not found"
+        description="The unit does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (unit.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Edit unit</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the unit. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title="Edit unit"
+        description="Could not load the unit. Try again."
+        status="error"
+      />
     )
   }
 

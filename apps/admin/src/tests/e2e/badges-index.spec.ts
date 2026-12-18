@@ -53,9 +53,7 @@ async function expectBadgeView(
   badge: { id: string; title: string },
 ) {
   await expect(page).toHaveURL(new RegExp(`${badgeUrl(badge.id)}$`))
-  await expect(
-    page.getByRole('heading', { name: badge.title }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: badge.title })).toBeVisible()
 }
 
 test('shows the Badges link at the end of the navbar after Submissions', async ({

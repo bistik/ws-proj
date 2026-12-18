@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { StatusPage } from '@/components/ui/status-page'
 import { getQuestion } from '@/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
@@ -482,37 +483,35 @@ function EditQuestion() {
   // The wording matches the question view page for the same input.
   if (worksheet.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Worksheet not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The worksheet does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Worksheet not found"
+        description="The worksheet does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (question.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Question not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The question does not exist, was deleted, or belongs to another
-          worksheet.
-        </p>
+      <StatusPage
+        title="Question not found"
+        description="The question does not exist, was deleted, or belongs to another worksheet."
+        status="not-found"
+      >
         <BackToWorksheet worksheetId={worksheetId} worksheet={worksheet} />
-      </div>
+      </StatusPage>
     )
   }
 
   if (question.status === 'error' || worksheet.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Edit question</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the question. Try again.
-        </p>
+      <StatusPage
+        title="Edit question"
+        description="Could not load the question. Try again."
+        status="error"
+      >
         <BackToWorksheet worksheetId={worksheetId} worksheet={worksheet} />
-      </div>
+      </StatusPage>
     )
   }
 

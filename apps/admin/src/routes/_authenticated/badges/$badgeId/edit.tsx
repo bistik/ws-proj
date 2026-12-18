@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import { Button } from '@/components/ui/button'
+import { StatusPage } from '@/components/ui/status-page'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getBadge } from '@/server/badges/get-badge'
@@ -210,23 +211,21 @@ function EditBadge() {
 
   if (badge.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Badge not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The badge does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Badge not found"
+        description="The badge does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (badge.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Edit badge</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the badge. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title="Edit badge"
+        description="Could not load the badge. Try again."
+        status="error"
+      />
     )
   }
 

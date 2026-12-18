@@ -8,6 +8,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { StatusPage } from '@/components/ui/status-page'
 import { listUnits } from '@/server/units/list-units'
 import type { UnitWithWorksheets } from '@/server/units/list-units'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
@@ -228,23 +229,21 @@ function EditWorksheet() {
   // The wording matches the worksheet view page for the same input.
   if (worksheet.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Worksheet not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The worksheet does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Worksheet not found"
+        description="The worksheet does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (worksheet.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Edit worksheet</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the worksheet. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title="Edit worksheet"
+        description="Could not load the worksheet. Try again."
+        status="error"
+      />
     )
   }
 

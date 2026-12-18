@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { StatusPage } from '@/components/ui/status-page'
 import { getUnit } from '@/server/units/get-unit'
 import { listUnitWorksheets } from '@/server/worksheets/list-unit-worksheets'
 import type { WorksheetWithSubmissions } from '@/server/worksheets/list-worksheets'
@@ -31,23 +32,21 @@ function UnitDetail() {
 
   if (unit.status === 'not-found') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Unit not found</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          The unit does not exist, was deleted, or belongs to another user.
-        </p>
-      </div>
+      <StatusPage
+        title="Unit not found"
+        description="The unit does not exist, was deleted, or belongs to another user."
+        status="not-found"
+      />
     )
   }
 
   if (unit.status === 'error') {
     return (
-      <div className="p-8">
-        <h1 className="text-4xl font-bold">Unit</h1>
-        <p className="mt-2 text-sm text-destructive">
-          Could not load the unit. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title="Unit"
+        description="Could not load the unit. Try again."
+        status="error"
+      />
     )
   }
 
