@@ -35,7 +35,16 @@ function BadgeRow({ badge }: { badge: Badge }) {
           {badge.title}
         </Link>
       </td>
-      <td className="px-4 py-2">{badge.url}</td>
+      <td className="px-4 py-2">
+        <Link
+          to={badge.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:underline"
+        >
+          {badge.url}
+        </Link>
+      </td>
       <td className="px-4 py-2">{createdDate(badge)}</td>
       <td className="px-4 py-2">
         {/* The actions menu is a shadcn dropdown like the units
