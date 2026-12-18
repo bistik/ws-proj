@@ -236,7 +236,9 @@ test('rejects an invalid image without sending a request', async ({
   })
   await submitButton(page).click()
 
-  await expect(page.getByText(/png|jpeg|webp|format|type/i)).toBeVisible()
+  await expect(
+    page.getByText('The image must be a PNG, JPEG, or WebP file.'),
+  ).toBeVisible()
   await page.waitForTimeout(300)
   expect(posts.count).toBe(0)
   await expect(page).toHaveURL(editUrl(badge.id))
