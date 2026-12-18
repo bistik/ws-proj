@@ -52,6 +52,22 @@ pnpm install
 
    The frontend runs at <http://localhost:3000>.
 
+## Tests
+
+Run the tests from the repository root.
+
+| App | Command | Notes |
+| --- | --- | --- |
+| API | `pnpm --filter api test` | Runs Vitest one time. Use `pnpm --filter api test:watch` for watch mode. |
+| XP | `pnpm --filter xp test` | Runs Jest one time. Use `pnpm --filter xp test:watch` for watch mode. |
+| Admin | `pnpm --filter admin test` | Runs Playwright e2e tests. Starts the API and admin servers automatically. |
+
+Before the first Playwright run, install the Chromium browser:
+
+```txt
+pnpm --filter admin exec playwright install chromium
+```
+
 ## Useful commands
 
 | Command | Purpose |

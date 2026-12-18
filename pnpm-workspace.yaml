@@ -5,6 +5,7 @@ packages:
 # Packages allowed to run install scripts (set by "pnpm approve-builds").
 # pnpm reads this setting only from the workspace root.
 allowBuilds:
+  "@parcel/watcher": false
   esbuild: true
   workerd: true
 
