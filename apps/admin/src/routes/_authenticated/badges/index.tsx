@@ -36,14 +36,14 @@ function BadgeRow({ badge }: { badge: Badge }) {
         </Link>
       </td>
       <td className="px-4 py-2">
-        <a
-          href={badge.url}
+        <Link
+          to={badge.url}
           target="_blank"
           rel="noopener noreferrer"
           className="hover:underline"
         >
           {badge.url}
-        </a>
+        </Link>
       </td>
       <td className="px-4 py-2">{createdDate(badge)}</td>
       <td className="px-4 py-2">
