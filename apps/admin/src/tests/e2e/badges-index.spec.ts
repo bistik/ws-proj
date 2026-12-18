@@ -32,7 +32,7 @@ async function createBadge(context: BrowserContext, title: string) {
   }
 }
 
-// The view placeholder of one badge.
+// The view page of one badge.
 function badgeUrl(badgeId: string) {
   return `/badges/${badgeId}`
 }
@@ -47,12 +47,14 @@ function badgeRow(page: Page, title: string) {
   return page.getByRole('table').locator('tbody tr').filter({ hasText: title })
 }
 
-// Asserts that the page is the view placeholder of one badge.
-async function expectBadgeViewPlaceholder(page: Page, badgeId: string) {
-  await expect(page).toHaveURL(new RegExp(`${badgeUrl(badgeId)}$`))
-  await expect(page.getByRole('heading', { name: 'View badge' })).toBeVisible()
+// Asserts that the page is the view page of one badge.
+async function expectBadgeView(
+  page: Page,
+  badge: { id: string; title: string },
+) {
+  await expect(page).toHaveURL(new RegExp(`${badgeUrl(badge.id)}$`))
   await expect(
-    page.getByText('The badge view is not implemented yet.'),
+    page.getByRole('heading', { name: badge.title }),
   ).toBeVisible()
 }
 
@@ -168,10 +170,7 @@ test('opens the badge image in a new page from the URL link', async ({
   await expect(newPage).toHaveURL(badge.url)
 })
 
-test('opens the view placeholder from the title link', async ({
-  context,
-  page,
-}) => {
+test('opens the view page from the title link', async ({ context, page }) => {
   await signUp(context, 'Badge Title Link User')
   const badge = await createBadge(context, 'Title Link Badge')
 
@@ -182,10 +181,10 @@ test('opens the view placeholder from the title link', async ({
     .getByRole('link', { name: 'Title Link Badge' })
     .click()
 
-  await expectBadgeViewPlaceholder(page, badge.id)
+  await expectBadgeView(page, badge)
 })
 
-test('opens the view placeholder from the View menu item', async ({
+test('opens the view page from the View menu item', async ({
   context,
   page,
 }) => {
@@ -203,7 +202,7 @@ test('opens the view placeholder from the View menu item', async ({
   await waitForHydration(page, viewItem)
   await viewItem.click()
 
-  await expectBadgeViewPlaceholder(page, badge.id)
+  await expectBadgeView(page, badge)
 })
 
 test('opens the edit form from the Edit menu item', async ({
