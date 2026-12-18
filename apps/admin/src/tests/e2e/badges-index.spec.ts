@@ -114,6 +114,60 @@ test('lists the badges of the user with title, URL, and created date', async ({
   )
 })
 
+test('renders the badge URL cell as a link to the image', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Badge URL Link User')
+  const badge = await createBadge(context, 'URL Link Badge')
+
+  await page.goto('/badges')
+
+  const link = badgeRow(page, 'URL Link Badge').getByRole('link', {
+    name: badge.url,
+    exact: true,
+  })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', badge.url)
+})
+
+test('sets the badge URL link to open in a new tab safely', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Badge URL Attributes User')
+  const badge = await createBadge(context, 'URL Attributes Badge')
+
+  await page.goto('/badges')
+
+  const link = badgeRow(page, 'URL Attributes Badge').getByRole('link', {
+    name: badge.url,
+    exact: true,
+  })
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+})
+
+test('opens the badge image in a new page from the URL link', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Badge URL New Page User')
+  const badge = await createBadge(context, 'URL New Page Badge')
+
+  await page.goto('/badges')
+
+  const link = badgeRow(page, 'URL New Page Badge').getByRole('link', {
+    name: badge.url,
+    exact: true,
+  })
+  await expect(link).toBeVisible()
+  const newPagePromise = context.waitForEvent('page')
+  await link.click()
+  const newPage = await newPagePromise
+  await expect(newPage).toHaveURL(badge.url)
+})
+
 test('opens the view placeholder from the title link', async ({
   context,
   page,
