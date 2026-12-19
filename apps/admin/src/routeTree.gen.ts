@@ -33,6 +33,8 @@ import { Route as AuthenticatedUnitsUnitIdIndexRouteImport } from './routes/_aut
 import { Route as AuthenticatedUnitsUnitIdEditRouteImport } from './routes/_authenticated/units/$unitId/edit'
 import { Route as AuthenticatedWorksheetsWorksheetIdIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/index'
 import { Route as AuthenticatedWorksheetsWorksheetIdEditRouteImport } from './routes/_authenticated/worksheets/$worksheetId/edit'
+import { Route as AuthenticatedTracksTrackIdAssignmentsIndexRouteImport } from './routes/_authenticated/tracks/$trackId/assignments/index'
+import { Route as AuthenticatedTracksTrackIdAssignmentsNewRouteImport } from './routes/_authenticated/tracks/$trackId/assignments/new'
 import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/new'
 import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/$questionId/index'
 import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/$questionId/edit'
@@ -170,6 +172,18 @@ const AuthenticatedWorksheetsWorksheetIdEditRoute =
     path: '/worksheets/$worksheetId/edit',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedTracksTrackIdAssignmentsIndexRoute =
+  AuthenticatedTracksTrackIdAssignmentsIndexRouteImport.update({
+    id: '/tracks/$trackId/assignments/',
+    path: '/tracks/$trackId/assignments/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTracksTrackIdAssignmentsNewRoute =
+  AuthenticatedTracksTrackIdAssignmentsNewRouteImport.update({
+    id: '/tracks/$trackId/assignments/new',
+    path: '/tracks/$trackId/assignments/new',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute =
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport.update({
     id: '/worksheets/$worksheetId/questions/new',
@@ -213,7 +227,9 @@ export interface FileRoutesByFullPath {
   '/tracks/$trackId/': typeof AuthenticatedTracksTrackIdIndexRoute
   '/units/$unitId/': typeof AuthenticatedUnitsUnitIdIndexRoute
   '/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
+  '/tracks/$trackId/assignments/new': typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  '/tracks/$trackId/assignments/': typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
   '/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   '/worksheets/$worksheetId/questions/$questionId/': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -241,7 +257,9 @@ export interface FileRoutesByTo {
   '/tracks/$trackId': typeof AuthenticatedTracksTrackIdIndexRoute
   '/units/$unitId': typeof AuthenticatedUnitsUnitIdIndexRoute
   '/worksheets/$worksheetId': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
+  '/tracks/$trackId/assignments/new': typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  '/tracks/$trackId/assignments': typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
   '/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   '/worksheets/$worksheetId/questions/$questionId': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -271,7 +289,9 @@ export interface FileRoutesById {
   '/_authenticated/tracks/$trackId/': typeof AuthenticatedTracksTrackIdIndexRoute
   '/_authenticated/units/$unitId/': typeof AuthenticatedUnitsUnitIdIndexRoute
   '/_authenticated/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
+  '/_authenticated/tracks/$trackId/assignments/new': typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   '/_authenticated/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  '/_authenticated/tracks/$trackId/assignments/': typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -301,7 +321,9 @@ export interface FileRouteTypes {
     | '/tracks/$trackId/'
     | '/units/$unitId/'
     | '/worksheets/$worksheetId/'
+    | '/tracks/$trackId/assignments/new'
     | '/worksheets/$worksheetId/questions/new'
+    | '/tracks/$trackId/assignments/'
     | '/worksheets/$worksheetId/questions/$questionId/edit'
     | '/worksheets/$worksheetId/questions/$questionId/'
   fileRoutesByTo: FileRoutesByTo
@@ -329,7 +351,9 @@ export interface FileRouteTypes {
     | '/tracks/$trackId'
     | '/units/$unitId'
     | '/worksheets/$worksheetId'
+    | '/tracks/$trackId/assignments/new'
     | '/worksheets/$worksheetId/questions/new'
+    | '/tracks/$trackId/assignments'
     | '/worksheets/$worksheetId/questions/$questionId/edit'
     | '/worksheets/$worksheetId/questions/$questionId'
   id:
@@ -358,7 +382,9 @@ export interface FileRouteTypes {
     | '/_authenticated/tracks/$trackId/'
     | '/_authenticated/units/$unitId/'
     | '/_authenticated/worksheets/$worksheetId/'
+    | '/_authenticated/tracks/$trackId/assignments/new'
     | '/_authenticated/worksheets/$worksheetId/questions/new'
+    | '/_authenticated/tracks/$trackId/assignments/'
     | '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit'
     | '/_authenticated/worksheets/$worksheetId/questions/$questionId/'
   fileRoutesById: FileRoutesById
@@ -541,6 +567,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorksheetsWorksheetIdEditRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tracks/$trackId/assignments/': {
+      id: '/_authenticated/tracks/$trackId/assignments/'
+      path: '/tracks/$trackId/assignments'
+      fullPath: '/tracks/$trackId/assignments/'
+      preLoaderRoute: typeof AuthenticatedTracksTrackIdAssignmentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tracks/$trackId/assignments/new': {
+      id: '/_authenticated/tracks/$trackId/assignments/new'
+      path: '/tracks/$trackId/assignments/new'
+      fullPath: '/tracks/$trackId/assignments/new'
+      preLoaderRoute: typeof AuthenticatedTracksTrackIdAssignmentsNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/worksheets/$worksheetId/questions/new': {
       id: '/_authenticated/worksheets/$worksheetId/questions/new'
       path: '/worksheets/$worksheetId/questions/new'
@@ -585,7 +625,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTracksTrackIdIndexRoute: typeof AuthenticatedTracksTrackIdIndexRoute
   AuthenticatedUnitsUnitIdIndexRoute: typeof AuthenticatedUnitsUnitIdIndexRoute
   AuthenticatedWorksheetsWorksheetIdIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
+  AuthenticatedTracksTrackIdAssignmentsNewRoute: typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  AuthenticatedTracksTrackIdAssignmentsIndexRoute: typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -613,8 +655,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUnitsUnitIdIndexRoute: AuthenticatedUnitsUnitIdIndexRoute,
   AuthenticatedWorksheetsWorksheetIdIndexRoute:
     AuthenticatedWorksheetsWorksheetIdIndexRoute,
+  AuthenticatedTracksTrackIdAssignmentsNewRoute:
+    AuthenticatedTracksTrackIdAssignmentsNewRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute:
     AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute,
+  AuthenticatedTracksTrackIdAssignmentsIndexRoute:
+    AuthenticatedTracksTrackIdAssignmentsIndexRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute:
     AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute:

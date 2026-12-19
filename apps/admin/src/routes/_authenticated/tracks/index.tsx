@@ -59,6 +59,22 @@ function TrackRow({ track }: { track: TrackWithUnits }) {
                 View
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to="/tracks/$trackId/assignments"
+                params={{ trackId: track.id }}
+              >
+                Assignments
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to="/tracks/$trackId/assignments/new"
+                params={{ trackId: track.id }}
+              >
+                Add assignment
+              </Link>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </td>
