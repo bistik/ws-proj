@@ -1,10 +1,10 @@
 /**
- * SELECT queries for the track_assignment table. Every query filters
- * by owner. Soft-deleted rows and tracks are never returned.
+ * SELECT queries for track_assignment. Soft-deleted rows and tracks are
+ * not returned. Callers check track ownership where it applies.
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { track, trackAssignment } from "../schema";
+import { track, trackAssignment, user } from "../schema";
 import type { Db } from "../db";
 
 // One row of the track_assignment table.
@@ -13,6 +13,13 @@ export type TrackAssignmentRow = typeof trackAssignment.$inferSelect;
 // One assignment row with the title of its active track.
 export type TrackAssignmentWithTitle = TrackAssignmentRow & {
   trackTitle: string;
+};
+
+// One assignment row with the track title and the user fields.
+export type TrackAssignmentWithUser = TrackAssignmentRow & {
+  trackTitle: string;
+  userName: string;
+  userEmail: string;
 };
 
 // Load one active assignment of one owner with its track title.
@@ -109,6 +116,65 @@ export async function listActiveAssignments(
   const rows = groups.map((group) => ({
     ...group.assignment,
     trackTitle: group.trackTitle,
+  }));
+  return { rows, total: Number(countRow?.count ?? 0) };
+}
+
+type TrackAssignmentListOptions = {
+  page: number;
+  limit: number;
+  order: "asc" | "desc";
+};
+
+// List one page of non-deleted assignments of one track for all users,
+// with the track title and the user fields. Also count the rows that
+// pass the same filter.
+export async function listTrackAssignments(
+  db: Db,
+  trackId: string,
+  options: TrackAssignmentListOptions,
+): Promise<{ rows: TrackAssignmentWithUser[]; total: number }> {
+  const filter = and(
+    eq(trackAssignment.trackId, trackId),
+    isNull(trackAssignment.deletedAt),
+    isNull(track.deletedAt),
+  );
+
+  // created_at has second precision. Add rowid as a tiebreaker so rows
+  // created in the same second keep their insertion order.
+  const orderBy =
+    options.order === "asc"
+      ? [asc(trackAssignment.createdAt), sql`track_assignment.rowid asc`]
+      : [desc(trackAssignment.createdAt), sql`track_assignment.rowid desc`];
+
+  const [groups, [countRow]] = await Promise.all([
+    db
+      .select({
+        assignment: trackAssignment,
+        trackTitle: track.title,
+        userName: user.name,
+        userEmail: user.email,
+      })
+      .from(trackAssignment)
+      .innerJoin(track, eq(track.id, trackAssignment.trackId))
+      .innerJoin(user, eq(user.id, trackAssignment.userId))
+      .where(filter)
+      .orderBy(...orderBy)
+      .limit(options.limit)
+      .offset((options.page - 1) * options.limit),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(trackAssignment)
+      .innerJoin(track, eq(track.id, trackAssignment.trackId))
+      .innerJoin(user, eq(user.id, trackAssignment.userId))
+      .where(filter),
+  ]);
+
+  const rows = groups.map((group) => ({
+    ...group.assignment,
+    trackTitle: group.trackTitle,
+    userName: group.userName,
+    userEmail: group.userEmail,
   }));
   return { rows, total: Number(countRow?.count ?? 0) };
 }

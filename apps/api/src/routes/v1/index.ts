@@ -26,6 +26,7 @@ import submissionsRoutes from "./submissions";
 import trackAssignmentsRoutes from "./track-assignments";
 import tracksRoutes from "./tracks";
 import unitsRoutes from "./units";
+import usersRoutes from "./users";
 import worksheetsRoutes from "./worksheets";
 
 const v1Routes = new OpenAPIHono<Env>();
@@ -38,6 +39,7 @@ v1Routes.use("/units/*", requireSession);
 v1Routes.use("/tracks/*", requireSession);
 v1Routes.use("/badges/*", requireSession);
 v1Routes.use("/badge-earnings/*", requireSession);
+v1Routes.use("/users/*", requireSession);
 
 // Worksheets REST endpoints. Served at /api/v1/worksheets.
 v1Routes.route("/worksheets", worksheetsRoutes);
@@ -73,5 +75,9 @@ v1Routes.route("/", submissionsRoutes);
 // They are zod-openapi routes, so the OpenAPI document at
 // /api/openapi.json shows them beside the badges paths.
 v1Routes.route("/badge-earnings", badgeEarningsRoutes);
+
+// Users REST endpoints. Served at /api/v1/users. They are zod-openapi
+// routes, so the OpenAPI document shows them beside the other paths.
+v1Routes.route("/users", usersRoutes);
 
 export default v1Routes;

@@ -23,6 +23,24 @@ export const CreateTrackAssignmentInputSchema = z
   })
   .openapi("CreateTrackAssignmentInput");
 
+// Body of the track owner assignment create endpoint. isActive defaults
+// to true.
+export const AssignTrackUserInputSchema = z
+  .object({
+    userId: z
+      .string()
+      .openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    isActive: z
+      .boolean()
+      .optional()
+      .default(true)
+      .openapi({
+        example: true,
+        description: "Make this the active assignment of the target user.",
+      }),
+  })
+  .openapi("AssignTrackUserInput");
+
 // Body of the assignment update endpoint.
 export const UpdateTrackAssignmentInputSchema = z
   .object({
@@ -66,6 +84,37 @@ export const TrackAssignmentListQuerySchema = z.object({
     }),
 });
 
+// Query parameters of the track assignment list of one track.
+export const TrackAssignmentTrackListQuerySchema = z.object({
+  page: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(1)
+    .openapi({ example: 1, description: "Page number. Starts at 1." }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(10)
+    .openapi({ example: 10, description: "Rows per page. 1 to 100." }),
+  order: z
+    .enum(["asc", "desc"])
+    .default("desc")
+    .openapi({
+      example: "desc",
+      description: "Sort order by creation date.",
+    }),
+});
+
+// Path parameter of the track assignment delete endpoint.
+export const AssignmentIdParamsSchema = z.object({
+  assignmentId: z
+    .string()
+    .openapi({ example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b" }),
+});
+
 // One assignment in a JSON response. deleted_at is internal. It is not
 // here.
 export const TrackAssignmentSchema = z
@@ -83,6 +132,13 @@ export const TrackAssignmentSchema = z
   })
   .openapi("TrackAssignment");
 
+// One assignment of a track returned to a track owner, with the user
+// fields of the target user.
+export const TrackAssignmentWithUserSchema = TrackAssignmentSchema.extend({
+  userName: z.string().openapi({ example: "Bob Learner" }),
+  userEmail: z.string().openapi({ example: "bob@example.com" }),
+}).openapi("TrackAssignmentWithUser");
+
 // Body of the assignment list response.
 export const TrackAssignmentListSchema = z
   .object({
@@ -92,3 +148,13 @@ export const TrackAssignmentListSchema = z
     total: z.number().int().min(0),
   })
   .openapi("TrackAssignmentList");
+
+// Body of the assignment list response of one track.
+export const TrackAssignmentWithUserListSchema = z
+  .object({
+    assignments: z.array(TrackAssignmentWithUserSchema),
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(100),
+    total: z.number().int().min(0),
+  })
+  .openapi("TrackAssignmentWithUserList");
