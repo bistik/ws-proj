@@ -1,0 +1,329 @@
+/**
+ * Version 1 of the track assignment REST endpoints.
+ *
+ * This app is mounted at /api/v1/tracks/assignments before the tracks
+ * router, so the static assignments segment is not read as a track id.
+ * Every route requires a Better Auth session. An assignment of another
+ * user is hidden with 404.
+ */
+
+import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import { findActiveTrack } from "../../db/track/get-track";
+import {
+  findActiveAssignment,
+  findAssignmentByTrack,
+  listActiveAssignments,
+  type TrackAssignmentRow,
+  type TrackAssignmentWithTitle,
+} from "../../db/track-assignment/get-track-assignment";
+import {
+  insertTrackAssignment,
+  softDeleteTrackAssignment,
+  updateTrackAssignment,
+} from "../../db/track-assignment/mutate-track-assignment";
+import { httpError } from "../../http-error";
+import type { Env } from "./session";
+import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
+import {
+  CreateTrackAssignmentInputSchema,
+  TrackAssignmentListQuerySchema,
+  TrackAssignmentListSchema,
+  TrackAssignmentSchema,
+  UpdateTrackAssignmentInputSchema,
+} from "../../schemas/v1/track-assignment";
+
+const assignments = new OpenAPIHono<Env>();
+
+// Both security schemes below are defined in src/routes/index.ts.
+// A request must satisfy bearerAuth or cookieAuth.
+const security: Array<Record<string, string[]>> = [
+  { bearerAuth: [] },
+  { cookieAuth: [] },
+];
+
+// Throw 404. Used when an assignment is missing, soft-deleted, or
+// foreign.
+const notFound = () => httpError(404, "Track assignment not found");
+
+// Detect a duplicate assignment from the unique index. D1 wraps the
+// error, so the check follows the cause chain.
+function isDuplicateAssignment(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("track_assignment.user_id") &&
+      current.message.includes("track_assignment.track_id")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
+// Convert one assignment row to JSON. Do not expose deleted_at.
+function toAssignmentJson(row: TrackAssignmentWithTitle) {
+  return {
+    id: row.id,
+    userId: row.userId,
+    trackId: row.trackId,
+    isActive: row.isActive,
+    trackTitle: row.trackTitle,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+const listRoute = createRoute({
+  method: "get",
+  path: "/",
+  tags: ["tracks"],
+  summary: "List the track assignments of the authenticated user",
+  security,
+  request: { query: TrackAssignmentListQuerySchema },
+  responses: {
+    200: {
+      description: "One page of track assignments.",
+      content: { "application/json": { schema: TrackAssignmentListSchema } },
+    },
+    400: {
+      description: "The query values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(listRoute, async (c) => {
+  const { page, limit, order, isActive } = c.req.valid("query");
+  const db = c.get("db");
+  const { rows, total } = await listActiveAssignments(db, c.get("userId"), {
+    page,
+    limit,
+    order,
+    isActive: isActive === undefined ? undefined : isActive === "true",
+  });
+  return c.json(
+    {
+      assignments: rows.map(toAssignmentJson),
+      page,
+      limit,
+      total,
+    },
+    200,
+  );
+});
+
+const createAssignmentRoute = createRoute({
+  method: "post",
+  path: "/",
+  tags: ["tracks"],
+  summary: "Assign a track to the authenticated user",
+  description:
+    "The track must be active and belong to the same user. An active " +
+    "assignment becomes the only active assignment of the user.",
+  security,
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: CreateTrackAssignmentInputSchema },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "The assignment was created.",
+      content: { "application/json": { schema: TrackAssignmentSchema } },
+    },
+    400: {
+      description: "The body values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Track not found. The track is unknown, soft-deleted, or owned " +
+        "by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    409: {
+      description: "The user already has an assignment of the track.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(createAssignmentRoute, async (c) => {
+  const { trackId, isActive } = c.req.valid("json");
+  const db = c.get("db");
+  const userId = c.get("userId");
+  const track = await findActiveTrack(db, trackId, userId);
+  if (!track) {
+    throw httpError(404, "Track not found");
+  }
+  const existing = await findAssignmentByTrack(db, userId, trackId);
+  if (existing) {
+    throw httpError(409, "Track assignment already exists");
+  }
+  let row: TrackAssignmentRow;
+  try {
+    row = await insertTrackAssignment(db, {
+      id: crypto.randomUUID(),
+      userId,
+      trackId,
+      isActive,
+    });
+  } catch (error) {
+    if (isDuplicateAssignment(error)) {
+      throw httpError(409, "Track assignment already exists");
+    }
+    throw error;
+  }
+  return c.json(
+    toAssignmentJson({ ...row, trackTitle: track.title }),
+    201,
+  );
+});
+
+const getRoute = createRoute({
+  method: "get",
+  path: "/{id}",
+  tags: ["tracks"],
+  summary: "Return one track assignment",
+  security,
+  request: { params: IdParamsSchema },
+  responses: {
+    200: {
+      description: "The track assignment.",
+      content: { "application/json": { schema: TrackAssignmentSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Assignment not found. The id is unknown, soft-deleted, or " +
+        "owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(getRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const db = c.get("db");
+  const row = await findActiveAssignment(db, id, c.get("userId"));
+  if (!row) {
+    throw notFound();
+  }
+  return c.json(toAssignmentJson(row), 200);
+});
+
+const patchRoute = createRoute({
+  method: "patch",
+  path: "/{id}",
+  tags: ["tracks"],
+  summary: "Update one track assignment",
+  description:
+    "Setting isActive to true makes this the only active assignment " +
+    "of the user and unsets the previous active assignment.",
+  security,
+  request: {
+    params: IdParamsSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: UpdateTrackAssignmentInputSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "The assignment after the update.",
+      content: { "application/json": { schema: TrackAssignmentSchema } },
+    },
+    400: {
+      description: "The body values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Assignment not found. The id is unknown, soft-deleted, or " +
+        "owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(patchRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const { isActive } = c.req.valid("json");
+  const db = c.get("db");
+  const userId = c.get("userId");
+  // Load the row first. The unset of the previous active assignment
+  // must not run when the target row does not exist.
+  const current = await findActiveAssignment(db, id, userId);
+  if (!current) {
+    throw notFound();
+  }
+  const row = await updateTrackAssignment(db, { id, userId, isActive });
+  if (!row) {
+    throw notFound();
+  }
+  return c.json(
+    toAssignmentJson({ ...row, trackTitle: current.trackTitle }),
+    200,
+  );
+});
+
+const deleteRoute = createRoute({
+  method: "delete",
+  path: "/{id}",
+  tags: ["tracks"],
+  summary: "Soft delete one track assignment",
+  security,
+  request: { params: IdParamsSchema },
+  responses: {
+    204: { description: "The assignment was deleted. The body is empty." },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Assignment not found. The id is unknown, soft-deleted, or " +
+        "owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(deleteRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const db = c.get("db");
+  const userId = c.get("userId");
+  const current = await findActiveAssignment(db, id, userId);
+  if (!current) {
+    throw notFound();
+  }
+  const row = await softDeleteTrackAssignment(db, { id, userId });
+  if (!row) {
+    throw notFound();
+  }
+  return c.body(null, 204);
+});
+
+export default assignments;
