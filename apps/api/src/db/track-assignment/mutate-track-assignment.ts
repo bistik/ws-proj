@@ -3,13 +3,13 @@
  * filter by owner and by deleted_at inside the SQL statement.
  */
 
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { trackAssignment } from "../schema";
 import type { Db } from "../db";
 import type { TrackAssignmentRow } from "./get-track-assignment";
 
-export type InsertTrackAssignmentInput = {
+type InsertTrackAssignmentInput = {
   id: string;
   userId: string;
   trackId: string;
@@ -48,7 +48,7 @@ export async function insertTrackAssignment(
   return rows[0];
 }
 
-export type UpdateTrackAssignmentInput = {
+type UpdateTrackAssignmentInput = {
   id: string;
   userId: string;
   isActive: boolean;
@@ -78,7 +78,9 @@ export async function updateTrackAssignment(
   }
 
   // Unset every other active assignment of the user first, or the
-  // partial unique index rejects the update.
+  // partial unique index rejects the update. The guard keeps the unset
+  // from running when a concurrent delete removed the target row.
+  const targetExists = sql`exists (select 1 from track_assignment where track_assignment.id = ${input.id} and track_assignment.user_id = ${input.userId} and track_assignment.deleted_at is null)`;
   const unset = db
     .update(trackAssignment)
     .set({ isActive: false, updatedAt: new Date() })
@@ -88,6 +90,7 @@ export async function updateTrackAssignment(
         eq(trackAssignment.isActive, true),
         ne(trackAssignment.id, input.id),
         isNull(trackAssignment.deletedAt),
+        targetExists,
       ),
     );
   // Drizzle types a filtered UPDATE as an Omit of the builder, so the
@@ -100,7 +103,7 @@ export async function updateTrackAssignment(
   return rows[0];
 }
 
-export type SoftDeleteTrackAssignmentInput = {
+type SoftDeleteTrackAssignmentInput = {
   id: string;
   userId: string;
 };

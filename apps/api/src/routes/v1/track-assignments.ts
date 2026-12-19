@@ -13,6 +13,7 @@ import {
   findActiveAssignment,
   findAssignmentByTrack,
   listActiveAssignments,
+  type TrackAssignmentRow,
   type TrackAssignmentWithTitle,
 } from "../../db/track-assignment/get-track-assignment";
 import {
@@ -43,6 +44,23 @@ const security: Array<Record<string, string[]>> = [
 // Throw 404. Used when an assignment is missing, soft-deleted, or
 // foreign.
 const notFound = () => httpError(404, "Track assignment not found");
+
+// Detect a duplicate assignment from the unique index. D1 wraps the
+// error, so the check follows the cause chain.
+function isDuplicateAssignment(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("track_assignment.user_id") &&
+      current.message.includes("track_assignment.track_id")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
 
 // Convert one assignment row to JSON. Do not expose deleted_at.
 function toAssignmentJson(row: TrackAssignmentWithTitle) {
@@ -155,12 +173,20 @@ assignments.openapi(createAssignmentRoute, async (c) => {
   if (existing) {
     throw httpError(409, "Track assignment already exists");
   }
-  const row = await insertTrackAssignment(db, {
-    id: crypto.randomUUID(),
-    userId,
-    trackId,
-    isActive,
-  });
+  let row: TrackAssignmentRow;
+  try {
+    row = await insertTrackAssignment(db, {
+      id: crypto.randomUUID(),
+      userId,
+      trackId,
+      isActive,
+    });
+  } catch (error) {
+    if (isDuplicateAssignment(error)) {
+      throw httpError(409, "Track assignment already exists");
+    }
+    throw error;
+  }
   return c.json(
     toAssignmentJson({ ...row, trackTitle: track.title }),
     201,

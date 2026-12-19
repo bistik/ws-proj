@@ -35,7 +35,6 @@ const v1Routes = new OpenAPIHono<Env>();
 // request authenticates once, not twice.
 v1Routes.use("/worksheets/*", requireSession);
 v1Routes.use("/units/*", requireSession);
-v1Routes.use("/tracks/assignments/*", requireSession);
 v1Routes.use("/tracks/*", requireSession);
 v1Routes.use("/badges/*", requireSession);
 v1Routes.use("/badge-earnings/*", requireSession);

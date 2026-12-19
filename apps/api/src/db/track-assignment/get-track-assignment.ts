@@ -60,7 +60,7 @@ export async function findAssignmentByTrack(
   return row;
 }
 
-export type AssignmentListOptions = {
+type AssignmentListOptions = {
   page: number;
   limit: number;
   order: "asc" | "desc";
