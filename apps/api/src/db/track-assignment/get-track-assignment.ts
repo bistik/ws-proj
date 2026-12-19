@@ -1,6 +1,6 @@
 /**
- * SELECT queries for the track_assignment table. Every query filters
- * by owner. Soft-deleted rows and tracks are never returned.
+ * SELECT queries for track_assignment. Soft-deleted rows and tracks are
+ * not returned. Callers check track ownership where it applies.
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";

@@ -217,4 +217,70 @@ describe("users", () => {
       expected.slice(2, 4).map((row) => row.userId),
     );
   });
+
+  test("treats LIKE wildcard characters as literal search text", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const caller = await signUp(
+      "Wildcard Caller",
+      `caller-${crypto.randomUUID()}@example.com`,
+    );
+    const percent = await signUp(`Percent%${suffix}`);
+    const percentOther = await signUp(`PercentX${suffix}`);
+    const underscore = await signUp(`Under_score-${suffix}`);
+    const underscoreOther = await signUp(`UnderXscore-${suffix}`);
+
+    const percentRes = await app.request(
+      authRequest(
+        `/api/v1/users?search=${encodeURIComponent(`%${suffix}`)}&limit=100`,
+        "GET",
+        caller.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(percentRes.status).toBe(200);
+    const percentBody = await percentRes.json<UserListResponse>();
+    expect(percentBody.users.map((row) => row.id)).toEqual([percent.userId]);
+    expect(percentBody.users.map((row) => row.id)).not.toContain(
+      percentOther.userId,
+    );
+
+    const underscoreRes = await app.request(
+      authRequest(
+        `/api/v1/users?search=${encodeURIComponent(`_score-${suffix}`)}&limit=100`,
+        "GET",
+        caller.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(underscoreRes.status).toBe(200);
+    const underscoreBody = await underscoreRes.json<UserListResponse>();
+    expect(underscoreBody.users.map((row) => row.id)).toEqual([
+      underscore.userId,
+    ]);
+    expect(underscoreBody.users.map((row) => row.id)).not.toContain(
+      underscoreOther.userId,
+    );
+  });
+
+  test("filters non-ASCII names case-insensitively", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const unicode = await signUp(`ÉLODIE-${suffix}`);
+    const other = await signUp(`Other-${suffix}`);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/users?search=${encodeURIComponent(`élodie-${suffix}`)}&limit=100`,
+        "GET",
+        unicode.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json<UserListResponse>();
+    expect(body.users.map((row) => row.id)).toEqual([unicode.userId]);
+    expect(body.users.map((row) => row.id)).not.toContain(other.userId);
+  });
 });

@@ -2,7 +2,7 @@
  * SELECT queries for the user list.
  */
 
-import { asc, or, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { user } from "../schema";
 import type { Db } from "../db";
 import type { UserRow } from "./find-user";
@@ -20,30 +20,40 @@ export async function listUsers(
   options: ListUsersOptions,
 ): Promise<{ rows: UserRow[]; total: number }> {
   const search = options.search?.trim();
-  const filter =
-    search === undefined || search === ""
-      ? undefined
-      : (() => {
-          const pattern = `%${search.toLowerCase()}%`;
-          return or(
-            sql`lower(${user.name}) like ${pattern}`,
-            sql`lower(${user.email}) like ${pattern}`,
-          );
-        })();
+  const start = (options.page - 1) * options.limit;
+  const baseQuery = () =>
+    db.select({ id: user.id, name: user.name, email: user.email }).from(user);
 
-  const [rows, [countRow]] = await Promise.all([
-    db
-      .select({ id: user.id, name: user.name, email: user.email })
-      .from(user)
-      .where(filter)
-      .orderBy(asc(user.name), asc(user.id))
-      .limit(options.limit)
-      .offset((options.page - 1) * options.limit),
-    db
-      .select({ count: sql<number>`count(*)` })
-      .from(user)
-      .where(filter),
-  ]);
+  if (search === undefined || search === "") {
+    const [rows, [countRow]] = await Promise.all([
+      baseQuery()
+        .orderBy(asc(user.name), asc(user.id))
+        .limit(options.limit)
+        .offset(start),
+      db.select({ count: sql<number>`count(*)` }).from(user),
+    ]);
+    return { rows, total: Number(countRow?.count ?? 0) };
+  }
 
-  return { rows, total: Number(countRow?.count ?? 0) };
+  // SQLite lower() folds ASCII letters only. Filter and sort in JS so
+  // non-ASCII names and emails match case-insensitively.
+  const needle = search.toLowerCase();
+  const matched = (await baseQuery())
+    .filter(
+      (row) =>
+        row.name.toLowerCase().includes(needle) ||
+        row.email.toLowerCase().includes(needle),
+    )
+    .sort((left, right) => {
+      if (left.name < right.name) return -1;
+      if (left.name > right.name) return 1;
+      if (left.id < right.id) return -1;
+      if (left.id > right.id) return 1;
+      return 0;
+    });
+
+  return {
+    rows: matched.slice(start, start + options.limit),
+    total: matched.length,
+  };
 }
