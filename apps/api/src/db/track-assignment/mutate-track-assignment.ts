@@ -103,6 +103,30 @@ export async function updateTrackAssignment(
   return rows[0];
 }
 
+type SoftDeleteTrackAssignmentFromTrackInput = {
+  id: string;
+  trackId: string;
+};
+
+// Soft delete one non-deleted assignment of one track.
+export async function softDeleteTrackAssignmentFromTrack(
+  db: Db,
+  input: SoftDeleteTrackAssignmentFromTrackInput,
+): Promise<TrackAssignmentRow | undefined> {
+  const [row] = await db
+    .update(trackAssignment)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(
+      and(
+        eq(trackAssignment.id, input.id),
+        eq(trackAssignment.trackId, input.trackId),
+        isNull(trackAssignment.deletedAt),
+      ),
+    )
+    .returning();
+  return row;
+}
+
 type SoftDeleteTrackAssignmentInput = {
   id: string;
   userId: string;
