@@ -5,7 +5,7 @@ import { API_URL } from '@/lib/auth'
 
 import type { TrackAssignmentWithUser } from './list-track-assignments'
 
-export type CreateTrackAssignmentInput = {
+type CreateTrackAssignmentInput = {
   trackId: string
   userId: string
   isActive: boolean
@@ -43,5 +43,10 @@ export const createTrackAssignment = createServerFn({ method: 'POST' })
       )
       return null
     }
-    return (await res.json()) as TrackAssignmentWithUser
+    try {
+      return (await res.json()) as TrackAssignmentWithUser
+    } catch (error) {
+      console.error('create track assignment failed: not JSON', error)
+      return null
+    }
   })

@@ -4,13 +4,13 @@ import { getRequest } from '@tanstack/react-start/server'
 import { API_URL } from '@/lib/auth'
 
 // One user in the picker. Only these fields come from the API.
-export type UserOption = {
+type UserOption = {
   id: string
   name: string
   email: string
 }
 
-export type ListUsersResult = {
+type ListUsersResult = {
   users: UserOption[]
   page: number
   limit: number

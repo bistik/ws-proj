@@ -138,6 +138,12 @@ function NewTrackAssignment() {
                   name="userId"
                   className="border-input bg-background h-9 rounded-md border px-3 text-sm"
                   value={field.state.value}
+                  onBlur={(event) => {
+                    // A change before hydration never reaches the form
+                    // state. The blur syncs the select value as a catch.
+                    field.handleChange(event.target.value)
+                    field.handleBlur()
+                  }}
                   onChange={(event) => field.handleChange(event.target.value)}
                 >
                   <option value="">Select a user</option>
