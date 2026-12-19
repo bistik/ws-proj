@@ -111,31 +111,42 @@ Do the steps in order.
 
 1. Do not run the full suite. CI runs the full suite. Never run `pnpm test`
    with no test filter in this skill.
-2. Run only the new tests from the affected app directory:
+2. Run only the new tests from the affected app directory with a 3 minute
+   limit:
    - For `apps/api`:
 
      ```txt
-     pnpm exec vitest run <test-file>
+     timeout 180s pnpm exec vitest run <test-file>
      ```
 
    - For `apps/admin`:
 
      ```txt
-     pnpm exec playwright test <spec-file> -g "<test-name-regex>"
+     timeout 180s pnpm exec playwright test <spec-file> -g "<test-name-regex>"
      ```
 
    Do not put `--` between the command and the arguments. In Playwright, `--`
    stops option parsing and runs every test file.
-3. Check the results of the new tests:
+3. If the command hits the 3 minute limit:
+   - Stop the command when it is still in the background.
+   - Kill the Playwright process and the dev servers for the project.
+   - Find the processes on ports `3000` and `8787` with `ss -ltnp`. Kill the
+     full process tree. Include the parent `pnpm` process.
+   - Run the same test command one time again with the same 3 minute limit.
+   - If it hits the limit again, stop and report to the user. Include the
+     command, the timeout, and the process state. Do not retry again.
+4. A timeout is not a valid red failure. Continue only after the command
+   finishes and returns a test result.
+5. Check the results of the new tests:
    - Each new test must fail.
    - Each failure must show the missing feature. Examples: status 404, a
      wrong response body, `no such table`.
    - A failure from a test mistake is not valid. Examples: syntax error, bad
      import, wrong helper use. Fix the test. Run only that test again.
-4. Do not run old tests. Do not check that an old test still passes. CI
+6. Do not run old tests. Do not check that an old test still passes. CI
    runs the full suite.
-5. If the issue prescribes guard tests, run only those guard tests.
-6. If the issue needs a new table, the error `no such table` is a valid red
+7. If the issue prescribes guard tests, run only those guard tests.
+8. If the issue needs a new table, the error `no such table` is a valid red
    failure. `pnpm db:generate` belongs to the green phase.
 
 ### 8. Commit the red phase

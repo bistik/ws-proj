@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { isoDatePrefix } from '@/lib/date'
 import type { Badge } from '@/server/badges/list-badges'
 import { listBadges } from '@/server/badges/list-badges'
 import {
@@ -14,12 +15,6 @@ export const Route = createFileRoute('/_authenticated/badges/')({
   loader: () => listBadges({ data: { page: 1, limit: 100, order: 'desc' } }),
   component: Badges,
 })
-
-// The created date is a plain ISO prefix. It keeps the server render
-// and the client hydration identical, with no locale or zone shift.
-function createdDate(badge: Badge) {
-  return badge.createdAt.slice(0, 10)
-}
 
 // One table row. The Actions menu holds the view link and the edit
 // link. Delete comes with a later issue.
@@ -45,7 +40,7 @@ function BadgeRow({ badge }: { badge: Badge }) {
           {badge.url}
         </Link>
       </td>
-      <td className="px-4 py-2">{createdDate(badge)}</td>
+      <td className="px-4 py-2">{isoDatePrefix(badge.createdAt)}</td>
       <td className="px-4 py-2">
         {/* The actions menu is a shadcn dropdown like the units
         table, so it opens only after hydration. */}

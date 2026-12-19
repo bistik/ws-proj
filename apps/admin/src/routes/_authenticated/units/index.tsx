@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { isoDatePrefix } from '@/lib/date'
 import type { UnitWithWorksheets } from '@/server/units/list-units'
 import { listUnits } from '@/server/units/list-units'
 import { deleteUnit } from '@/server/units/delete-unit'
@@ -28,12 +29,6 @@ export const Route = createFileRoute('/_authenticated/units/')({
   loader: () => listUnits({ data: { page: 1, limit: 100, order: 'desc' } }),
   component: Units,
 })
-
-// The created date is a plain ISO prefix. It keeps the server render
-// and the client hydration identical, with no locale or zone shift.
-function createdDate(unit: UnitWithWorksheets) {
-  return unit.createdAt.slice(0, 10)
-}
 
 // One table row. The Actions menu holds the edit link and the
 // delete action, like the questions table.
@@ -85,7 +80,7 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
         </Link>
       </td>
       <td className="px-4 py-2">{unit.worksheetCount}</td>
-      <td className="px-4 py-2">{createdDate(unit)}</td>
+      <td className="px-4 py-2">{isoDatePrefix(unit.createdAt)}</td>
       <td className="px-4 py-2">
         {/* The actions menu is a shadcn dropdown like the questions
         table, so it opens only after hydration. */}

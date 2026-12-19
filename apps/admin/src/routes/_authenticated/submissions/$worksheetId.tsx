@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { StatusPage } from '@/components/ui/status-page'
+import { isoDatePrefix } from '@/lib/date'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { Submission } from '@/server/submissions/list-submissions'
 import { listSubmissions } from '@/server/submissions/list-submissions'
@@ -29,7 +30,9 @@ export const Route = createFileRoute(
 // the worksheets table. An in-progress submission has none, so the
 // cell shows a dash.
 function submittedDate(submission: Submission) {
-  return submission.submittedAt?.slice(0, 10) ?? '-'
+  return submission.submittedAt == null
+    ? '-'
+    : isoDatePrefix(submission.submittedAt)
 }
 
 function WorksheetSubmissions() {

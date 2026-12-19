@@ -205,6 +205,40 @@ test('opens the track page from the View menu item', async ({
   await expectTrackPage(page, track.id, 'View Menu Track')
 })
 
+test('shows Assignments and Add assignment after View in each row menu', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Track Assignments Menu User')
+  await createTrack(context, 'First Assignments Menu Track')
+  await createTrack(context, 'Second Assignments Menu Track')
+
+  await page.goto('/tracks')
+
+  for (const title of [
+    'First Assignments Menu Track',
+    'Second Assignments Menu Track',
+  ]) {
+    const row = trackRow(page, title)
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
+    await expect(
+      menu.getByRole('menuitem', { name: 'Assignments', exact: true }),
+    ).toBeVisible()
+    await expect(
+      menu.getByRole('menuitem', { name: 'Add assignment', exact: true }),
+    ).toBeVisible()
+    expect(await menu.getByRole('menuitem').allTextContents()).toEqual([
+      'Edit',
+      'View',
+      'Assignments',
+      'Add assignment',
+    ])
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+})
+
 test('opens the edit placeholder from the Edit menu item', async ({
   context,
   page,

@@ -209,7 +209,9 @@ test('rejects a title longer than 255 characters with a visible error and keeps 
   await titleField(page).fill('a'.repeat(256))
   await submitButton(page).click()
 
-  await expect(page.getByText(/255|too long|at most/i)).toBeVisible()
+  await expect(
+    page.getByText('The title must be at most 255 characters.'),
+  ).toBeVisible()
   await expect(page).toHaveURL(editUrl(worksheet.id))
 })
 

@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { StatusPage } from '@/components/ui/status-page'
+import { isoDatePrefix } from '@/lib/date'
 import { getBadge } from '@/server/badges/get-badge'
 
 export const Route = createFileRoute('/_authenticated/badges/$badgeId/')({
@@ -65,7 +66,9 @@ function BadgeDetail() {
           <img src={item.url} alt={item.title} className="max-w-full" />
         </a>
       </p>
-      <p className="text-sm text-neutral-500">{item.createdAt.slice(0, 10)}</p>
+      <p className="text-sm text-neutral-500">
+        {isoDatePrefix(item.createdAt)}
+      </p>
     </div>
   )
 }
