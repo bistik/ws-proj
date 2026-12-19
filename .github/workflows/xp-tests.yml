@@ -1,0 +1,34 @@
+# Runs the XP unit tests on pull requests that change the XP app or the
+# workflow file. The lockfile is not a trigger, because a change isolated to
+# apps/xp always edits it.
+name: XP Tests
+
+on:
+  pull_request:
+    paths:
+      - "apps/xp/**"
+      - ".github/workflows/xp-tests.yml"
+
+jobs:
+  test:
+    name: Jest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Reads the pnpm version from the packageManager field in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the XP tests
+        run: pnpm --filter xp test
