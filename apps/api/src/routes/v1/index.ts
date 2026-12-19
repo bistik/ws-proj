@@ -23,6 +23,7 @@ import badgesRoutes from "./badges";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
 import submissionsRoutes from "./submissions";
+import trackAssignmentsRoutes from "./track-assignments";
 import tracksRoutes from "./tracks";
 import unitsRoutes from "./units";
 import worksheetsRoutes from "./worksheets";
@@ -34,6 +35,7 @@ const v1Routes = new OpenAPIHono<Env>();
 // request authenticates once, not twice.
 v1Routes.use("/worksheets/*", requireSession);
 v1Routes.use("/units/*", requireSession);
+v1Routes.use("/tracks/assignments/*", requireSession);
 v1Routes.use("/tracks/*", requireSession);
 v1Routes.use("/badges/*", requireSession);
 v1Routes.use("/badge-earnings/*", requireSession);
@@ -43,6 +45,11 @@ v1Routes.route("/worksheets", worksheetsRoutes);
 
 // Units REST endpoints. Served at /api/v1/units.
 v1Routes.route("/units", unitsRoutes);
+
+// Track assignment REST endpoints. Served at
+// /api/v1/tracks/assignments. Mount before the tracks router so the
+// static assignments segment is not read as a track id.
+v1Routes.route("/tracks/assignments", trackAssignmentsRoutes);
 
 // Tracks REST endpoints. Served at /api/v1/tracks. The track units
 // sub-resource lives at /api/v1/tracks/{id}/units.

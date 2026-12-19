@@ -177,6 +177,47 @@ export const track = sqliteTable(
   ],
 );
 
+// One assignment of a track to a learner. One row is active while
+// deleted_at is null. Only one assignment of a learner is active.
+export const trackAssignment = sqliteTable(
+  "track_assignment",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    trackId: text("track_id")
+      .notNull()
+      .references(() => track.id, { onDelete: "cascade" }),
+    isActive: integer("is_active", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    index("track_assignment_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    index("track_assignment_track_id_idx").on(table.trackId),
+    // One active row per learner and track. A soft-deleted row does
+    // not block a new assignment of the same track.
+    uniqueIndex("track_assignment_user_id_track_id_active_unique")
+      .on(table.userId, table.trackId)
+      .where(sql`${table.deletedAt} is null`),
+    // At most one active assignment per learner.
+    uniqueIndex("track_assignment_user_id_is_active_unique")
+      .on(table.userId)
+      .where(sql`${table.isActive} = 1 and ${table.deletedAt} is null`),
+  ],
+);
+
 // A unit groups worksheets of the same type. A null deleted_at means
 // the row is active.
 export const unit = sqliteTable(

@@ -6,7 +6,7 @@
 
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { track, unit } from "../schema";
+import { track, trackAssignment, unit } from "../schema";
 import type { Db } from "../db";
 import type { TrackRow } from "./get-track";
 
@@ -96,8 +96,8 @@ export type SoftDeleteTrackInput = {
 };
 
 // Soft delete one active track of one owner. The same D1 batch
-// detaches the active units of the track: they keep living without a
-// track link.
+// detaches the active units of the track and soft-deletes its active
+// assignments.
 export async function softDeleteTrack(
   db: Db,
   input: SoftDeleteTrackInput,
@@ -125,12 +125,30 @@ export async function softDeleteTrack(
         isNull(unit.deletedAt),
       ),
     );
+  // The owner guard keeps the assignment delete to the assignments of
+  // the requesting user, even when the remove statement changes no row.
+  const removeAssignments = db
+    .update(trackAssignment)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(
+      and(
+        eq(trackAssignment.trackId, input.id),
+        eq(trackAssignment.userId, input.userId),
+        isNull(trackAssignment.deletedAt),
+      ),
+    );
   // Drizzle types a filtered UPDATE as an Omit of the builder, so the
   // cast to the batch tuple type is required.
   const statements = [
     remove,
     detach,
-  ] as unknown as [typeof remove, typeof detach, ...BatchItem<"sqlite">[]];
+    removeAssignments,
+  ] as unknown as [
+    typeof remove,
+    typeof detach,
+    typeof removeAssignments,
+    ...BatchItem<"sqlite">[],
+  ];
   const [trackRows] = await db.batch(statements);
   return trackRows[0];
 }

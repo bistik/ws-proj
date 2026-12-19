@@ -1,0 +1,114 @@
+/**
+ * SELECT queries for the track_assignment table. Every query filters
+ * by owner. Soft-deleted rows and tracks are never returned.
+ */
+
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { track, trackAssignment } from "../schema";
+import type { Db } from "../db";
+
+// One row of the track_assignment table.
+export type TrackAssignmentRow = typeof trackAssignment.$inferSelect;
+
+// One assignment row with the title of its active track.
+export type TrackAssignmentWithTitle = TrackAssignmentRow & {
+  trackTitle: string;
+};
+
+// Load one active assignment of one owner with its track title.
+export async function findActiveAssignment(
+  db: Db,
+  id: string,
+  userId: string,
+): Promise<TrackAssignmentWithTitle | undefined> {
+  const [row] = await db
+    .select({ assignment: trackAssignment, trackTitle: track.title })
+    .from(trackAssignment)
+    .innerJoin(
+      track,
+      and(eq(track.id, trackAssignment.trackId), isNull(track.deletedAt)),
+    )
+    .where(
+      and(
+        eq(trackAssignment.id, id),
+        eq(trackAssignment.userId, userId),
+        isNull(trackAssignment.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row ? { ...row.assignment, trackTitle: row.trackTitle } : undefined;
+}
+
+// Load one non-deleted assignment of one owner for one track, whatever
+// its is_active flag. Used to reject a duplicate assignment with 409.
+export async function findAssignmentByTrack(
+  db: Db,
+  userId: string,
+  trackId: string,
+): Promise<TrackAssignmentRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(trackAssignment)
+    .where(
+      and(
+        eq(trackAssignment.userId, userId),
+        eq(trackAssignment.trackId, trackId),
+        isNull(trackAssignment.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
+export type AssignmentListOptions = {
+  page: number;
+  limit: number;
+  order: "asc" | "desc";
+  isActive?: boolean;
+};
+
+// List one page of non-deleted assignments of one user, with the title
+// of the active track. Also count the rows that pass the same filter.
+export async function listActiveAssignments(
+  db: Db,
+  userId: string,
+  options: AssignmentListOptions,
+): Promise<{ rows: TrackAssignmentWithTitle[]; total: number }> {
+  const filter = and(
+    eq(trackAssignment.userId, userId),
+    isNull(trackAssignment.deletedAt),
+    isNull(track.deletedAt),
+    options.isActive === undefined
+      ? undefined
+      : eq(trackAssignment.isActive, options.isActive),
+  );
+
+  // created_at has second precision. Add rowid as a tiebreaker so rows
+  // created in the same second keep their insertion order.
+  const orderBy =
+    options.order === "asc"
+      ? [asc(trackAssignment.createdAt), sql`track_assignment.rowid asc`]
+      : [desc(trackAssignment.createdAt), sql`track_assignment.rowid desc`];
+
+  const [groups, [countRow]] = await Promise.all([
+    db
+      .select({ assignment: trackAssignment, trackTitle: track.title })
+      .from(trackAssignment)
+      .innerJoin(track, eq(track.id, trackAssignment.trackId))
+      .where(filter)
+      .orderBy(...orderBy)
+      .limit(options.limit)
+      .offset((options.page - 1) * options.limit),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(trackAssignment)
+      .innerJoin(track, eq(track.id, trackAssignment.trackId))
+      .where(filter),
+  ]);
+
+  const rows = groups.map((group) => ({
+    ...group.assignment,
+    trackTitle: group.trackTitle,
+  }));
+  return { rows, total: Number(countRow?.count ?? 0) };
+}
