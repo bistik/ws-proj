@@ -2,10 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { StatusPage } from '@/components/ui/status-page'
 import { getTrack } from '@/server/tracks/get-track'
-import {
-  listTrackAssignments,
-  type TrackAssignmentWithUser,
-} from '@/server/tracks/list-track-assignments'
+import { listTrackAssignments } from '@/server/tracks/list-track-assignments'
+import type { TrackAssignmentWithUser } from '@/server/tracks/list-track-assignments'
 
 export const Route = createFileRoute(
   '/_authenticated/tracks/$trackId/assignments/',
@@ -73,6 +71,9 @@ function TrackAssignments() {
   }
 
   const items = assignments.assignments
+  // The total counts every assignment of the track, not only the rows
+  // on this page.
+  const hidden = assignments.total - items.length
 
   return (
     <div className="p-8">
@@ -132,6 +133,11 @@ function TrackAssignments() {
           )}
         </tbody>
       </table>
+      {hidden > 0 ? (
+        <p className="mt-2 text-sm text-neutral-500">
+          And {hidden} more assignment{hidden === 1 ? '' : 's'}.
+        </p>
+      ) : null}
     </div>
   )
 }

@@ -35,35 +35,36 @@ export type ListTrackAssignmentsResult = {
 // page can show its own message.
 export const listTrackAssignments = createServerFn({ method: 'GET' })
   .validator((input: ListTrackAssignmentsInput) => input)
-  .handler(
-    async ({ data }): Promise<ListTrackAssignmentsResult | null> => {
-      const query = new URLSearchParams({
-        page: String(data.page),
-        limit: String(data.limit),
-        order: data.order,
-      })
-      const cookie = getRequest().headers.get('cookie')
-      let res: Response
-      try {
-        res = await fetch(
-          `${API_URL}/api/v1/tracks/${encodeURIComponent(data.trackId)}/assignments?${query}`,
-          { headers: cookie ? { cookie } : {} },
-        )
-      } catch (error) {
-        console.error('list track assignments failed: the API request threw', error)
-        return null
-      }
-      if (!res.ok) {
-        console.error(
-          `list track assignments failed: the API answered ${res.status} ${res.statusText}`,
-        )
-        return null
-      }
-      try {
-        return (await res.json()) as ListTrackAssignmentsResult
-      } catch (error) {
-        console.error('list track assignments failed: not JSON', error)
-        return null
-      }
-    },
-  )
+  .handler(async ({ data }): Promise<ListTrackAssignmentsResult | null> => {
+    const query = new URLSearchParams({
+      page: String(data.page),
+      limit: String(data.limit),
+      order: data.order,
+    })
+    const cookie = getRequest().headers.get('cookie')
+    let res: Response
+    try {
+      res = await fetch(
+        `${API_URL}/api/v1/tracks/${encodeURIComponent(data.trackId)}/assignments?${query}`,
+        { headers: cookie ? { cookie } : {} },
+      )
+    } catch (error) {
+      console.error(
+        'list track assignments failed: the API request threw',
+        error,
+      )
+      return null
+    }
+    if (!res.ok) {
+      console.error(
+        `list track assignments failed: the API answered ${res.status} ${res.statusText}`,
+      )
+      return null
+    }
+    try {
+      return (await res.json()) as ListTrackAssignmentsResult
+    } catch (error) {
+      console.error('list track assignments failed: not JSON', error)
+      return null
+    }
+  })

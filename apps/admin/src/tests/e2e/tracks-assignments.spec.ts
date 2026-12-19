@@ -92,10 +92,7 @@ function trackRow(page: Page, title: string) {
 
 // The table row of one assignment on the assignments page.
 function assignmentRow(page: Page, text: string) {
-  return page
-    .getByRole('table')
-    .locator('tbody tr')
-    .filter({ hasText: text })
+  return page.getByRole('table').locator('tbody tr').filter({ hasText: text })
 }
 
 // Asserts that the assignments page shows the track not-found state.
@@ -119,6 +116,14 @@ function isGetTrackRequest(url: string) {
   return decoded.includes('getTrack_createServerFn_handler')
 }
 
+// True for the server function request that lists the assignments.
+function isListTrackAssignmentsRequest(url: string) {
+  const pathname = new URL(url).pathname
+  const id = pathname.slice(pathname.lastIndexOf('/') + 1)
+  const decoded = Buffer.from(id, 'base64url').toString('utf8')
+  return decoded.includes('listTrackAssignments_createServerFn_handler')
+}
+
 test('opens the assignments page from the Assignments menu item', async ({
   context,
   page,
@@ -137,9 +142,7 @@ test('opens the assignments page from the Assignments menu item', async ({
   await item.click()
 
   await expect(page).toHaveURL(new RegExp(`${assignmentsUrl(track.id)}$`))
-  await expect(
-    page.getByRole('heading', { name: 'Assignments' }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible()
 })
 
 test('opens the placeholder page from the Add assignment menu item', async ({
@@ -181,12 +184,8 @@ test('shows the Tracks / Assignments breadcrumb', async ({ context, page }) => {
   await expect(nav).toContainText('/')
   await expect(nav).toContainText('Assignments')
   await expect(nav.getByRole('link')).toHaveCount(1)
-  await expect(
-    nav.getByRole('link', { name: 'Assignments' }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole('heading', { name: 'Assignments' }),
-  ).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Assignments' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible()
 })
 
 test('lists assignment rows with User, Active, and Created columns', async ({
@@ -267,9 +266,7 @@ test('hides soft-deleted assignment rows', async ({
 
   await page.goto(assignmentsUrl(track.id))
 
-  await expect(
-    page.getByRole('heading', { name: 'Assignments' }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible()
   const table = page.getByRole('table')
   await expect(table).toBeVisible()
   await expect(assignmentRow(page, user.email)).toHaveCount(0)
@@ -349,6 +346,66 @@ test('shows Track not found for a track of another user', async ({
   await page.goto(assignmentsUrl(foreign.id))
 
   await expectTrackNotFound(page, foreign.id)
+})
+
+test('shows a hint when the track has more assignments than the page shows', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Assignments Hidden Owner')
+  const track = await createTrack(context, 'Many Assignments Track')
+
+  await page.goto('/tracks')
+  await page.route('**/_serverFn/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET' && isGetTrackRequest(request.url())) {
+      await route.continue()
+      return
+    }
+    if (
+      request.method() === 'GET' &&
+      isListTrackAssignmentsRequest(request.url())
+    ) {
+      // The page shows up to 100 rows. A total of 101 leaves one hidden.
+      const rows = Array.from({ length: 100 }, (_, index) => ({
+        id: `assignment-${index + 1}`,
+        userId: `user-${index + 1}`,
+        userName: `Bulk User ${index + 1}`,
+        userEmail: `user-${index + 1}@example.com`,
+        trackId: track.id,
+        trackTitle: track.title,
+        isActive: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      }))
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          result: {
+            assignments: rows,
+            page: 1,
+            limit: 100,
+            total: 101,
+          },
+        }),
+      })
+      return
+    }
+    await route.continue()
+  })
+
+  await openActionsMenu(page, trackRow(page, 'Many Assignments Track'))
+  const item = page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Assignments', exact: true })
+  await expect(item).toBeVisible()
+  await waitForHydration(page, item)
+  await item.click()
+
+  const table = page.getByRole('table')
+  await expect(table.locator('tbody tr')).toHaveCount(100)
+  await expect(page.getByText('And 1 more assignment.')).toBeVisible()
 })
 
 test('shows an error message when the assignment list fails to load', async ({
