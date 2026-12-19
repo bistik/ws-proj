@@ -26,7 +26,7 @@ export default function RootLayout() {
 
 SplashScreen.preventAutoHideAsync();
 
-function RootNavigator() {
+export function RootNavigator() {
   const { data: session, isPending } = authClient.useSession();
   const isLoggedIn = !!session;
   const queryClient = useQueryClient();

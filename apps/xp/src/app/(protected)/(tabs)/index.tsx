@@ -1,3 +1,4 @@
+import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
 import { useTrackAssignments } from "@/hooks/queries/use-track-assignments";
 import { ActivityIndicator, FlatList, StyleSheet } from "react-native";
@@ -13,6 +14,7 @@ export default function Index() {
     isPending,
     isError,
     error,
+    refetch,
   } = useTrackAssignments();
 
   if (isPending) {
@@ -28,6 +30,7 @@ export default function Index() {
       <SafeAreaView style={styles.container}>
         <AppText>Failed to load Track</AppText>
         <AppText>{error.message}</AppText>
+        <AppButton title="Retry" onPress={() => refetch()} />
       </SafeAreaView>
     );
   }
@@ -54,6 +57,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    gap: 12,
   },
   list: {
     alignSelf: "stretch",

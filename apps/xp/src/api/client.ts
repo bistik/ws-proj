@@ -35,23 +35,30 @@ export async function apiClient<T>(
 ): Promise<T> {
   // On native, pull the cookie string from SecureStore via Better Auth
   const cookies = Platform.OS !== "web" ? await authClient.getCookie() : null;
+  const headers = new Headers(options.headers);
+
+  if (cookies && !headers.has("Cookie")) {
+    headers.set("Cookie", cookies);
+  }
+  if (options.body != null && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
 
   const response = await fetch(`${BASE_URL}${endpoint}`, {
     ...options,
     // 'omit' prevents native fetch from ignoring the manual Cookie header;
     // 'include' lets browsers send standard HttpOnly cookies on Expo Web
     credentials: Platform.OS === "web" ? "include" : "omit",
-    headers: {
-      "Content-Type": "application/json",
-      ...(cookies ? { Cookie: cookies } : {}),
-      ...options.headers,
-    },
+    headers,
   });
 
   if (!response.ok) {
-    // Optional: clear local session or trigger sign-out if backend rejects the cookie
     if (response.status === 401) {
-      await authClient.signOut();
+      try {
+        await authClient.signOut();
+      } catch {
+        // Keep the original API error when sign-out fails.
+      }
     }
     const errorData = await response.json().catch(() => null);
     throw new ApiError(
