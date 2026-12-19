@@ -5,6 +5,7 @@
   "dependencies": {
     "@better-auth/expo": "^1.7.30",
     "@expo/ui": "~58.2.0",
+    "@tanstack/react-query": "^5.108.8",
     "better-auth": "^1.7.30",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",

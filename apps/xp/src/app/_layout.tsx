@@ -1,7 +1,12 @@
 import { authClient } from "@/lib/auth-client";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { SplashScreen, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { LogBox } from "react-native";
 
 // Known SDK 58 bug: NativeTabs dispatches PRELOAD and
@@ -10,11 +15,12 @@ import { LogBox } from "react-native";
 LogBox.ignoreLogs([/^The action '(PRELOAD|ROUTE_NAMES_CHANGED)'/]);
 
 export default function RootLayout() {
+  const [queryClient] = useState(() => new QueryClient());
   return (
-    <>
+    <QueryClientProvider client={queryClient}>
       <StatusBar style="auto" />
       <RootNavigator />
-    </>
+    </QueryClientProvider>
   );
 }
 
@@ -23,6 +29,13 @@ SplashScreen.preventAutoHideAsync();
 function RootNavigator() {
   const { data: session, isPending } = authClient.useSession();
   const isLoggedIn = !!session;
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!isPending && !isLoggedIn) {
+      queryClient.clear();
+    }
+  }, [isPending, isLoggedIn, queryClient]);
 
   useEffect(() => {
     if (!isPending) {
