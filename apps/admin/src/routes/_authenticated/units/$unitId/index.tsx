@@ -1,9 +1,9 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { StatusPage } from '@/components/ui/status-page'
+import { isoDatePrefix } from '@/lib/date'
 import { getUnit } from '@/server/units/get-unit'
 import { listUnitWorksheets } from '@/server/worksheets/list-unit-worksheets'
-import type { WorksheetWithSubmissions } from '@/server/worksheets/list-worksheets'
 
 export const Route = createFileRoute('/_authenticated/units/$unitId/')({
   loader: async ({ params }) => {
@@ -20,12 +20,6 @@ export const Route = createFileRoute('/_authenticated/units/$unitId/')({
   },
   component: UnitDetail,
 })
-
-// The created date is a plain ISO prefix. It keeps the server render
-// and the client hydration identical, with no locale or zone shift.
-function createdDate(worksheet: WorksheetWithSubmissions) {
-  return worksheet.createdAt.slice(0, 10)
-}
 
 function UnitDetail() {
   const { unit, worksheets } = Route.useLoaderData()
@@ -128,7 +122,9 @@ function UnitDetail() {
                 <td className="px-4 py-2">
                   {worksheet.isPublished ? 'Yes' : 'No'}
                 </td>
-                <td className="px-4 py-2">{createdDate(worksheet)}</td>
+                <td className="px-4 py-2">
+                  {isoDatePrefix(worksheet.createdAt)}
+                </td>
               </tr>
             ))
           )}

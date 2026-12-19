@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { isoDatePrefix } from '@/lib/date'
 import type { TrackWithUnits } from '@/server/tracks/list-tracks'
 import { listTracks } from '@/server/tracks/list-tracks'
 import {
@@ -14,12 +15,6 @@ export const Route = createFileRoute('/_authenticated/tracks/')({
   loader: () => listTracks({ data: { page: 1, limit: 100, order: 'desc' } }),
   component: Tracks,
 })
-
-// The created date is a plain ISO prefix. It keeps the server render
-// and the client hydration identical, with no locale or zone shift.
-function createdDate(track: TrackWithUnits) {
-  return track.createdAt.slice(0, 10)
-}
 
 // One table row. The Actions menu holds the view link and the edit
 // link. Delete comes with a later issue.
@@ -37,7 +32,7 @@ function TrackRow({ track }: { track: TrackWithUnits }) {
       </td>
       <td className="px-4 py-2">{track.unitCount}</td>
       <td className="px-4 py-2">{track.isPrimary ? 'Yes' : null}</td>
-      <td className="px-4 py-2">{createdDate(track)}</td>
+      <td className="px-4 py-2">{isoDatePrefix(track.createdAt)}</td>
       <td className="px-4 py-2">
         {/* The actions menu is a shadcn dropdown like the units
         table, so it opens only after hydration. */}

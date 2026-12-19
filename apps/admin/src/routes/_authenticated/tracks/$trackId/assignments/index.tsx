@@ -1,9 +1,9 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { StatusPage } from '@/components/ui/status-page'
+import { isoDatePrefix } from '@/lib/date'
 import { getTrack } from '@/server/tracks/get-track'
 import { listTrackAssignments } from '@/server/tracks/list-track-assignments'
-import type { TrackAssignmentWithUser } from '@/server/tracks/list-track-assignments'
 
 export const Route = createFileRoute(
   '/_authenticated/tracks/$trackId/assignments/',
@@ -27,12 +27,6 @@ export const Route = createFileRoute(
   },
   component: TrackAssignments,
 })
-
-// The created date is a plain ISO prefix. It keeps the server render
-// and the client hydration identical, with no locale or zone shift.
-function createdDate(assignment: TrackAssignmentWithUser) {
-  return assignment.createdAt.slice(0, 10)
-}
 
 function TrackAssignments() {
   const { track, assignments } = Route.useLoaderData()
@@ -61,12 +55,11 @@ function TrackAssignments() {
   // as an empty list.
   if (assignments == null) {
     return (
-      <div className="p-8">
-        <h1 className="mb-4 text-4xl font-bold">{track.track.title}</h1>
-        <p className="text-sm text-destructive">
-          Could not load the assignments. Try again.
-        </p>
-      </div>
+      <StatusPage
+        title={track.track.title}
+        description="Could not load the assignments. Try again."
+        status="error"
+      />
     )
   }
 
@@ -127,7 +120,9 @@ function TrackAssignments() {
                 <td className="px-4 py-2">
                   {assignment.isActive ? 'Yes' : 'No'}
                 </td>
-                <td className="px-4 py-2">{createdDate(assignment)}</td>
+                <td className="px-4 py-2">
+                  {isoDatePrefix(assignment.createdAt)}
+                </td>
               </tr>
             ))
           )}

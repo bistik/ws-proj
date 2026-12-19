@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 import type { SearchSchemaInput } from '@tanstack/react-router'
 
+import { isoDatePrefix } from '@/lib/date'
 import { listWorksheets } from '@/server/worksheets/list-worksheets'
 import type {
   ListWorksheetsResult,
@@ -62,12 +63,6 @@ export const Route = createFileRoute('/_authenticated/submissions/')({
   component: Submissions,
 })
 
-// The created date is a plain ISO prefix. It keeps the server render
-// and the client hydration identical, with no locale or zone shift.
-function createdDate(worksheet: WorksheetWithSubmissions) {
-  return worksheet.createdAt.slice(0, 10)
-}
-
 // One table row. The title is the link to the submissions page of
 // that worksheet, so each row reaches that page.
 function WorksheetRow({ worksheet }: { worksheet: WorksheetWithSubmissions }) {
@@ -83,7 +78,7 @@ function WorksheetRow({ worksheet }: { worksheet: WorksheetWithSubmissions }) {
         </Link>
       </td>
       <td className="px-4 py-2">{worksheet.submissionCount}</td>
-      <td className="px-4 py-2">{createdDate(worksheet)}</td>
+      <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>
     </tr>
   )
 }
