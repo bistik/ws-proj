@@ -18,6 +18,12 @@ type TrackAssignment = {
   updatedAt: string;
 };
 
+// Shape of one assignment of a track returned to a track owner.
+type TrackAssignmentWithUser = TrackAssignment & {
+  userName: string;
+  userEmail: string;
+};
+
 // Shape of the list response.
 type AssignmentListResponse = {
   assignments: TrackAssignment[];
@@ -71,6 +77,24 @@ async function signUp() {
   );
   const body = await res.json<{ token: string; user: { id: string } }>();
   return { token: body.token, userId: body.user.id };
+}
+
+// Sign up a new user with a chosen name. Return the token, id, name,
+// and email.
+async function signUpNamed(name: string) {
+  const email = `test-${crypto.randomUUID()}@example.com`;
+  const res = await app.request(
+    jsonRequest("/api/auth/sign-up/email", "POST", {
+      name,
+      email,
+      password: "password123",
+    }),
+    undefined,
+    env,
+  );
+  expect(res.status, "sign-up must create the user").toBe(200);
+  const body = await res.json<{ token: string; user: { id: string } }>();
+  return { token: body.token, userId: body.user.id, name, email };
 }
 
 // Create one track for the given user. Return the response body.
@@ -643,5 +667,880 @@ describe("track assignments", () => {
     expect(Object.keys(spec.components.schemas)).toEqual(
       expect.arrayContaining(["TrackAssignment"]),
     );
+  });
+});
+
+describe("track owner assignment management", () => {
+  test("rejects unauthenticated requests to track assignment management routes with 401", async () => {
+    const id = crypto.randomUUID();
+    const requests: Array<[string, string, unknown]> = [
+      ["GET", `/api/v1/tracks/${id}/assignments`, undefined],
+      ["POST", `/api/v1/tracks/${id}/assignments`, { userId: id }],
+      ["DELETE", `/api/v1/tracks/${id}/assignments/${id}`, undefined],
+    ];
+
+    for (const [method, path, body] of requests) {
+      const res = await app.request(
+        jsonRequest(path, method, body),
+        undefined,
+        env,
+      );
+      expect(res.status, `${method} ${path}`).toBe(401);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
+    }
+  });
+
+  test("assigns another user to an owned track with 201", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<TrackAssignmentWithUser>();
+    expect(body.id).toBeTruthy();
+    expect(body.userId).toBe(bob.userId);
+    expect(body.trackId).toBe(track.id);
+    expect(body.isActive).toBe(true);
+    expect(body.trackTitle).toBe("Math");
+    expect(body.userName).toBe("Bob Learner");
+    expect(body.userEmail).toBe(bob.email);
+    expect(typeof body.createdAt).toBe("string");
+    expect(typeof body.updatedAt).toBe("string");
+    expect(body).not.toHaveProperty("deletedAt");
+    expect(body).not.toHaveProperty("deleted_at");
+  });
+
+  test("shows an owner-created assignment in the target user's list", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json<TrackAssignmentWithUser>();
+
+    const res = await app.request(
+      authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<AssignmentListResponse>();
+    expect(body.total).toBe(1);
+    expect(body.assignments).toHaveLength(1);
+    expect(body.assignments[0]).toMatchObject({
+      id: created.id,
+      userId: bob.userId,
+      trackId: track.id,
+      trackTitle: "Math",
+      isActive: true,
+    });
+  });
+
+  test("unsets the previous active assignment when assigning an active track", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const firstTrack = await createTrack(alice.token, "First");
+    const secondTrack = await createTrack(alice.token, "Second");
+
+    const firstRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${firstTrack.id}/assignments`,
+        "POST",
+        alice.token,
+        { userId: bob.userId },
+      ),
+      undefined,
+      env,
+    );
+    expect(firstRes.status).toBe(201);
+    const first = await firstRes.json<TrackAssignmentWithUser>();
+
+    const secondRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${secondTrack.id}/assignments`,
+        "POST",
+        alice.token,
+        { userId: bob.userId },
+      ),
+      undefined,
+      env,
+    );
+    expect(secondRes.status).toBe(201);
+    const second = await secondRes.json<TrackAssignmentWithUser>();
+
+    const listRes = await app.request(
+      authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json<AssignmentListResponse>();
+    expect(listBody.assignments).toHaveLength(2);
+    expect(listBody.assignments.filter((row) => row.isActive)).toEqual([
+      expect.objectContaining({ id: second.id, isActive: true }),
+    ]);
+
+    const trackListRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${firstTrack.id}/assignments`,
+        "GET",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(trackListRes.status).toBe(200);
+    const trackListBody = await trackListRes.json<AssignmentListResponse>();
+    expect(trackListBody.assignments).toHaveLength(1);
+    expect(trackListBody.assignments[0]).toMatchObject({
+      id: first.id,
+      isActive: false,
+    });
+  });
+
+  test("keeps the current active assignment when assigning with isActive false", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const activeTrack = await createTrack(alice.token, "Active");
+    const otherTrack = await createTrack(alice.token, "Other");
+
+    const activeRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${activeTrack.id}/assignments`,
+        "POST",
+        alice.token,
+        { userId: bob.userId },
+      ),
+      undefined,
+      env,
+    );
+    expect(activeRes.status).toBe(201);
+    const active = await activeRes.json<TrackAssignmentWithUser>();
+
+    const otherRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${otherTrack.id}/assignments`,
+        "POST",
+        alice.token,
+        { userId: bob.userId, isActive: false },
+      ),
+      undefined,
+      env,
+    );
+    expect(otherRes.status).toBe(201);
+    const other = await otherRes.json<TrackAssignmentWithUser>();
+    expect(other.isActive).toBe(false);
+
+    const listRes = await app.request(
+      authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json<AssignmentListResponse>();
+    expect(listBody.assignments).toHaveLength(2);
+    expect(listBody.assignments.filter((row) => row.isActive)).toEqual([
+      expect.objectContaining({ id: active.id, isActive: true }),
+    ]);
+  });
+
+  test("rejects a duplicate assignment for the same user and track with 409", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+
+    const firstRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+    expect(firstRes.status).toBe(201);
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+        isActive: false,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(409);
+    expect(res.headers.get("content-type")).toContain("application/json");
+  });
+
+  test("re-assigns a track after the target user soft-deletes the assignment", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+
+    const firstRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+    expect(firstRes.status).toBe(201);
+    const first = await firstRes.json<TrackAssignmentWithUser>();
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/assignments/${first.id}`,
+        "DELETE",
+        bob.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json<TrackAssignmentWithUser>();
+    expect(body.id).not.toBe(first.id);
+    expect(body.userId).toBe(bob.userId);
+    expect(body.isActive).toBe(true);
+    expect(body.userName).toBe("Bob Learner");
+    expect(body.userEmail).toBe(bob.email);
+  });
+
+  test("allows a track owner to assign and un-assign their own user id", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const track = await createTrack(alice.token, "Math");
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: alice.userId,
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json<TrackAssignmentWithUser>();
+    expect(created.userId).toBe(alice.userId);
+    expect(created.userName).toBe("Alice Owner");
+    expect(created.userEmail).toBe(alice.email);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments/${created.id}`,
+        "DELETE",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const listRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "GET", alice.token),
+      undefined,
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json<AssignmentListResponse>();
+    expect(listBody.total).toBe(0);
+    expect(listBody.assignments).toHaveLength(0);
+  });
+
+  test("rejects assigning to an unknown, soft-deleted, or foreign track with 404", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const deleted = await createTrack(alice.token, "Deleted");
+    const foreign = await createTrack(bob.token, "Bob track");
+
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/tracks/${deleted.id}`, "DELETE", alice.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const cases = [
+      ["unknown", crypto.randomUUID()],
+      ["soft-deleted", deleted.id],
+      ["foreign", foreign.id],
+    ] as const;
+
+    for (const [label, trackId] of cases) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/tracks/${trackId}/assignments`,
+          "POST",
+          alice.token,
+          { userId: bob.userId },
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, label).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "Track not found" });
+    }
+  });
+
+  test("rejects assigning an unknown user with 404 User not found", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const track = await createTrack(alice.token, "Math");
+
+    const res = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: crypto.randomUUID(),
+      }),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ error: "User not found" });
+  });
+
+  test("lists all non-deleted assignments of a track with user fields", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const carol = await signUpNamed("Carol Learner");
+    const dave = await signUpNamed("Dave Learner");
+    const mainTrack = await createTrack(alice.token, "Main");
+    const otherTrack = await createTrack(alice.token, "Other");
+
+    const createOne = async (trackId: string, userId: string) => {
+      const res = await app.request(
+        authRequest(`/api/v1/tracks/${trackId}/assignments`, "POST", alice.token, {
+          userId,
+          isActive: false,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status).toBe(201);
+      return res.json<TrackAssignmentWithUser>();
+    };
+
+    const bobMain = await createOne(mainTrack.id, bob.userId);
+    await createOne(otherTrack.id, bob.userId);
+    const carolMain = await createOne(mainTrack.id, carol.userId);
+    const daveMain = await createOne(mainTrack.id, dave.userId);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${mainTrack.id}/assignments/${daveMain.id}`,
+        "DELETE",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/tracks/${mainTrack.id}/assignments?limit=100&order=asc`,
+        "GET",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<AssignmentListResponse>();
+    expect(body.total).toBe(2);
+    expect(body.assignments).toHaveLength(2);
+    expect(body.assignments.map((row) => row.id).sort()).toEqual(
+      [bobMain.id, carolMain.id].sort(),
+    );
+
+    for (const row of body.assignments) {
+      expect(Object.keys(row).sort()).toEqual([
+        "createdAt",
+        "id",
+        "isActive",
+        "trackId",
+        "trackTitle",
+        "updatedAt",
+        "userEmail",
+        "userId",
+        "userName",
+      ]);
+      expect(row.trackId).toBe(mainTrack.id);
+      expect(row.trackTitle).toBe("Main");
+      expect(row.isActive).toBe(false);
+      expect(typeof row.userName).toBe("string");
+      expect(typeof row.userEmail).toBe("string");
+    }
+
+    const bobRow = body.assignments.find((row) => row.id === bobMain.id);
+    const carolRow = body.assignments.find((row) => row.id === carolMain.id);
+    expect(bobRow).toMatchObject({
+      userId: bob.userId,
+      userName: "Bob Learner",
+      userEmail: bob.email,
+    });
+    expect(carolRow).toMatchObject({
+      userId: carol.userId,
+      userName: "Carol Learner",
+      userEmail: carol.email,
+    });
+  });
+
+  test("paginates and orders the track assignment list", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const track = await createTrack(alice.token, "Math");
+    const assignments: TrackAssignmentWithUser[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const learner = await signUpNamed(`Learner ${index}`);
+      const res = await app.request(
+        authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+          userId: learner.userId,
+          isActive: false,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status).toBe(201);
+      assignments.push(await res.json<TrackAssignmentWithUser>());
+    }
+
+    const defaultRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments`,
+        "GET",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(defaultRes.status).toBe(200);
+    const defaultBody = await defaultRes.json<AssignmentListResponse>();
+    expect(defaultBody.page).toBe(1);
+    expect(defaultBody.limit).toBe(10);
+    expect(defaultBody.total).toBe(3);
+    expect(defaultBody.assignments.map((row) => row.id)).toEqual([
+      assignments[2].id,
+      assignments[1].id,
+      assignments[0].id,
+    ]);
+
+    const ascRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments?order=asc`,
+        "GET",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(ascRes.status).toBe(200);
+    const ascBody = await ascRes.json<AssignmentListResponse>();
+    expect(ascBody.assignments.map((row) => row.id)).toEqual([
+      assignments[0].id,
+      assignments[1].id,
+      assignments[2].id,
+    ]);
+
+    const pageRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments?order=asc&limit=2&page=2`,
+        "GET",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(pageRes.status).toBe(200);
+    const pageBody = await pageRes.json<AssignmentListResponse>();
+    expect(pageBody.page).toBe(2);
+    expect(pageBody.limit).toBe(2);
+    expect(pageBody.total).toBe(3);
+    expect(pageBody.assignments.map((row) => row.id)).toEqual([
+      assignments[2].id,
+    ]);
+  });
+
+  test("rejects listing assignments of an unknown, soft-deleted, or foreign track with 404", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const deleted = await createTrack(alice.token, "Deleted");
+    const foreign = await createTrack(bob.token, "Bob track");
+
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/tracks/${deleted.id}`, "DELETE", alice.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const cases = [
+      ["unknown", crypto.randomUUID()],
+      ["soft-deleted", deleted.id],
+      ["foreign", foreign.id],
+    ] as const;
+
+    for (const [label, trackId] of cases) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/tracks/${trackId}/assignments`,
+          "GET",
+          alice.token,
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, label).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "Track not found" });
+    }
+  });
+
+  test("deletes another user's assignment and removes it from both lists", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json<TrackAssignmentWithUser>();
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments/${created.id}`,
+        "DELETE",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+    expect(await deleteRes.text()).toBe("");
+
+    const trackListRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "GET", alice.token),
+      undefined,
+      env,
+    );
+    expect(trackListRes.status).toBe(200);
+    const trackListBody = await trackListRes.json<AssignmentListResponse>();
+    expect(trackListBody.total).toBe(0);
+    expect(trackListBody.assignments).toHaveLength(0);
+
+    const userListRes = await app.request(
+      authRequest("/api/v1/tracks/assignments", "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(userListRes.status).toBe(200);
+    const userListBody = await userListRes.json<AssignmentListResponse>();
+    expect(userListBody.total).toBe(0);
+    expect(userListBody.assignments).toHaveLength(0);
+  });
+
+  test("leaves no active assignment after deleting an active assignment", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const activeTrack = await createTrack(alice.token, "Active");
+    const inactiveTrack = await createTrack(alice.token, "Inactive");
+
+    const activeRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${activeTrack.id}/assignments`,
+        "POST",
+        alice.token,
+        { userId: bob.userId },
+      ),
+      undefined,
+      env,
+    );
+    expect(activeRes.status).toBe(201);
+    const active = await activeRes.json<TrackAssignmentWithUser>();
+
+    const inactiveRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${inactiveTrack.id}/assignments`,
+        "POST",
+        alice.token,
+        { userId: bob.userId, isActive: false },
+      ),
+      undefined,
+      env,
+    );
+    expect(inactiveRes.status).toBe(201);
+    const inactive = await inactiveRes.json<TrackAssignmentWithUser>();
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/${activeTrack.id}/assignments/${active.id}`,
+        "DELETE",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const activeListRes = await app.request(
+      authRequest(
+        "/api/v1/tracks/assignments?isActive=true",
+        "GET",
+        bob.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(activeListRes.status).toBe(200);
+    const activeListBody = await activeListRes.json<AssignmentListResponse>();
+    expect(activeListBody.total).toBe(0);
+    expect(activeListBody.assignments).toHaveLength(0);
+
+    const allRes = await app.request(
+      authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(allRes.status).toBe(200);
+    const allBody = await allRes.json<AssignmentListResponse>();
+    expect(allBody.total).toBe(1);
+    expect(allBody.assignments[0]).toMatchObject({
+      id: inactive.id,
+      isActive: false,
+      trackTitle: "Inactive",
+    });
+  });
+
+  test("rejects a second delete of the same assignment with 404", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+
+    const createRes = await app.request(
+      authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
+        userId: bob.userId,
+      }),
+      undefined,
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json<TrackAssignmentWithUser>();
+
+    const firstDelete = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments/${created.id}`,
+        "DELETE",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(firstDelete.status).toBe(204);
+
+    const secondDelete = await app.request(
+      authRequest(
+        `/api/v1/tracks/${track.id}/assignments/${created.id}`,
+        "DELETE",
+        alice.token,
+      ),
+      undefined,
+      env,
+    );
+
+    expect(secondDelete.status).toBe(404);
+    expect(secondDelete.headers.get("content-type")).toContain(
+      "application/json",
+    );
+    expect(await secondDelete.json()).toEqual({
+      error: "Track assignment not found",
+    });
+  });
+
+  test("rejects deleting an assignment on a hidden track or with a mismatched assignment id with 404", async () => {
+    const alice = await signUpNamed("Alice Owner");
+    const bob = await signUpNamed("Bob Learner");
+    const carol = await signUpNamed("Carol Learner");
+    const track = await createTrack(alice.token, "Math");
+    const otherTrack = await createTrack(alice.token, "Other");
+    const deletedTrack = await createTrack(alice.token, "Deleted");
+    const foreignTrack = await createTrack(bob.token, "Bob track");
+
+    const createOnTrack = async (trackId: string, userId: string) => {
+      const res = await app.request(
+        authRequest(`/api/v1/tracks/${trackId}/assignments`, "POST", alice.token, {
+          userId,
+        }),
+        undefined,
+        env,
+      );
+      expect(res.status).toBe(201);
+      return res.json<TrackAssignmentWithUser>();
+    };
+
+    const aliceAssignment = await createOnTrack(track.id, bob.userId);
+    const otherAssignment = await createOnTrack(otherTrack.id, carol.userId);
+
+    const deleteTrackRes = await app.request(
+      authRequest(`/api/v1/tracks/${deletedTrack.id}`, "DELETE", alice.token),
+      undefined,
+      env,
+    );
+    expect(deleteTrackRes.status).toBe(204);
+
+    const hiddenCases = [
+      ["unknown", crypto.randomUUID()],
+      ["soft-deleted", deletedTrack.id],
+      ["foreign", foreignTrack.id],
+    ] as const;
+
+    for (const [label, trackId] of hiddenCases) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/tracks/${trackId}/assignments/${aliceAssignment.id}`,
+          "DELETE",
+          alice.token,
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, label).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "Track not found" });
+    }
+
+    const mismatchCases = [
+      ["another track", otherAssignment.id],
+      ["unknown", crypto.randomUUID()],
+    ] as const;
+
+    for (const [label, assignmentId] of mismatchCases) {
+      const res = await app.request(
+        authRequest(
+          `/api/v1/tracks/${track.id}/assignments/${assignmentId}`,
+          "DELETE",
+          alice.token,
+        ),
+        undefined,
+        env,
+      );
+      expect(res.status, label).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({
+        error: "Track assignment not found",
+      });
+    }
+  });
+
+  test("documents the track owner assignment and user paths in the OpenAPI spec", async () => {
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+
+    type Operation = {
+      tags?: string[];
+      security?: Array<Record<string, string[]>>;
+    };
+    const spec = await res.json<{
+      paths: Record<string, Record<string, Operation>>;
+      components: { schemas: Record<string, unknown> };
+    }>();
+
+    const collection = spec.paths["/api/v1/tracks/{id}/assignments"];
+    const item =
+      spec.paths["/api/v1/tracks/{id}/assignments/{assignmentId}"];
+    const users = spec.paths["/api/v1/users"];
+
+    expect(
+      collection,
+      "The /api/v1/tracks/{id}/assignments path must exist",
+    ).toBeDefined();
+    expect(
+      item,
+      "The /api/v1/tracks/{id}/assignments/{assignmentId} path must exist",
+    ).toBeDefined();
+    expect(users, "The /api/v1/users path must exist").toBeDefined();
+    if (!collection || !item || !users) {
+      return;
+    }
+
+    expect(Object.keys(collection).sort()).toEqual(["get", "post"]);
+    expect(Object.keys(item)).toEqual(["delete"]);
+    expect(Object.keys(users)).toEqual(["get"]);
+    expect(collection.get.tags).toEqual(["tracks"]);
+    expect(collection.post.tags).toEqual(["tracks"]);
+    expect(item.delete.tags).toEqual(["tracks"]);
+    expect(users.get.tags).toEqual(["users"]);
+
+    const security = expect.arrayContaining([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(collection.get.security).toEqual(security);
+    expect(collection.post.security).toEqual(security);
+    expect(item.delete.security).toEqual(security);
+    expect(users.get.security).toEqual(security);
+
+    const refs = new Set<string>();
+    const collectRefs = (value: unknown) => {
+      if (Array.isArray(value)) {
+        for (const entry of value) {
+          collectRefs(entry);
+        }
+        return;
+      }
+      if (value && typeof value === "object") {
+        for (const [key, entry] of Object.entries(value)) {
+          if (
+            key === "$ref" &&
+            typeof entry === "string" &&
+            entry.startsWith("#/components/schemas/")
+          ) {
+            refs.add(entry.slice("#/components/schemas/".length));
+          } else {
+            collectRefs(entry);
+          }
+        }
+      }
+    };
+    collectRefs(collection);
+    collectRefs(item);
+    collectRefs(users);
+
+    expect(refs.size).toBeGreaterThan(0);
+    for (const ref of refs) {
+      expect(spec.components.schemas, `${ref} must exist`).toHaveProperty(ref);
+    }
   });
 });
