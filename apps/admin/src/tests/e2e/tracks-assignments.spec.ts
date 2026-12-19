@@ -108,6 +108,18 @@ async function expectTrackNotFound(page: Page, trackId: string) {
   ).toBeVisible()
 }
 
+// Asserts that the add assignment page shows the form, not the placeholder.
+async function expectAddAssignmentForm(page: Page) {
+  await expect(
+    page.getByRole('heading', { name: 'Add assignment' }),
+  ).toBeVisible()
+  await expect(page.getByRole('combobox', { name: /user/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Assign user' })).toBeVisible()
+  await expect(
+    page.getByText('Assignment creation is not implemented yet.'),
+  ).toHaveCount(0)
+}
+
 // The dev server encodes the server function file and export in base64url.
 function isGetTrackRequest(url: string) {
   const pathname = new URL(url).pathname
@@ -145,7 +157,7 @@ test('opens the assignments page from the Assignments menu item', async ({
   await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible()
 })
 
-test('opens the placeholder page from the Add assignment menu item', async ({
+test('opens the add assignment form from the Add assignment menu item', async ({
   context,
   page,
 }) => {
@@ -163,12 +175,7 @@ test('opens the placeholder page from the Add assignment menu item', async ({
   await item.click()
 
   await expect(page).toHaveURL(new RegExp(`${newAssignmentUrl(track.id)}$`))
-  await expect(
-    page.getByRole('heading', { name: 'Add assignment' }),
-  ).toBeVisible()
-  await expect(
-    page.getByText('Assignment creation is not implemented yet.'),
-  ).toBeVisible()
+  await expectAddAssignmentForm(page)
 })
 
 test('shows the Tracks / Assignments breadcrumb', async ({ context, page }) => {
@@ -286,7 +293,7 @@ test('shows the empty state for a track with no assignments', async ({
   await expect(cell).toHaveAttribute('colspan', '3')
 })
 
-test('opens the add assignment page from the Assign user link', async ({
+test('opens the add assignment form from the Assign user to this track link', async ({
   context,
   page,
 }) => {
@@ -302,9 +309,7 @@ test('opens the add assignment page from the Assign user link', async ({
   await link.click()
 
   await expect(page).toHaveURL(new RegExp(`${newAssignmentUrl(track.id)}$`))
-  await expect(
-    page.getByRole('heading', { name: 'Add assignment' }),
-  ).toBeVisible()
+  await expectAddAssignmentForm(page)
 })
 
 test('shows Track not found for an unknown track', async ({
