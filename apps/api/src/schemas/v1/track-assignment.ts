@@ -149,6 +149,34 @@ export const TrackAssignmentListSchema = z
   })
   .openapi("TrackAssignmentList");
 
+// One worksheet of a track outline. Internal columns are not here.
+export const TrackOutlineWorksheetSchema = z
+  .object({
+    id: z.string().openapi({ example: "c4d0e1f2-9d22-8b3c-af50-2b3c4d5e6f70" }),
+    title: z.string().openapi({ example: "Title of worksheet" }),
+  })
+  .openapi("TrackOutlineWorksheet");
+
+// One unit of a track outline with its worksheets.
+export const TrackOutlineUnitSchema = z
+  .object({
+    id: z.string().openapi({ example: "d2dcd8f5-9c36-49e7-8a9b-ebfb715151d0" }),
+    title: z.string().openapi({ example: "Title of unit" }),
+    worksheets: z.array(TrackOutlineWorksheetSchema),
+  })
+  .openapi("TrackOutlineUnit");
+
+// Body of the latest track assignment outline.
+export const TrackOutlineSchema = z
+  .object({
+    trackId: z.string().openapi({
+      example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f",
+    }),
+    trackTitle: z.string().openapi({ example: "Title of track" }),
+    units: z.array(TrackOutlineUnitSchema),
+  })
+  .openapi("TrackOutline");
+
 // Body of the assignment list response of one track.
 export const TrackAssignmentWithUserListSchema = z
   .object({

@@ -12,6 +12,7 @@ import { findActiveTrack } from "../../db/track/get-track";
 import {
   findActiveAssignment,
   findAssignmentByTrack,
+  findLatestTrackOutline,
   listActiveAssignments,
   type TrackAssignmentRow,
   type TrackAssignmentWithTitle,
@@ -29,6 +30,7 @@ import {
   TrackAssignmentListQuerySchema,
   TrackAssignmentListSchema,
   TrackAssignmentSchema,
+  TrackOutlineSchema,
   UpdateTrackAssignmentInputSchema,
 } from "../../schemas/v1/track-assignment";
 
@@ -191,6 +193,41 @@ assignments.openapi(createAssignmentRoute, async (c) => {
     toAssignmentJson({ ...row, trackTitle: track.title }),
     201,
   );
+});
+
+const latestRoute = createRoute({
+  method: "get",
+  path: "/latest",
+  tags: ["tracks"],
+  summary: "Return the latest track assignment outline",
+  description:
+    "The newest non-deleted assignment of the authenticated user, " +
+    "whatever its active flag, with ordered units and newest worksheets.",
+  security,
+  responses: {
+    200: {
+      description: "The latest track outline.",
+      content: { "application/json": { schema: TrackOutlineSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Track assignment not found. The user has no valid assignment.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(latestRoute, async (c) => {
+  const db = c.get("db");
+  const outline = await findLatestTrackOutline(db, c.get("userId"));
+  if (!outline) {
+    throw notFound();
+  }
+  return c.json(outline, 200);
 });
 
 const getRoute = createRoute({
