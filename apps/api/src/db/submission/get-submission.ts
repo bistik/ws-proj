@@ -95,6 +95,25 @@ export async function findSubmissionById(
   return row;
 }
 
+// Load one question submission by the pair (submission id, question id).
+export async function findQuestionSubmissionByPair(
+  db: Db,
+  submissionId: string,
+  questionId: string,
+): Promise<QuestionSubmissionRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(questionSubmission)
+    .where(
+      and(
+        eq(questionSubmission.worksheetSubmissionId, submissionId),
+        eq(questionSubmission.questionId, questionId),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
 // Load one submission header by the pair (worksheet id, user id).
 export async function findSubmissionByPair(
   db: Db,

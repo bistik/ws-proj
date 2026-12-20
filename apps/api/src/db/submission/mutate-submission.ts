@@ -1,10 +1,10 @@
 /**
- * INSERT, DELETE, and UPDATE queries for the submission tables.
+ * INSERT and UPDATE queries for the submission tables.
  * A multi-table write runs in one D1 batch, so the rows commit
  * together or not at all.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -13,9 +13,11 @@ import {
   questionSubmission,
   worksheetSubmission,
 } from "../schema";
+import { listActiveQuestions } from "../question/get-question";
 import { chunk } from "../../utils/chunk";
 import {
   findSubmissionByPair,
+  listQuestionSubmissions,
   type WorksheetSubmissionRow,
 } from "./get-submission";
 
@@ -64,57 +66,60 @@ export async function startSubmission(
   return { row: existing, created: false };
 }
 
-type SaveQuestionAnswerInput = {
-  submissionId: string;
+type AnswerQuestionInput = {
+  worksheetId: string;
+  userId: string;
   questionId: string;
   // Choice questions: the ids of the selected options.
   optionIds: string[];
-  // Text questions: the answers of the learner.
-  answers: Array<{ slotId: string; answerText: string }>;
+  // Text questions: the answers with their slot grades.
+  answers: Array<{
+    slotId: string;
+    answerText: string;
+    isSlotCorrect: boolean | null;
+  }>;
+  scoreAwarded: number | null;
+  isCorrect: boolean | null;
 };
 
-// Save the answer of one question. A repeated save replaces the old
-// rows. The write runs in one D1 batch and sets no grades.
-export async function saveQuestionAnswer(
+// Store one graded answer in one D1 batch. Create the header on the
+// first answer. When the last active question is answered, finish the
+// header in the same batch.
+export async function answerQuestion(
   db: Db,
-  input: SaveQuestionAnswerInput,
+  input: AnswerQuestionInput,
 ): Promise<void> {
+  const header =
+    (await findSubmissionByPair(db, input.worksheetId, input.userId)) ??
+    (
+      await startSubmission(db, {
+        worksheetId: input.worksheetId,
+        userId: input.userId,
+      })
+    ).row;
+
+  const [activeQuestions, existingSubmissions] = await Promise.all([
+    listActiveQuestions(db, input.worksheetId),
+    listQuestionSubmissions(db, header.id),
+  ]);
+  const activeIds = new Set(activeQuestions.map((question) => question.id));
+  const answeredActive =
+    existingSubmissions.filter((row) => activeIds.has(row.questionId)).length +
+    1;
+  const complete = answeredActive >= activeIds.size;
+  const allScoresPresent =
+    input.scoreAwarded !== null &&
+    existingSubmissions.every((row) => row.scoreAwarded !== null);
+
   const questionSubmissionId = crypto.randomUUID();
   const now = new Date();
-
-  // The replace strategy: delete the old rows by the pair, then
-  // insert the new rows. The deletes run inside the batch, so two
-  // parallel saves both succeed and the second one wins.
-  const pairScope = and(
-    eq(questionSubmission.worksheetSubmissionId, input.submissionId),
-    eq(questionSubmission.questionId, input.questionId),
-  );
-  const existingIds = db
-    .select({ id: questionSubmission.id })
-    .from(questionSubmission)
-    .where(pairScope);
-
   const statements: BatchItem<"sqlite">[] = [
-    db
-      .delete(questionSubmissionOption)
-      .where(
-        inArray(
-          questionSubmissionOption.questionSubmissionId,
-          existingIds,
-        ),
-      ),
-    db
-      .delete(questionSubmissionAnswer)
-      .where(
-        inArray(questionSubmissionAnswer.questionSubmissionId, existingIds),
-      ),
-    db.delete(questionSubmission).where(pairScope),
     db.insert(questionSubmission).values({
       id: questionSubmissionId,
-      worksheetSubmissionId: input.submissionId,
+      worksheetSubmissionId: header.id,
       questionId: input.questionId,
-      scoreAwarded: null,
-      isCorrect: null,
+      scoreAwarded: input.scoreAwarded,
+      isCorrect: input.isCorrect,
       createdAt: now,
       updatedAt: now,
     }),
@@ -122,174 +127,49 @@ export async function saveQuestionAnswer(
 
   for (const rows of chunk(input.optionIds, ROWS_PER_STATEMENT)) {
     statements.push(
-      db
-        .insert(questionSubmissionOption)
-        .values(
-          rows.map((questionOptionId) => ({
-            id: crypto.randomUUID(),
-            questionSubmissionId,
-            questionOptionId,
-          })),
-        ),
+      db.insert(questionSubmissionOption).values(
+        rows.map((questionOptionId) => ({
+          id: crypto.randomUUID(),
+          questionSubmissionId,
+          questionOptionId,
+        })),
+      ),
     );
   }
 
   for (const rows of chunk(input.answers, ROWS_PER_STATEMENT)) {
     statements.push(
-      db
-        .insert(questionSubmissionAnswer)
-        .values(
-          rows.map((answer) => ({
-            id: crypto.randomUUID(),
-            questionSubmissionId,
-            questionAnswerSlotId: answer.slotId,
-            answerText: answer.answerText,
-            isSlotCorrect: null,
-          })),
-        ),
+      db.insert(questionSubmissionAnswer).values(
+        rows.map((answer) => ({
+          id: crypto.randomUUID(),
+          questionSubmissionId,
+          questionAnswerSlotId: answer.slotId,
+          answerText: answer.answerText,
+          isSlotCorrect: answer.isSlotCorrect,
+        })),
+      ),
     );
   }
 
-  // statements is never empty: the deletes and the insert always run.
-  const [first, ...rest] = statements;
-  await db.batch([first, ...rest]);
-}
-
-// One question submission of the final submit, with its grade inline.
-export type FinalSubmitQuestion = {
-  questionId: string;
-  scoreAwarded: number | null;
-  isCorrect: boolean | null;
-  // Choice questions: the ids of the selected options.
-  optionIds: string[];
-  // Text questions: the answer rows, with the slot grades inline.
-  answers: Array<{
-    slotId: string;
-    answerText: string;
-    isSlotCorrect: boolean | null;
-  }>;
-};
-
-type FinalSubmitInput = {
-  submissionId: string;
-  // "graded" when no question submission holds a null score. Else
-  // "submitted".
-  status: "submitted" | "graded";
-  // The ids of the existing question submissions. Their detail rows
-  // get deleted before the rewrite.
-  existingSubmissionIds: string[];
-  // Every question submission of the header after the submit.
-  questions: FinalSubmitQuestion[];
-};
-
-// Write the final submit in one D1 batch. The header update matches
-// only an in_progress row and returns undefined when another submit
-// already closed the attempt.
-export async function finalSubmit(
-  db: Db,
-  input: FinalSubmitInput,
-): Promise<WorksheetSubmissionRow | undefined> {
-  const now = new Date();
-  const headerUpdate = db
-    .update(worksheetSubmission)
-    .set({
-      status: input.status,
-      submittedAt: now,
-      gradedAt: input.status === "graded" ? now : null,
-      updatedAt: now,
-    })
-    // One attempt per worksheet: the update moves only a header that
-    // is still in progress.
-    .where(
-      and(
-        eq(worksheetSubmission.id, input.submissionId),
-        eq(worksheetSubmission.status, "in_progress"),
-      ),
-    )
-    .returning();
-
-  const statements: [typeof headerUpdate, ...BatchItem<"sqlite">[]] = [
-    headerUpdate,
-  ];
-
-  if (input.existingSubmissionIds.length > 0) {
+  if (complete) {
     statements.push(
       db
-        .delete(questionSubmissionOption)
+        .update(worksheetSubmission)
+        .set({
+          status: allScoresPresent ? "graded" : "submitted",
+          submittedAt: now,
+          gradedAt: allScoresPresent ? now : null,
+          updatedAt: now,
+        })
         .where(
-          inArray(
-            questionSubmissionOption.questionSubmissionId,
-            input.existingSubmissionIds,
-          ),
-        ),
-      db
-        .delete(questionSubmissionAnswer)
-        .where(
-          inArray(
-            questionSubmissionAnswer.questionSubmissionId,
-            input.existingSubmissionIds,
+          and(
+            eq(worksheetSubmission.id, header.id),
+            eq(worksheetSubmission.status, "in_progress"),
           ),
         ),
     );
   }
-  statements.push(
-    db
-      .delete(questionSubmission)
-      .where(
-        eq(
-          questionSubmission.worksheetSubmissionId,
-          input.submissionId,
-        ),
-      ),
-  );
 
-  // The batch rewrites every question submission, so every row gets a
-  // new id.
-  const submissionIds = new Map(
-    input.questions.map((question) => [
-      question.questionId,
-      crypto.randomUUID(),
-    ] as const),
-  );
-
-  const questionRows = input.questions.map((question) => ({
-    id: submissionIds.get(question.questionId)!,
-    worksheetSubmissionId: input.submissionId,
-    questionId: question.questionId,
-    scoreAwarded: question.scoreAwarded,
-    isCorrect: question.isCorrect,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  for (const rows of chunk(questionRows, ROWS_PER_STATEMENT)) {
-    statements.push(db.insert(questionSubmission).values(rows));
-  }
-
-  const optionRows = input.questions.flatMap((question) =>
-    question.optionIds.map((questionOptionId) => ({
-      id: crypto.randomUUID(),
-      questionSubmissionId: submissionIds.get(question.questionId)!,
-      questionOptionId,
-    })),
-  );
-  for (const rows of chunk(optionRows, ROWS_PER_STATEMENT)) {
-    statements.push(db.insert(questionSubmissionOption).values(rows));
-  }
-
-  const answerRows = input.questions.flatMap((question) =>
-    question.answers.map((answer) => ({
-      id: crypto.randomUUID(),
-      questionSubmissionId: submissionIds.get(question.questionId)!,
-      questionAnswerSlotId: answer.slotId,
-      answerText: answer.answerText,
-      isSlotCorrect: answer.isSlotCorrect,
-    })),
-  );
-  for (const rows of chunk(answerRows, ROWS_PER_STATEMENT)) {
-    statements.push(db.insert(questionSubmissionAnswer).values(rows));
-  }
-
-  const [headerRows] = await db.batch(statements);
-  const [row] = headerRows;
-  return row;
+  const [first, ...rest] = statements;
+  await db.batch([first, ...rest]);
 }
