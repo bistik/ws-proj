@@ -4,16 +4,16 @@
  * together or not at all.
  */
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
+  question,
   questionSubmissionAnswer,
   questionSubmissionOption,
   questionSubmission,
   worksheetSubmission,
 } from "../schema";
-import { listActiveQuestions } from "../question/get-question";
 import { chunk } from "../../utils/chunk";
 import {
   findSubmissionByPair,
@@ -82,9 +82,62 @@ type AnswerQuestionInput = {
   isCorrect: boolean | null;
 };
 
+// Build the UPDATE that finishes the in-progress headers of one
+// worksheet when every active question holds an answer row. The
+// subqueries read the state after the earlier statements of the batch.
+export function buildCompletionUpdate(
+  db: Db,
+  input: {
+    worksheetId: string;
+    now: Date;
+    submissionId?: string;
+    extraWhere?: SQL;
+  },
+) {
+  const at = Math.floor(input.now.getTime() / 1000);
+  const allScoresPresent = sql<boolean>`not exists (
+    select 1 from ${questionSubmission}
+    where ${questionSubmission.worksheetSubmissionId} = ${worksheetSubmission.id}
+      and ${questionSubmission.scoreAwarded} is null
+  )`;
+  const conditions: SQL[] = [
+    eq(worksheetSubmission.worksheetId, input.worksheetId),
+    eq(worksheetSubmission.status, "in_progress"),
+    sql`not exists (
+      select 1 from ${question}
+      where ${question.worksheetId} = ${input.worksheetId}
+        and ${question.deletedAt} is null
+        and not exists (
+          select 1 from ${questionSubmission}
+          where ${questionSubmission.worksheetSubmissionId} = ${worksheetSubmission.id}
+            and ${questionSubmission.questionId} = ${question.id}
+        )
+    )`,
+    sql`exists (
+      select 1 from ${questionSubmission}
+      where ${questionSubmission.worksheetSubmissionId} = ${worksheetSubmission.id}
+    )`,
+  ];
+  if (input.submissionId !== undefined) {
+    conditions.push(eq(worksheetSubmission.id, input.submissionId));
+  }
+  if (input.extraWhere !== undefined) {
+    conditions.push(input.extraWhere);
+  }
+  return db
+    .update(worksheetSubmission)
+    .set({
+      status: sql<string>`case when ${allScoresPresent} then 'graded' else 'submitted' end`,
+      submittedAt: input.now,
+      gradedAt: sql<Date | null>`case when ${allScoresPresent} then ${at} else null end`,
+      updatedAt: input.now,
+    })
+    .where(and(...conditions));
+}
+
 // Store one graded answer in one D1 batch. Create the header on the
-// first answer. When the last active question is answered, finish the
-// header in the same batch.
+// first answer. The completion update runs in the same batch and reads
+// the rows after the insert.
 export async function answerQuestion(
   db: Db,
   input: AnswerQuestionInput,
@@ -97,19 +150,6 @@ export async function answerQuestion(
         userId: input.userId,
       })
     ).row;
-
-  const [activeQuestions, existingSubmissions] = await Promise.all([
-    listActiveQuestions(db, input.worksheetId),
-    listQuestionSubmissions(db, header.id),
-  ]);
-  const activeIds = new Set(activeQuestions.map((question) => question.id));
-  const answeredActive =
-    existingSubmissions.filter((row) => activeIds.has(row.questionId)).length +
-    1;
-  const complete = answeredActive >= activeIds.size;
-  const allScoresPresent =
-    input.scoreAwarded !== null &&
-    existingSubmissions.every((row) => row.scoreAwarded !== null);
 
   const questionSubmissionId = crypto.randomUUID();
   const now = new Date();
@@ -151,24 +191,13 @@ export async function answerQuestion(
     );
   }
 
-  if (complete) {
-    statements.push(
-      db
-        .update(worksheetSubmission)
-        .set({
-          status: allScoresPresent ? "graded" : "submitted",
-          submittedAt: now,
-          gradedAt: allScoresPresent ? now : null,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(worksheetSubmission.id, header.id),
-            eq(worksheetSubmission.status, "in_progress"),
-          ),
-        ),
-    );
-  }
+  statements.push(
+    buildCompletionUpdate(db, {
+      worksheetId: input.worksheetId,
+      submissionId: header.id,
+      now,
+    }),
+  );
 
   const [first, ...rest] = statements;
   await db.batch([first, ...rest]);

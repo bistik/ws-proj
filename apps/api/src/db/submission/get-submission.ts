@@ -41,20 +41,6 @@ export type SubmissionAnswerRow = {
   isSlotCorrect: boolean | null;
 };
 
-// One option row of many questions, for validation and grading.
-export type QuestionOptionGradeRow = {
-  questionId: string;
-  optionId: string;
-  isCorrect: boolean;
-};
-
-// One answer slot row of many questions, for validation and grading.
-export type QuestionSlotGradeRow = {
-  questionId: string;
-  slotId: string;
-  expectedAnswer: string | null;
-};
-
 // One option row of the learner progress view.
 export type ProgressOptionRow = {
   questionId: string;
@@ -265,60 +251,6 @@ export async function listSubmissionAnswerRows(
       asc(questionAnswerSlot.slotIndex),
       sql`question_answer_slot.rowid asc`,
     );
-}
-
-// List the options of many questions, ordered by position.
-export async function listOptionsOfQuestions(
-  db: Db,
-  questionIds: string[],
-): Promise<QuestionOptionGradeRow[]> {
-  if (questionIds.length === 0) {
-    return [];
-  }
-  return db
-    .select({
-      questionId: questionOption.questionId,
-      optionId: questionOption.id,
-      isCorrect: questionOption.isCorrect,
-    })
-    .from(questionOption)
-    .where(inArray(questionOption.questionId, questionIds))
-    .orderBy(asc(questionOption.position), sql`rowid asc`);
-}
-
-// List the answer slots of many questions, ordered by slot index.
-export async function listSlotsOfQuestions(
-  db: Db,
-  questionIds: string[],
-): Promise<QuestionSlotGradeRow[]> {
-  if (questionIds.length === 0) {
-    return [];
-  }
-  return db
-    .select({
-      questionId: questionAnswerSlot.questionId,
-      slotId: questionAnswerSlot.id,
-      expectedAnswer: questionAnswerSlot.expectedAnswer,
-    })
-    .from(questionAnswerSlot)
-    .where(inArray(questionAnswerSlot.questionId, questionIds))
-    .orderBy(asc(questionAnswerSlot.slotIndex), sql`rowid asc`);
-}
-
-// Load question rows by id, including soft-deleted ones. The result
-// view and the grader keep the rows of soft-deleted questions.
-export async function listQuestionsByIds(
-  db: Db,
-  questionIds: string[],
-): Promise<QuestionRow[]> {
-  if (questionIds.length === 0) {
-    return [];
-  }
-  return db
-    .select()
-    .from(question)
-    .where(inArray(question.id, questionIds))
-    .orderBy(asc(question.position), sql`rowid asc`);
 }
 
 // List the questions of the result view: the active questions plus

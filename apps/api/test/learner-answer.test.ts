@@ -973,6 +973,101 @@ describe("learner answer", () => {
     expect(answerRows.results).toHaveLength(1);
   });
 
+  test("completes the header when two questions are answered in parallel", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Parallel worksheet");
+    const first = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
+    const second = await createShortText(owner.token, worksheet.id, 2, "Rome", 1);
+
+    const [firstRes, secondRes] = await Promise.all([
+      postAnswer(learner.token, worksheet.id, first.id, {
+        answers: [{ slotId: slotId(first, 1), answerText: "Paris" }],
+      }),
+      postAnswer(learner.token, worksheet.id, second.id, {
+        answers: [{ slotId: slotId(second, 1), answerText: "Rome" }],
+      }),
+    ]);
+    expect(firstRes.status).toBe(201);
+    expect(secondRes.status).toBe(201);
+
+    const header = await findHeader(worksheet.id, learner.userId);
+    expect(header?.status).toBe("graded");
+    expect(header?.submittedAt).not.toBeNull();
+    expect(header?.gradedAt).not.toBeNull();
+
+    const rows = await env.DB.prepare(
+      "SELECT id FROM question_submission " +
+        "WHERE worksheet_submission_id = ?",
+    )
+      .bind(header!.id)
+      .all<{ id: string }>();
+    expect(rows.results).toHaveLength(2);
+  });
+
+  test("completes the header when the owner deletes the last unanswered question", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Delete worksheet");
+    const answered = await createShortText(
+      owner.token,
+      worksheet.id,
+      1,
+      "Paris",
+      1,
+    );
+    const removed = await createShortText(
+      owner.token,
+      worksheet.id,
+      2,
+      "Rome",
+      1,
+    );
+
+    const answerRes = await postAnswer(
+      learner.token,
+      worksheet.id,
+      answered.id,
+      {
+        answers: [{ slotId: slotId(answered, 1), answerText: "Paris" }],
+      },
+    );
+    expect(answerRes.status).toBe(201);
+    const before = await findHeader(worksheet.id, learner.userId);
+    expect(before?.status).toBe("in_progress");
+
+    await deleteQuestion(owner.token, worksheet.id, removed.id);
+    const after = await findHeader(worksheet.id, learner.userId);
+    expect(after?.status).toBe("graded");
+    expect(after?.submittedAt).not.toBeNull();
+    expect(after?.gradedAt).not.toBeNull();
+  });
+
+  test("keeps the header in progress when a deleted question leaves an unanswered active question", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Delete partial sheet");
+    const first = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
+    const second = await createShortText(owner.token, worksheet.id, 2, "Rome", 1);
+    const removed = await createShortText(owner.token, worksheet.id, 3, "Berlin", 1);
+
+    const firstRes = await postAnswer(learner.token, worksheet.id, first.id, {
+      answers: [{ slotId: slotId(first, 1), answerText: "Paris" }],
+    });
+    expect(firstRes.status).toBe(201);
+
+    await deleteQuestion(owner.token, worksheet.id, removed.id);
+    const middle = await findHeader(worksheet.id, learner.userId);
+    expect(middle?.status).toBe("in_progress");
+
+    const secondRes = await postAnswer(learner.token, worksheet.id, second.id, {
+      answers: [{ slotId: slotId(second, 1), answerText: "Rome" }],
+    });
+    expect(secondRes.status).toBe(201);
+    const after = await findHeader(worksheet.id, learner.userId);
+    expect(after?.status).toBe("graded");
+  });
+
   test("keeps two learners' submissions independent", async () => {
     const owner = await signUp();
     const learnerA = await signUp();

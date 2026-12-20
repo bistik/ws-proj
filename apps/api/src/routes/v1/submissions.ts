@@ -77,10 +77,6 @@ const submissionNotFound = () => httpError(404, "Submission not found");
 // the given worksheet.
 const questionNotFound = () => httpError(404, "Question not found");
 
-// Throw 400. Used when the header is not in progress anymore.
-const notInProgress = () =>
-  httpError(400, "The submission is not in progress anymore");
-
 // Group one array by the given key.
 function groupBy<Row, Key>(
   rows: Row[],
