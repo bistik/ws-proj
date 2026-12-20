@@ -192,6 +192,7 @@ describe("documentation", () => {
       "/api/v1/units",
       "/api/v1/units/{id}",
       "/api/v1/tracks/assignments",
+      "/api/v1/tracks/assignments/latest",
       "/api/v1/tracks/assignments/{id}",
       "/api/v1/tracks",
       "/api/v1/tracks/{id}",

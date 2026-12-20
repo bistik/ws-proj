@@ -4,7 +4,7 @@
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { track, trackAssignment, user } from "../schema";
+import { track, trackAssignment, unit, user, worksheet } from "../schema";
 import type { Db } from "../db";
 
 // One row of the track_assignment table.
@@ -65,6 +65,92 @@ export async function findAssignmentByTrack(
     )
     .limit(1);
   return row;
+}
+
+// One worksheet of a track outline.
+export type TrackOutlineWorksheet = {
+  id: string;
+  title: string;
+};
+
+// One unit of a track outline with its active worksheets.
+export type TrackOutlineUnit = {
+  id: string;
+  title: string;
+  worksheets: TrackOutlineWorksheet[];
+};
+
+// The latest track assignment of one user as an outline.
+export type TrackOutline = {
+  trackId: string;
+  trackTitle: string;
+  units: TrackOutlineUnit[];
+};
+
+// Load the newest non-deleted assignment of one user, whatever its active
+// flag, with ordered units and newest-first worksheets. Do not filter by
+// track owner: a learner can be assigned another user's track.
+export async function findLatestTrackOutline(
+  db: Db,
+  userId: string,
+): Promise<TrackOutline | undefined> {
+  const [row] = await db
+    .select({ trackId: track.id, trackTitle: track.title })
+    .from(trackAssignment)
+    .innerJoin(
+      track,
+      and(eq(track.id, trackAssignment.trackId), isNull(track.deletedAt)),
+    )
+    .where(
+      and(
+        eq(trackAssignment.userId, userId),
+        isNull(trackAssignment.deletedAt),
+      ),
+    )
+    .orderBy(desc(trackAssignment.createdAt), sql`track_assignment.rowid desc`)
+    .limit(1);
+  if (!row) {
+    return undefined;
+  }
+
+  const unitRows = await db
+    .select({ id: unit.id, title: unit.title })
+    .from(unit)
+    .where(and(eq(unit.trackId, row.trackId), isNull(unit.deletedAt)))
+    .orderBy(asc(unit.trackPosition), sql`unit.rowid asc`);
+
+  const worksheetRows = await db
+    .select({
+      unitId: unit.id,
+      id: worksheet.id,
+      title: worksheet.title,
+    })
+    .from(worksheet)
+    .innerJoin(
+      unit,
+      and(eq(unit.id, worksheet.unitId), isNull(unit.deletedAt)),
+    )
+    .where(
+      and(eq(unit.trackId, row.trackId), isNull(worksheet.deletedAt)),
+    )
+    .orderBy(desc(worksheet.createdAt), sql`worksheet.rowid desc`);
+
+  const worksheetsByUnit = new Map<string, TrackOutlineWorksheet[]>();
+  for (const sheet of worksheetRows) {
+    const list = worksheetsByUnit.get(sheet.unitId) ?? [];
+    list.push({ id: sheet.id, title: sheet.title });
+    worksheetsByUnit.set(sheet.unitId, list);
+  }
+
+  return {
+    trackId: row.trackId,
+    trackTitle: row.trackTitle,
+    units: unitRows.map((item) => ({
+      id: item.id,
+      title: item.title,
+      worksheets: worksheetsByUnit.get(item.id) ?? [],
+    })),
+  };
 }
 
 type AssignmentListOptions = {
