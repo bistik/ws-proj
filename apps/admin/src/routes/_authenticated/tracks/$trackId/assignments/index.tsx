@@ -4,10 +4,12 @@ import { StatusPage } from '@/components/ui/status-page'
 import { isoDatePrefix } from '@/lib/date'
 import { getTrack } from '@/server/tracks/get-track'
 import { listTrackAssignments } from '@/server/tracks/list-track-assignments'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/tracks/$trackId/assignments/',
 )({
+  head: () => ({ meta: [pageTitle('Tracks')] }),
   loader: async ({ params }) => {
     const track = await getTrack({ data: { trackId: params.trackId } })
     // An unknown or foreign track shows the not-found state, so the

@@ -14,10 +14,12 @@ import type { UnitWithWorksheets } from '@/server/units/list-units'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { updateWorksheet } from '@/server/worksheets/update-worksheet'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/edit',
 )({
+  head: () => ({ meta: [pageTitle('Worksheets')] }),
   loader: async ({ params }) => {
     // Both calls run together, so the page opens without a second
     // round trip. A null unit list leaves the form usable.

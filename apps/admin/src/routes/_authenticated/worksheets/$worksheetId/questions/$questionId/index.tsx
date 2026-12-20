@@ -8,10 +8,12 @@ import type {
   QuestionAnswerSlot,
   QuestionOption,
 } from '@/server/questions/get-question'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/',
 )({
+  head: () => ({ meta: [pageTitle('Worksheets')] }),
   loader: async ({ params }) => {
     // Both calls are independent. The worksheet title fills the
     // breadcrumb, the question fills the page.

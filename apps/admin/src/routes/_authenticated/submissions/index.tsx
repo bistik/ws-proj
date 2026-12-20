@@ -14,6 +14,7 @@ import type {
   ListWorksheetsResult,
   WorksheetWithSubmissions,
 } from '@/server/worksheets/list-worksheets'
+import { pageTitle } from '@/lib/page-title'
 
 // Rows per page on the index.
 const PAGE_SIZE = 20
@@ -25,6 +26,7 @@ function parsePage(raw: unknown) {
 }
 
 export const Route = createFileRoute('/_authenticated/submissions/')({
+  head: () => ({ meta: [pageTitle('Submissions')] }),
   // The marker type makes the router use the optional input type for
   // links, so they stay clean without a search property. The output
   // always carries the default.

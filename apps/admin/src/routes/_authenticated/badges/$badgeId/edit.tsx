@@ -12,8 +12,10 @@ import { Label } from '@/components/ui/label'
 import { getBadge } from '@/server/badges/get-badge'
 import type { Badge } from '@/server/badges/list-badges'
 import { updateBadge } from '@/server/badges/update-badge'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/badges/$badgeId/edit')({
+  head: () => ({ meta: [pageTitle('Badges')] }),
   loader: ({ params }) => getBadge({ data: { badgeId: params.badgeId } }),
   component: EditBadge,
 })

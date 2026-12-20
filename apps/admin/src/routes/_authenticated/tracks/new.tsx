@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createTrack } from '@/server/tracks/create-track'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/tracks/new')({
+  head: () => ({ meta: [pageTitle('Tracks')] }),
   component: NewTrack,
 })
 

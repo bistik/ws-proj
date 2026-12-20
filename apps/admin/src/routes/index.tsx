@@ -1,8 +1,10 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 
 import { getSession } from '../lib/auth'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/')({
+  head: () => ({ meta: [pageTitle('Home')] }),
   beforeLoad: async () => {
     // Runs on the server during the first render, so a signed-in user
     // does not see the homepage before the redirect.

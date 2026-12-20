@@ -21,10 +21,12 @@ import { createMultiTextQuestion } from '@/server/questions/create-multi-text-qu
 import { createMultipleChoiceQuestion } from '@/server/questions/create-multiple-choice-question'
 import { createShortTextQuestion } from '@/server/questions/create-short-text-question'
 import { createSingleChoiceQuestion } from '@/server/questions/create-single-choice-question'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/new',
 )({
+  head: () => ({ meta: [pageTitle('Worksheets')] }),
   component: NewQuestion,
 })
 

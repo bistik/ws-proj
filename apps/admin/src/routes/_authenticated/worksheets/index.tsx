@@ -9,8 +9,10 @@ import {
 import { isoDatePrefix } from '@/lib/date'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { listWorksheets } from '@/server/worksheets/list-worksheets'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/worksheets/')({
+  head: () => ({ meta: [pageTitle('Worksheets')] }),
   // Keep the old page behavior: every worksheet of the user, newest
   // first, in one batch of up to 100 rows.
   loader: () =>

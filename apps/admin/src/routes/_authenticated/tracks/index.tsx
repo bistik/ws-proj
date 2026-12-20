@@ -9,8 +9,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/tracks/')({
+  head: () => ({ meta: [pageTitle('Tracks')] }),
   // Page 1, up to 100 rows, newest first, like the units index.
   loader: () => listTracks({ data: { page: 1, limit: 100, order: 'desc' } }),
   component: Tracks,

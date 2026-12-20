@@ -14,8 +14,10 @@ import type { Unit } from '@/server/units/list-units'
 import { listTracks } from '@/server/tracks/list-tracks'
 import type { TrackWithUnits } from '@/server/tracks/list-tracks'
 import { updateUnit } from '@/server/units/update-unit'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/units/$unitId/edit')({
+  head: () => ({ meta: [pageTitle('Units')] }),
   loader: async ({ params }) => {
     // Both calls run together, so the page opens without a second
     // round trip. A null track list leaves the form usable.
