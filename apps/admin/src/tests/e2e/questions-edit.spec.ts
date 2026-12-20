@@ -46,23 +46,22 @@ async function startSubmission(context: BrowserContext, worksheetId: string) {
   return (await res.json()) as { id: string }
 }
 
-// Saves one text answer for a question. This engages the points lock
-// of the question.
-async function saveTextAnswer(
+// Answers one text question through the one-time graded answer
+// route. This engages the points lock of the question.
+async function answerTextQuestion(
   context: BrowserContext,
   worksheetId: string,
-  submissionId: string,
   questionId: string,
   slotId: string,
 ) {
   const res = await context.request.post(
-    `${API_URL}/api/v1/worksheets/${worksheetId}/submissions/${submissionId}/questions/${questionId}`,
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions/${questionId}/answer`,
     {
       headers: { Origin: ADMIN_URL },
       data: { answers: [{ slotId, answerText: 'E2E answer' }] },
     },
   )
-  expect(res.status()).toBe(200)
+  expect(res.status()).toBe(201)
 }
 
 // Fetches one question with the session of the context. Returns the
@@ -429,15 +428,14 @@ test('shows the API error when the points are locked by a submission', async ({
   })
 
   // One saved answer of any learner locks the points of the question.
-  const submission = await startSubmission(context, worksheet.id)
+  await startSubmission(context, worksheet.id)
   const saved = await getQuestion(
     context,
     `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
   )
-  await saveTextAnswer(
+  await answerTextQuestion(
     context,
     worksheet.id,
-    submission.id,
     question.id,
     saved.answerSlots[0].id,
   )
