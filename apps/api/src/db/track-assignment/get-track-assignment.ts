@@ -87,10 +87,9 @@ export type TrackOutline = {
   units: TrackOutlineUnit[];
 };
 
-// Load the newest non-deleted assignment of one user, whatever its
-// active flag, with the ordered units and newest-first worksheets of the
-// track. The track owner is not filtered: a learner can be assigned a
-// track of another user.
+// Load the newest non-deleted assignment of one user, whatever its active
+// flag, with ordered units and newest-first worksheets. Do not filter by
+// track owner: a learner can be assigned another user's track.
 export async function findLatestTrackOutline(
   db: Db,
   userId: string,
