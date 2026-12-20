@@ -14,3 +14,20 @@ export type TrackAssignmentList = {
   limit: number;
   total: number;
 };
+
+export type TrackOutlineWorksheet = {
+  id: string;
+  title: string;
+};
+
+export type TrackOutlineUnit = {
+  id: string;
+  title: string;
+  worksheets: TrackOutlineWorksheet[];
+};
+
+export type TrackOutline = {
+  trackId: string;
+  trackTitle: string;
+  units: TrackOutlineUnit[];
+};

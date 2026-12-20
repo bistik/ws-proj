@@ -2,10 +2,10 @@ import { ApiError } from "@/api/client";
 import { TrackAssignmentsApi } from "@/api/endpoints/track-assignments";
 import { useQuery } from "@tanstack/react-query";
 
-export function useTrackAssignments() {
+export function useLatestTrackAssignment() {
   return useQuery({
-    queryKey: ["track-assignments"],
-    queryFn: TrackAssignmentsApi.getAll,
+    queryKey: ["track-assignments", "latest"],
+    queryFn: TrackAssignmentsApi.getLatest,
     retry: (failureCount, error) => {
       if (
         error instanceof ApiError &&
