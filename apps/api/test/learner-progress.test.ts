@@ -1144,17 +1144,14 @@ describe("learner progress", () => {
       ]);
     }
     for (const answer of textView.answer?.answers ?? []) {
-      expect(Object.keys(answer).sort()).toEqual([
-        "slotId",
-        "answerText",
-        "isSlotCorrect",
-      ]);
+      expect(Object.keys(answer).sort()).toEqual(
+        ["slotId", "answerText", "isSlotCorrect"].sort(),
+      );
     }
     for (const expected of textView.answer?.expectedAnswers ?? []) {
-      expect(Object.keys(expected).sort()).toEqual([
-        "slotId",
-        "expectedAnswer",
-      ]);
+      expect(Object.keys(expected).sort()).toEqual(
+        ["slotId", "expectedAnswer"].sort(),
+      );
     }
     expect(Object.keys(body.earnedBadges[0] ?? {}).sort()).toEqual(
       ["id", "badgeId", "title", "url", "earnedAt"].sort(),

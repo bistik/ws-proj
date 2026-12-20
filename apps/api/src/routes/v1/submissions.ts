@@ -9,11 +9,15 @@ import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import type { Db } from "../../db/db";
 import {
   findSubmissionById,
+  findSubmissionByPair,
   listOptionsOfQuestions,
+  listProgressOptions,
+  listProgressSlots,
   listQuestionsByIds,
   listQuestionSubmissions,
   listSlotsOfQuestions,
   listSubmissionAnswerRows,
+  listSubmissionEarnedBadges,
   listSubmissionOptionRows,
   listSubmissionsByWorksheet,
   listViewQuestions,
@@ -55,6 +59,10 @@ import {
   type SubmissionStatus,
   type ViewQuestionJson,
 } from "../../schemas/v1/submission";
+import {
+  ProgressSchema,
+  type ProgressJson,
+} from "../../schemas/v1/progress";
 import { gradeQuestion } from "../../utils/grade";
 
 const submissions = new OpenAPIHono<Env>();
@@ -192,6 +200,178 @@ async function loadResultView(
 
   return { ...toHeaderJson(row), totalScore, questions };
 }
+
+// Build the learner progress view of one worksheet for one user.
+async function loadProgressView(
+  db: Db,
+  worksheetId: string,
+  title: string,
+  userId: string,
+): Promise<ProgressJson> {
+  const submission = await findSubmissionByPair(db, worksheetId, userId);
+  const questionSubmissions = submission
+    ? await listQuestionSubmissions(db, submission.id)
+    : [];
+  const submissionIds = questionSubmissions.map((row) => row.id);
+
+  const answeredQuestionIds = questionSubmissions.map((row) => row.questionId);
+  const [questionRows, totalScore, badgeRows] = await Promise.all([
+    listViewQuestions(db, worksheetId, answeredQuestionIds),
+    submission ? sumScoreAwarded(db, submission.id) : Promise.resolve(null),
+    submission
+      ? listSubmissionEarnedBadges(db, userId, submission.id)
+      : Promise.resolve([]),
+  ]);
+
+  // The options and slots are read once for every returned question.
+  const allQuestionIds = questionRows.map((row) => row.id);
+  const [allOptionRows, allSlotRows, selectedOptionRows, answerRows] =
+    await Promise.all([
+      listProgressOptions(db, allQuestionIds),
+      listProgressSlots(db, allQuestionIds),
+      listSubmissionOptionRows(db, submissionIds),
+      listSubmissionAnswerRows(db, submissionIds),
+    ]);
+
+  const optionsByQuestion = groupBy(allOptionRows, (row) => row.questionId);
+  const slotsByQuestion = groupBy(allSlotRows, (row) => row.questionId);
+  const optionsBySubmission = groupBy(
+    selectedOptionRows,
+    (row: SubmissionOptionRow) => row.questionSubmissionId,
+  );
+  const answersBySubmission = groupBy(
+    answerRows,
+    (row: SubmissionAnswerRow) => row.questionSubmissionId,
+  );
+  const submissionByQuestion = new Map(
+    questionSubmissions.map((row) => [row.questionId, row] as const),
+  );
+
+  const questions: ProgressJson["questions"] = questionRows.map((row) => {
+    const options = optionsByQuestion.get(row.id) ?? [];
+    const slots = slotsByQuestion.get(row.id) ?? [];
+    const answerRow = submissionByQuestion.get(row.id);
+    const choice = isChoiceType(row.questionType);
+
+    const answer = answerRow
+      ? {
+          selectedOptionIds: choice
+            ? (optionsBySubmission.get(answerRow.id) ?? []).map(
+                (option) => option.questionOptionId,
+              )
+            : [],
+          answers: choice
+            ? []
+            : (answersBySubmission.get(answerRow.id) ?? []).map((answer) => ({
+                slotId: answer.questionAnswerSlotId,
+                answerText: answer.answerText,
+                isSlotCorrect: answer.isSlotCorrect,
+              })),
+          isCorrect: answerRow.isCorrect,
+          scoreAwarded: answerRow.scoreAwarded,
+          correctOptionIds: choice
+            ? options.filter((option) => option.isCorrect).map((o) => o.id)
+            : [],
+          expectedAnswers: choice
+            ? []
+            : slots.map((slot) => ({
+                slotId: slot.id,
+                expectedAnswer: slot.expectedAnswer,
+              })),
+        }
+      : null;
+
+    return {
+      id: row.id,
+      position: row.position,
+      questionType: row.questionType as ProgressJson["questions"][number]["questionType"],
+      promptText: row.promptText,
+      promptImageUrl: row.promptImageUrl,
+      points: row.points,
+      options: options.map((option) => ({
+        id: option.id,
+        label: option.label,
+        position: option.position,
+      })),
+      answerSlots: slots.map((slot) => ({
+        id: slot.id,
+        slotIndex: slot.slotIndex,
+        slotLabel: slot.slotLabel,
+      })),
+      answer,
+    };
+  });
+
+  return {
+    worksheetId,
+    title,
+    totalScore: totalScore ?? 0,
+    maxScore: questionRows.reduce((sum, row) => sum + row.points, 0),
+    correctCount: questionRows.filter(
+      (row) => submissionByQuestion.get(row.id)?.isCorrect === true,
+    ).length,
+    answeredCount: questionRows.filter((row) =>
+      submissionByQuestion.has(row.id),
+    ).length,
+    questionCount: questionRows.length,
+    earnedBadges: badgeRows.map((row) => ({
+      id: row.id,
+      badgeId: row.badgeId,
+      title: row.title,
+      url: row.url,
+      earnedAt: row.earnedAt.toISOString(),
+    })),
+    questions,
+  };
+}
+
+const getProgressRoute = createRoute({
+  method: "get",
+  path: "/worksheets/{worksheetId}/progress",
+  tags: ["submissions"],
+  summary: "Return the learner progress view of one worksheet",
+  description:
+    "Returns the questions in position order, the answers and grades " +
+    "of the authenticated user, the running tally, and the earned " +
+    "badges of the learner submission.",
+  security,
+  request: { params: WorksheetIdParamsSchema },
+  responses: {
+    200: {
+      description: "The learner progress view.",
+      content: { "application/json": { schema: ProgressSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown or soft-deleted.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+submissions.openapi(getProgressRoute, async (c) => {
+  const { worksheetId } = c.req.valid("param");
+  const db = c.get("db");
+
+  const worksheetRow = await findActiveWorksheetById(db, worksheetId);
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  return c.json(
+    await loadProgressView(
+      db,
+      worksheetId,
+      worksheetRow.title,
+      c.get("userId"),
+    ),
+    200,
+  );
+});
 
 // Throw 400. Used when a body key does not match the question type.
 const wrongKeys = () =>
