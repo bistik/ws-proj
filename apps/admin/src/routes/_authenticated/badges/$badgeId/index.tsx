@@ -3,8 +3,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { StatusPage } from '@/components/ui/status-page'
 import { isoDatePrefix } from '@/lib/date'
 import { getBadge } from '@/server/badges/get-badge'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/badges/$badgeId/')({
+  head: () => ({ meta: [pageTitle('Badges')] }),
   loader: ({ params }) => getBadge({ data: { badgeId: params.badgeId } }),
   component: BadgeDetail,
 })

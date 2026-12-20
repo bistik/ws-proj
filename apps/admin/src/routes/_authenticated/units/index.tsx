@@ -23,8 +23,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/units/')({
+  head: () => ({ meta: [pageTitle('Units')] }),
   // Page 1, up to 100 rows, newest first, like the worksheets index.
   loader: () => listUnits({ data: { page: 1, limit: 100, order: 'desc' } }),
   component: Units,

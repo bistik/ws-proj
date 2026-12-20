@@ -9,8 +9,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/badges/')({
+  head: () => ({ meta: [pageTitle('Badges')] }),
   // Page 1, up to 100 rows, newest first, like the units index.
   loader: () => listBadges({ data: { page: 1, limit: 100, order: 'desc' } }),
   component: Badges,

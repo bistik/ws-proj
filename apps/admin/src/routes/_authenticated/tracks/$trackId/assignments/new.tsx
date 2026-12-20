@@ -11,10 +11,12 @@ import { StatusPage } from '@/components/ui/status-page'
 import { createTrackAssignment } from '@/server/tracks/create-track-assignment'
 import { getTrack } from '@/server/tracks/get-track'
 import { listUsers } from '@/server/users/list-users'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/tracks/$trackId/assignments/new',
 )({
+  head: () => ({ meta: [pageTitle('Tracks')] }),
   loader: async ({ params }) => {
     const track = await getTrack({ data: { trackId: params.trackId } })
     // Unknown, soft-deleted, or foreign tracks show the not-found state.

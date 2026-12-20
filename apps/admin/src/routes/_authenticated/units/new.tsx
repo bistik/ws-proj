@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createUnit } from '@/server/units/create-unit'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/units/new')({
+  head: () => ({ meta: [pageTitle('Units')] }),
   component: NewUnit,
 })
 

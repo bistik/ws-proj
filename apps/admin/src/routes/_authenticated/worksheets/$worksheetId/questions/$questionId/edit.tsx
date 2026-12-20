@@ -27,10 +27,12 @@ import type {
 import { updateQuestion } from '@/server/questions/update-question'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { WorksheetResult } from '@/server/worksheets/get-worksheet'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit',
 )({
+  head: () => ({ meta: [pageTitle('Worksheets')] }),
   loader: async ({ params }) => {
     // Both calls are independent. The worksheet title fills the
     // breadcrumb, the question fills the form.

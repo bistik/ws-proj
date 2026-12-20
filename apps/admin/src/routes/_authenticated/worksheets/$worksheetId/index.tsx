@@ -26,10 +26,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { StatusPage } from '@/components/ui/status-page'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/worksheets/$worksheetId/',
 )({
+  head: () => ({ meta: [pageTitle('Worksheets')] }),
   loader: async ({ params }) => {
     const worksheet = await getWorksheet({
       data: { worksheetId: params.worksheetId },

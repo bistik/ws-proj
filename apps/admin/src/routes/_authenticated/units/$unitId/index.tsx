@@ -4,8 +4,10 @@ import { StatusPage } from '@/components/ui/status-page'
 import { isoDatePrefix } from '@/lib/date'
 import { getUnit } from '@/server/units/get-unit'
 import { listUnitWorksheets } from '@/server/worksheets/list-unit-worksheets'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/units/$unitId/')({
+  head: () => ({ meta: [pageTitle('Units')] }),
   loader: async ({ params }) => {
     const unit = await getUnit({ data: { unitId: params.unitId } })
     // An unknown or foreign unit shows the not-found state, so the

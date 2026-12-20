@@ -5,10 +5,12 @@ import { isoDatePrefix } from '@/lib/date'
 import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import type { Submission } from '@/server/submissions/list-submissions'
 import { listSubmissions } from '@/server/submissions/list-submissions'
+import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute(
   '/_authenticated/submissions/$worksheetId',
 )({
+  head: () => ({ meta: [pageTitle('Submissions')] }),
   loader: async ({ params }) => {
     const worksheet = await getWorksheet({
       data: { worksheetId: params.worksheetId },
