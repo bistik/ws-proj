@@ -7,6 +7,8 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import {
+  badge,
+  badgeEarning,
   question,
   questionAnswerSlot,
   questionOption,
@@ -51,6 +53,33 @@ export type QuestionSlotGradeRow = {
   questionId: string;
   slotId: string;
   expectedAnswer: string | null;
+};
+
+// One option row of the learner progress view.
+export type ProgressOptionRow = {
+  questionId: string;
+  id: string;
+  label: string;
+  position: number;
+  isCorrect: boolean;
+};
+
+// One answer slot row of the learner progress view.
+export type ProgressSlotRow = {
+  questionId: string;
+  id: string;
+  slotIndex: number;
+  slotLabel: string | null;
+  expectedAnswer: string | null;
+};
+
+// One earned badge row of one worksheet submission.
+export type ProgressBadgeRow = {
+  id: string;
+  badgeId: string;
+  title: string;
+  url: string;
+  earnedAt: Date;
 };
 
 // Load one submission header by id.
@@ -294,6 +323,79 @@ export async function listViewQuestions(
     .from(question)
     .where(where)
     .orderBy(asc(question.position), sql`rowid asc`);
+}
+
+// List the options of many questions for the progress view, ordered
+// by position and rowid.
+export async function listProgressOptions(
+  db: Db,
+  questionIds: string[],
+): Promise<ProgressOptionRow[]> {
+  if (questionIds.length === 0) {
+    return [];
+  }
+  return db
+    .select({
+      questionId: questionOption.questionId,
+      id: questionOption.id,
+      label: questionOption.label,
+      position: questionOption.position,
+      isCorrect: questionOption.isCorrect,
+    })
+    .from(questionOption)
+    .where(inArray(questionOption.questionId, questionIds))
+    .orderBy(asc(questionOption.position), sql`question_option.rowid asc`);
+}
+
+// List the answer slots of many questions for the progress view,
+// ordered by slot index and rowid.
+export async function listProgressSlots(
+  db: Db,
+  questionIds: string[],
+): Promise<ProgressSlotRow[]> {
+  if (questionIds.length === 0) {
+    return [];
+  }
+  return db
+    .select({
+      questionId: questionAnswerSlot.questionId,
+      id: questionAnswerSlot.id,
+      slotIndex: questionAnswerSlot.slotIndex,
+      slotLabel: questionAnswerSlot.slotLabel,
+      expectedAnswer: questionAnswerSlot.expectedAnswer,
+    })
+    .from(questionAnswerSlot)
+    .where(inArray(questionAnswerSlot.questionId, questionIds))
+    .orderBy(
+      asc(questionAnswerSlot.slotIndex),
+      sql`question_answer_slot.rowid asc`,
+    );
+}
+
+// List the earned badges of one learner submission. A soft-deleted
+// badge stays, because the learner earned it.
+export async function listSubmissionEarnedBadges(
+  db: Db,
+  userId: string,
+  worksheetSubmissionId: string,
+): Promise<ProgressBadgeRow[]> {
+  return db
+    .select({
+      id: badgeEarning.id,
+      badgeId: badgeEarning.badgeId,
+      title: badge.title,
+      url: badge.url,
+      earnedAt: badgeEarning.earnedAt,
+    })
+    .from(badgeEarning)
+    .innerJoin(badge, eq(badge.id, badgeEarning.badgeId))
+    .where(
+      and(
+        eq(badgeEarning.userId, userId),
+        eq(badgeEarning.worksheetSubmissionId, worksheetSubmissionId),
+      ),
+    )
+    .orderBy(asc(badgeEarning.earnedAt), asc(badgeEarning.id));
 }
 
 // Sum the awarded scores of one header. SQLite skips null rows, so
