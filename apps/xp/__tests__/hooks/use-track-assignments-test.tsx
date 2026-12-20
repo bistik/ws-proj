@@ -1,7 +1,7 @@
 import { ApiError } from "@/api/client";
 import { TrackAssignmentsApi } from "@/api/endpoints/track-assignments";
-import { useLatestTrack } from "@/hooks/queries/use-latest-track";
-import type { LatestTrack } from "@/types/api";
+import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
+import type { TrackOutline } from "@/types/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -44,13 +44,13 @@ function createWrapper(queryClient: QueryClient) {
   };
 }
 
-describe("useLatestTrack", () => {
+describe("useLatestTrackAssignment", () => {
   beforeEach(() => {
     mockGetLatest.mockReset();
   });
 
   test("returns the latest track outline", async () => {
-    const track: LatestTrack = {
+    const track: TrackOutline = {
       trackId: "track-1",
       trackTitle: "Math",
       units: [
@@ -64,7 +64,7 @@ describe("useLatestTrack", () => {
     mockGetLatest.mockResolvedValue(track);
     const queryClient = createQueryClient();
 
-    const { result } = await renderHook(() => useLatestTrack(), {
+    const { result } = await renderHook(() => useLatestTrackAssignment(), {
       wrapper: createWrapper(queryClient),
     });
 
@@ -72,7 +72,9 @@ describe("useLatestTrack", () => {
       expect(result.current.isSuccess).toBe(true);
     });
     expect(result.current.data).toEqual(track);
-    expect(queryClient.getQueryData(["latest-track"])).toEqual(track);
+    expect(
+      queryClient.getQueryData(["track-assignments", "latest"]),
+    ).toEqual(track);
     expect(mockGetLatest).toHaveBeenCalledTimes(1);
   });
 
@@ -80,7 +82,7 @@ describe("useLatestTrack", () => {
     mockGetLatest.mockResolvedValue(null);
     const queryClient = createQueryClient();
 
-    const { result } = await renderHook(() => useLatestTrack(), {
+    const { result } = await renderHook(() => useLatestTrackAssignment(), {
       wrapper: createWrapper(queryClient),
     });
 
@@ -95,7 +97,7 @@ describe("useLatestTrack", () => {
     mockGetLatest.mockRejectedValue(new ApiError(400, "Bad Request"));
     const queryClient = createQueryClient();
 
-    const { result } = await renderHook(() => useLatestTrack(), {
+    const { result } = await renderHook(() => useLatestTrackAssignment(), {
       wrapper: createWrapper(queryClient),
     });
 
@@ -112,7 +114,7 @@ describe("useLatestTrack", () => {
     );
     const queryClient = createQueryClient();
 
-    const { result } = await renderHook(() => useLatestTrack(), {
+    const { result } = await renderHook(() => useLatestTrackAssignment(), {
       wrapper: createWrapper(queryClient),
     });
 

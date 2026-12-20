@@ -15,19 +15,19 @@ export type TrackAssignmentList = {
   total: number;
 };
 
-type LatestUnit = {
-  id: string;
-  title: string;
-  worksheets: LatestWorksheet[];
-};
-
-type LatestWorksheet = {
+export type TrackOutlineWorksheet = {
   id: string;
   title: string;
 };
 
-export type LatestTrack = {
+export type TrackOutlineUnit = {
+  id: string;
+  title: string;
+  worksheets: TrackOutlineWorksheet[];
+};
+
+export type TrackOutline = {
   trackId: string;
   trackTitle: string;
-  units: LatestUnit[];
+  units: TrackOutlineUnit[];
 };

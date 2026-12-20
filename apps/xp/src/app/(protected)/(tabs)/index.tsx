@@ -1,56 +1,41 @@
 import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
 import { ListEmptyComponent } from "@/components/ListEmptyComponent";
-import { useLatestTrack } from "@/hooks/queries/use-latest-track";
-import { Link } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
+import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Index() {
   const {
-    data: latestTrack,
+    data: trackOutline,
     isPending,
     isError,
     error,
     refetch,
-  } = useLatestTrack();
+  } = useLatestTrackAssignment();
 
   if (isPending) {
     return (
-      <SafeAreaView style={[styles.screen, styles.content]}>
-        <ActivityIndicator size="large" />
+      <SafeAreaView style={[styles.screen, styles.centered]}>
+        <ActivityIndicator testID="home-loading-indicator" size="large" />
       </SafeAreaView>
     );
   }
 
   if (isError) {
     return (
-      <SafeAreaView style={[styles.screen, styles.content]}>
-        <AppText>Failed to load Track</AppText>
+      <SafeAreaView style={[styles.screen, styles.centered]}>
+        <AppText>Failed to load track outline</AppText>
         <AppText>{error.message}</AppText>
         <AppButton title="Retry" onPress={() => refetch()} />
       </SafeAreaView>
     );
   }
 
-  if (!latestTrack) {
+  if (!trackOutline) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={[styles.screen, styles.centered]}>
         <ListEmptyComponent />
-      </SafeAreaView>
-    );
-  }
-
-  if (latestTrack.units.length === 0) {
-    return (
-      <SafeAreaView style={[styles.screen, styles.content]}>
-        <AppText>Track is empty</AppText>
       </SafeAreaView>
     );
   }
@@ -58,34 +43,23 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <AppText>{latestTrack.trackTitle}</AppText>
-        {latestTrack.units.map((unit) => (
-          <View key={unit.id} style={styles.padLeft}>
-            <AppText>{unit.title}</AppText>
-            {unit.worksheets.map((worksheet) => (
-              <Link
-                key={worksheet.id}
-                href={{
-                  pathname: "/worksheets/[id]",
-                  params: { id: worksheet.id },
-                }}
-                style={styles.padLeft}
-                asChild
-              >
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.worksheetRow,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <AppText style={styles.worksheetLink}>
+        <AppText style={styles.trackTitle}>{trackOutline.trackTitle}</AppText>
+        {trackOutline.units.length === 0 ? (
+          <AppText>This track has no units yet.</AppText>
+        ) : (
+          trackOutline.units.map((unit) => (
+            <View key={unit.id} style={styles.unit}>
+              <AppText style={styles.unitTitle}>{unit.title}</AppText>
+              {unit.worksheets.map((worksheet) => (
+                <View key={worksheet.id} style={styles.worksheetRow}>
+                  <AppText style={styles.worksheetTitle}>
                     {worksheet.title}
                   </AppText>
-                </Pressable>
-              </Link>
-            ))}
-          </View>
-        ))}
+                </View>
+              ))}
+            </View>
+          ))
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -95,26 +69,33 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+  centered: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    gap: 12,
+  },
   content: {
     paddingHorizontal: 12,
     marginTop: 48,
     gap: 12,
   },
-  padLeft: {
-    paddingLeft: 32,
-    fontSize: 18,
+  trackTitle: {
+    fontSize: 24,
+    fontWeight: "600",
   },
-  worksheetLink: {
-    color: "blue",
-    fontSize: 18,
+  unit: {
+    paddingLeft: 16,
+    gap: 4,
   },
-  pressed: {
-    opacity: 0.6,
+  unitTitle: {
+    fontSize: 18,
+    fontWeight: "600",
   },
   worksheetRow: {
-    color: "blue",
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingVertical: 4,
+    paddingLeft: 16,
+  },
+  worksheetTitle: {
+    fontSize: 16,
   },
 });
