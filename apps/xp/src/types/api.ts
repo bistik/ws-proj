@@ -14,3 +14,20 @@ export type TrackAssignmentList = {
   limit: number;
   total: number;
 };
+
+type LatestUnit = {
+  id: string;
+  title: string;
+  worksheets: LatestWorksheet[];
+};
+
+type LatestWorksheet = {
+  id: string;
+  title: string;
+};
+
+export type LatestTrack = {
+  trackId: string;
+  trackTitle: string;
+  units: LatestUnit[];
+};
