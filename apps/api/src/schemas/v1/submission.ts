@@ -1,18 +1,23 @@
 /**
  * Zod schemas for version 1 of the submissions API.
- * The save and submit bodies are zod unions: one variant per answer
- * kind. A handler rejects the variant that does not match the type.
+ * The answer body is a zod union: one variant per answer kind. A
+ * handler rejects the variant that does not match the question type.
  */
 
 import { z } from "@hono/zod-openapi";
 import { QuestionTypeSchema } from "./question";
+import {
+  ProgressBadgeSchema,
+  ProgressQuestionSchema,
+  ProgressTallySchema,
+} from "./progress";
 
 // The answer text limit protects the D1 statement size: one bulk
 // INSERT binds up to 10 answer texts. A longer answer fails with
 // 400, not with a database error.
 const MAX_ANSWER_TEXT_LENGTH = 2000;
 
-// One text answer of a save body or a submit entry.
+// One text answer of an answer body.
 export const AnswerInputSchema = z
   .object({
     slotId: z
@@ -27,7 +32,7 @@ export const AnswerInputSchema = z
   })
   .openapi("AnswerInput");
 
-// One selected option id in a save body or a submit entry.
+// One selected option id in an answer body.
 const OptionIdSchema = z
   .string()
   .min(1)
@@ -50,75 +55,14 @@ export const TextAnswerInputSchema = z
   })
   .openapi("TextAnswerInput");
 
-// Request body of the answer save. The handler checks the variant
-// against the question type.
+// Request body of the one-time answer endpoint. The handler checks
+// the variant against the question type.
 export const SaveAnswerInputSchema = z
   .union([OptionAnswerInputSchema, TextAnswerInputSchema])
   .openapi("SaveAnswerInput");
 
-// Type of one parsed save body.
+// Type of one parsed answer body.
 export type SaveAnswerInput = z.infer<typeof SaveAnswerInputSchema>;
-
-// One entry of the final submit array: the choice variant.
-export const OptionSubmitEntrySchema = z
-  .strictObject({
-    questionId: z
-      .string()
-      .min(1)
-      .openapi({ example: "c4d5e6f7-8a9b-4c3d-2e1f-0a9b8c7d6e5f" }),
-    optionIds: z.array(OptionIdSchema).min(1).openapi({ example: [] }),
-  })
-  .openapi("OptionSubmitEntry");
-
-// One entry of the final submit array: the text variant.
-export const TextSubmitEntrySchema = z
-  .strictObject({
-    questionId: z
-      .string()
-      .min(1)
-      .openapi({ example: "c4d5e6f7-8a9b-4c3d-2e1f-0a9b8c7d6e5f" }),
-    answers: z
-      .array(AnswerInputSchema)
-      .min(1)
-      .openapi({ example: [{ answerText: "Paris" }] }),
-  })
-  .openapi("TextSubmitEntry");
-
-// One entry of the final submit array.
-export const SubmitEntrySchema = z
-  .union([OptionSubmitEntrySchema, TextSubmitEntrySchema])
-  .openapi("SubmitEntry");
-
-// Type of one parsed submit entry.
-export type SubmitEntry = z.infer<typeof SubmitEntrySchema>;
-
-// The maximum number of entries of the final submit array. It matches
-// MAX_QUESTIONS_PER_WORKSHEET in src/routes/v1/questions.ts.
-const MAX_SUBMIT_ENTRIES = 50;
-
-// Request body of the final submit.
-export const SubmitInputSchema = z
-  .object({
-    questions: z.array(SubmitEntrySchema).max(MAX_SUBMIT_ENTRIES),
-  })
-  .superRefine((value, ctx) => {
-    // One question appears at most once in the array.
-    const seen = new Set<string>();
-    value.questions.forEach((entry, index) => {
-      if (seen.has(entry.questionId)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["questions", index, "questionId"],
-          message: "The submit array holds a duplicate question id.",
-        });
-      }
-      seen.add(entry.questionId);
-    });
-  })
-  .openapi("SubmitInput");
-
-// Type of one parsed submit body.
-export type SubmitInput = z.infer<typeof SubmitInputSchema>;
 
 // Status of one submission header.
 export const SubmissionStatusSchema = z.enum([
@@ -248,6 +192,15 @@ export const SubmissionListSchema = z
   })
   .openapi("SubmissionList");
 
+// Body of the one-time answer response.
+export const AnswerResponseSchema = z
+  .object({
+    question: ProgressQuestionSchema,
+    progress: ProgressTallySchema,
+    earnedBadges: z.array(ProgressBadgeSchema),
+  })
+  .openapi("AnswerResponse");
+
 // Path parameter for one question inside a submission.
 export const SubmissionQuestionIdParamsSchema = z.object({
   questionId: z
@@ -266,3 +219,6 @@ export type ViewQuestionJson = z.infer<typeof ViewQuestionSchema>;
 
 // Type of the result view response.
 export type ResultViewJson = z.infer<typeof ResultViewSchema>;
+
+// Type of the one-time answer response body.
+export type AnswerResponseJson = z.infer<typeof AnswerResponseSchema>;

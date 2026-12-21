@@ -99,6 +99,17 @@ export const ProgressBadgeSchema = z
   })
   .openapi("ProgressBadge");
 
+// The running tally of one learner on one worksheet.
+export const ProgressTallySchema = z
+  .object({
+    totalScore: z.number().openapi({ example: 2 }),
+    maxScore: z.number().openapi({ example: 5 }),
+    correctCount: z.number().int().min(0).openapi({ example: 1 }),
+    answeredCount: z.number().int().min(0).openapi({ example: 2 }),
+    questionCount: z.number().int().min(0).openapi({ example: 3 }),
+  })
+  .openapi("ProgressTally");
+
 // The learner progress body of one worksheet.
 export const ProgressSchema = z
   .object({

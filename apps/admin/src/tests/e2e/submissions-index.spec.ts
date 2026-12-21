@@ -26,18 +26,52 @@ async function startSubmission(context: BrowserContext, worksheetId: string) {
   return (await res.json()) as { id: string; status: string }
 }
 
-// Submits the whole worksheet with no answers. An empty worksheet
-// auto-grades, so the header ends with the status graded.
-async function submitSubmission(
+// Creates one short text question through the API. Returns the row so
+// a test can read the answer slot id.
+async function createQuestion(
   context: BrowserContext,
   worksheetId: string,
-  submissionId: string,
+  position: number,
 ) {
   const res = await context.request.post(
-    `${API_URL}/api/v1/worksheets/${worksheetId}/submissions/${submissionId}/submit`,
-    { headers: { Origin: ADMIN_URL }, data: { questions: [] } },
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        position,
+        questionType: 'short_text',
+        promptText: 'E2E submissions question',
+        points: 1,
+        answerSlots: [{ slotIndex: 1, expectedAnswer: 'E2E answer' }],
+      },
+    },
   )
-  expect(res.status()).toBe(200)
+  expect(res.status()).toBe(201)
+  return (await res.json()) as {
+    id: string
+    answerSlots: Array<{ id: string }>
+  }
+}
+
+// Answers the only question of the worksheet. The answer completes the
+// submission, so the header ends with the status graded.
+async function answerSubmission(
+  context: BrowserContext,
+  worksheetId: string,
+  question: { id: string; answerSlots: Array<{ id: string }> },
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions/${question.id}/answer`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        answers: [
+          { slotId: question.answerSlots[0].id, answerText: 'E2E answer' },
+        ],
+      },
+    },
+  )
+  expect(res.status()).toBe(201)
 }
 
 test('lists the worksheets of the user and links each title to its submissions page', async ({
@@ -81,6 +115,7 @@ test('lists the submissions of the worksheet with the submitter, status, and sub
 }) => {
   await signUp(page.context(), 'Owner Dana')
   const worksheet = await createWorksheet(page.context(), 'History Quiz')
+  const question = await createQuestion(page.context(), worksheet.id, 1)
 
   const learnerA = await browser.newContext()
   await signUp(learnerA, 'Learner Amy')
@@ -88,8 +123,8 @@ test('lists the submissions of the worksheet with the submitter, status, and sub
 
   const learnerB = await browser.newContext()
   await signUp(learnerB, 'Learner Ben')
-  const submissionB = await startSubmission(learnerB, worksheet.id)
-  await submitSubmission(learnerB, worksheet.id, submissionB.id)
+  await startSubmission(learnerB, worksheet.id)
+  await answerSubmission(learnerB, worksheet.id, question)
 
   await page.goto(`/submissions/${worksheet.id}`)
 

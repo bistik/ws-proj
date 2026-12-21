@@ -302,17 +302,16 @@ async function startSubmission(token: string, worksheetId: string) {
   return res.json<SubmissionHeader>();
 }
 
-// Save the answer of one question for the learner.
-async function saveAnswer(
+// Answer one question through the one-time graded answer route.
+async function answerQuestion(
   token: string,
   worksheetId: string,
-  submissionId: string,
   questionId: string,
   body: unknown,
 ) {
   const res = await app.request(
     authRequest(
-      `/api/v1/worksheets/${worksheetId}/submissions/${submissionId}/questions/${questionId}`,
+      `/api/v1/worksheets/${worksheetId}/questions/${questionId}/answer`,
       "POST",
       token,
       body,
@@ -320,28 +319,33 @@ async function saveAnswer(
     undefined,
     env,
   );
-  expect(res.status, "POST answer must save").toBe(200);
+  expect(res.status, "POST answer must grade the answer").toBe(201);
   return res;
 }
 
-// Submit and grade the given answers of one submission.
+// Save one answer through the one-time graded answer route.
+async function saveAnswer(
+  token: string,
+  worksheetId: string,
+  _submissionId: string,
+  questionId: string,
+  body: unknown,
+) {
+  return answerQuestion(token, worksheetId, questionId, body);
+}
+
+// Answer every question entry of one submission.
 async function submitWorksheet(
   token: string,
   worksheetId: string,
-  submissionId: string,
+  _submissionId: string,
   questions: unknown[],
 ) {
-  const res = await app.request(
-    authRequest(
-      `/api/v1/worksheets/${worksheetId}/submissions/${submissionId}/submit`,
-      "POST",
-      token,
-      { questions },
-    ),
-    undefined,
-    env,
-  );
-  expect(res.status, "POST submit must grade the answers").toBe(200);
+  let res: Response | undefined;
+  for (const entry of questions as Array<{ questionId: string }>) {
+    const { questionId, ...body } = entry;
+    res = await answerQuestion(token, worksheetId, questionId, body);
+  }
   return res;
 }
 
@@ -1016,7 +1020,7 @@ describe("learner progress", () => {
       {
         slotId: slotId(answered, 1),
         answerText: "Answered",
-        isSlotCorrect: null,
+        isSlotCorrect: true,
       },
     ]);
   });

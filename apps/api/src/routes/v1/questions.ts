@@ -683,7 +683,8 @@ const deleteQuestionRoute = createRoute({
   summary: "Soft delete one question of an owned worksheet",
   description:
     "Only the worksheet owner may delete questions. Sets deleted_at. " +
-    "The question disappears from all responses. A published " +
+    "The question disappears from all responses. The delete finishes " +
+    "submissions whose active questions are all answered. A published " +
     "worksheet rejects the delete with 400.",
   security,
   request: {

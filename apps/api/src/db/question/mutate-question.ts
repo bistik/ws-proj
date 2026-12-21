@@ -14,10 +14,11 @@
  * D1 batch, so the rows commit together or not at all.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import { question, questionAnswerSlot, questionOption } from "../schema";
+import { buildCompletionUpdate } from "../submission/mutate-submission";
 import type { QuestionRow } from "./get-question";
 
 type InsertOptionInput = {
@@ -226,14 +227,16 @@ export type SoftDeleteQuestionInput = {
 };
 
 // Soft delete one active question inside one worksheet. The row stays
-// in the database. deleted_at is set, so it disappears from all queries.
+// in the database. The same batch finishes submissions whose active
+// questions are all answered.
 export async function softDeleteQuestion(
   db: Db,
   input: SoftDeleteQuestionInput,
 ): Promise<QuestionRow | undefined> {
-  const [row] = await db
+  const now = new Date();
+  const remove = db
     .update(question)
-    .set({ deletedAt: new Date() })
+    .set({ deletedAt: now })
     .where(
       and(
         eq(question.id, input.id),
@@ -242,5 +245,17 @@ export async function softDeleteQuestion(
       ),
     )
     .returning();
-  return row;
+  // changes() reads the row count of the previous statement in the batch.
+  const finish = buildCompletionUpdate(db, {
+    worksheetId: input.worksheetId,
+    now,
+    extraWhere: sql`changes() > 0`,
+  });
+  const statements = [remove, finish] as unknown as [
+    typeof remove,
+    typeof finish,
+    ...BatchItem<"sqlite">[],
+  ];
+  const [questionRows] = await db.batch(statements);
+  return questionRows[0];
 }

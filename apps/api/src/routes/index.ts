@@ -60,7 +60,7 @@ routes.doc31("/api/openapi.json", {
       "token. A worksheet of another user is hidden with 404. A " +
       "delete is a soft delete: the worksheet or question disappears " +
       "from all responses. One learner holds one submission per " +
-      "worksheet: the final submit grades the answers automatically.",
+      "worksheet and answers each question once.",
   },
   servers: [{ url: "/" }],
   tags: [

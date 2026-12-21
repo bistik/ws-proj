@@ -1,42 +1,35 @@
 /**
  * Version 1 of the submissions REST endpoints.
  * One learner holds one submission per worksheet: start, list, result
- * view, per-question save, and final submit with auto-grading.
- * Every route requires a Better Auth session.
+ * view, progress view, and one-time graded answers. Every route
+ * requires a Better Auth session.
  */
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import type { Db } from "../../db/db";
 import {
+  findQuestionSubmissionByPair,
   findSubmissionById,
   findSubmissionByPair,
-  listOptionsOfQuestions,
   listProgressOptions,
   listProgressSlots,
-  listQuestionsByIds,
   listQuestionSubmissions,
-  listSlotsOfQuestions,
   listSubmissionAnswerRows,
   listSubmissionEarnedBadges,
   listSubmissionOptionRows,
   listSubmissionsByWorksheet,
   listViewQuestions,
   sumScoreAwarded,
-  type QuestionOptionGradeRow,
-  type QuestionSlotGradeRow,
   type SubmissionAnswerRow,
   type SubmissionOptionRow,
   type WorksheetSubmissionRow,
 } from "../../db/submission/get-submission";
 import {
-  finalSubmit,
-  saveQuestionAnswer,
+  answerQuestion,
   startSubmission,
-  type FinalSubmitQuestion,
 } from "../../db/submission/mutate-submission";
 import {
   findActiveQuestion,
-  listActiveQuestions,
   listQuestionAnswerSlots,
   listQuestionOptions,
 } from "../../db/question/get-question";
@@ -46,14 +39,13 @@ import type { Env } from "./session";
 import { WorksheetIdParamsSchema } from "../../schemas/v1/question";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
+  AnswerResponseSchema,
   ResultViewSchema,
   SaveAnswerInputSchema,
   SubmissionHeaderSchema,
   SubmissionListQuerySchema,
   SubmissionListSchema,
   SubmissionQuestionIdParamsSchema,
-  SubmitInputSchema,
-  ViewQuestionSchema,
   type ResultViewJson,
   type SubmissionHeaderJson,
   type SubmissionStatus,
@@ -84,10 +76,6 @@ const submissionNotFound = () => httpError(404, "Submission not found");
 // Throw 404. Used when a question is missing, soft-deleted, or outside
 // the given worksheet.
 const questionNotFound = () => httpError(404, "Question not found");
-
-// Throw 400. Used when the header is not in progress anymore.
-const notInProgress = () =>
-  httpError(400, "The submission is not in progress anymore");
 
 // Group one array by the given key.
 function groupBy<Row, Key>(
@@ -373,6 +361,30 @@ submissions.openapi(getProgressRoute, async (c) => {
   );
 });
 
+// Throw 409. Used when the submission is no longer in progress.
+const submissionNotInProgress = () =>
+  httpError(409, "Submission is not in_progress");
+
+// Throw 409. Used when the question already holds an answer row.
+const questionAlreadyAnswered = () =>
+  httpError(409, "Question already answered");
+
+// Detect a duplicate answer from the unique pair index. D1 wraps the
+// error, so the check follows the cause chain.
+function isDuplicateAnswer(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("question_submission.worksheet_submission_id")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
 // Throw 400. Used when a body key does not match the question type.
 const wrongKeys = () =>
   httpError(400, "Wrong answer keys for the question type");
@@ -586,18 +598,19 @@ submissions.openapi(getSubmissionRoute, async (c) => {
   return c.json(await loadResultView(db, worksheetId, row), 200);
 });
 
-const saveAnswerRoute = createRoute({
+const answerRoute = createRoute({
   method: "post",
-  path: "/worksheets/{worksheetId}/submissions/{id}/questions/{questionId}",
+  path: "/worksheets/{worksheetId}/questions/{questionId}/answer",
   tags: ["submissions"],
-  summary: "Save the answer of one question",
+  summary: "Answer one question once and grade it",
   description:
-    "The learner only. A repeated save replaces the old answer rows. " +
-    "The save writes no grades and engages the points lock of the " +
-    "question.",
+    "The learner answers one active question. The API grades the " +
+    "answer, stores it, and locks the question. A repeated answer " +
+    "answers 409. The response holds the answered question, the " +
+    "running tally, and the earned badges.",
   security,
   request: {
-    params: WorksheetIdParamsSchema.extend(IdParamsSchema.shape).extend(
+    params: WorksheetIdParamsSchema.extend(
       SubmissionQuestionIdParamsSchema.shape,
     ),
     body: {
@@ -606,14 +619,14 @@ const saveAnswerRoute = createRoute({
     },
   },
   responses: {
-    200: {
-      description: "The saved answer. The grades stay null.",
-      content: { "application/json": { schema: ViewQuestionSchema } },
+    201: {
+      description: "The graded answer, the running tally, and earned badges.",
+      content: { "application/json": { schema: AnswerResponseSchema } },
     },
     400: {
       description:
-        "The body fails validation, the submission is not in " +
-        "progress, or the answer keys do not match the question type.",
+        "The body fails validation, or the answer keys do not match the " +
+        "question type.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -621,33 +634,27 @@ const saveAnswerRoute = createRoute({
       content: { "application/json": { schema: ErrorSchema } },
     },
     404: {
+      description: "Worksheet not found or question not found.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    409: {
       description:
-        "Worksheet not found, submission not found, or question not " +
-        "found.",
+        "The question already holds an answer, or the submission is " +
+        "not in progress.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
 
-submissions.openapi(saveAnswerRoute, async (c) => {
+submissions.openapi(answerRoute, async (c) => {
   const input = c.req.valid("json");
-  const { worksheetId, id, questionId } = c.req.valid("param");
+  const { worksheetId, questionId } = c.req.valid("param");
   const db = c.get("db");
+  const userId = c.get("userId");
 
   const worksheetRow = await findActiveWorksheetById(db, worksheetId);
   if (!worksheetRow) {
     throw worksheetNotFound();
-  }
-
-  // Only the learner saves answers. The worksheet owner is another
-  // user here.
-  const submissionRow = await findSubmissionById(db, id);
-  if (
-    !submissionRow ||
-    submissionRow.worksheetId !== worksheetId ||
-    submissionRow.userId !== c.get("userId")
-  ) {
-    throw submissionNotFound();
   }
 
   const questionRow = await findActiveQuestion(db, worksheetId, questionId);
@@ -655,9 +662,20 @@ submissions.openapi(saveAnswerRoute, async (c) => {
     throw questionNotFound();
   }
 
-  // The answers freeze after the final submit.
-  if (submissionRow.status !== "in_progress") {
-    throw notInProgress();
+  // One attempt per worksheet. A closed header rejects every answer.
+  const existingHeader = await findSubmissionByPair(db, worksheetId, userId);
+  if (existingHeader) {
+    if (existingHeader.status !== "in_progress") {
+      throw submissionNotInProgress();
+    }
+    const existingAnswer = await findQuestionSubmissionByPair(
+      db,
+      existingHeader.id,
+      questionId,
+    );
+    if (existingAnswer) {
+      throw questionAlreadyAnswered();
+    }
   }
 
   const isChoice = isChoiceType(questionRow.questionType);
@@ -665,17 +683,14 @@ submissions.openapi(saveAnswerRoute, async (c) => {
     throw wrongKeys();
   }
 
-  const optionIds: string[] = "optionIds" in input ? input.optionIds : [];
-  const answers = "answers" in input ? input.answers : [];
-
-  // The response holds the request input in the order of the result
-  // view: options by position, answers by slot index.
-  let selectedOptionIds: string[] = [];
-  let viewAnswers: Array<{
+  const optionIds = "optionIds" in input ? input.optionIds : [];
+  const requestAnswers = "answers" in input ? input.answers : [];
+  let gradedAnswers: Array<{
     slotId: string;
     answerText: string;
-    isSlotCorrect: null;
+    isSlotCorrect: boolean | null;
   }> = [];
+  let grade: ReturnType<typeof gradeQuestion>;
 
   if (isChoice) {
     const options = await listQuestionOptions(db, questionId);
@@ -684,292 +699,84 @@ submissions.openapi(saveAnswerRoute, async (c) => {
       new Set(options.map((option) => option.id)),
       questionRow.questionType,
     );
-    const selected = new Set(optionIds);
-    selectedOptionIds = options
-      .filter((option) => selected.has(option.id))
-      .map((option) => option.id);
+    grade = gradeQuestion({
+      questionType: questionRow.questionType,
+      points: questionRow.points,
+      correctOptionIds: options
+        .filter((option) => option.isCorrect)
+        .map((option) => option.id),
+      selectedOptionIds: optionIds,
+      slots: [],
+      answers: [],
+    });
   } else {
     const slots = await listQuestionAnswerSlots(db, questionId);
     validateTextAnswer(
-      answers,
+      requestAnswers,
       new Set(slots.map((slot) => slot.id)),
     );
-    const answerBySlot = new Map(
-      answers.map((answer) => [answer.slotId, answer] as const),
+    grade = gradeQuestion({
+      questionType: questionRow.questionType,
+      points: questionRow.points,
+      correctOptionIds: [],
+      selectedOptionIds: [],
+      slots: slots.map((slot) => ({
+        id: slot.id,
+        expectedAnswer: slot.expectedAnswer,
+      })),
+      answers: requestAnswers,
+    });
+    gradedAnswers = withSlotGrades(
+      requestAnswers,
+      new Map(grade.slotGrades.map((slotGrade) => [
+        slotGrade.slotId,
+        slotGrade.isSlotCorrect,
+      ])),
     );
-    viewAnswers = slots
-      .filter((slot) => answerBySlot.has(slot.id))
-      .map((slot) => ({
-        ...answerBySlot.get(slot.id)!,
-        isSlotCorrect: null,
-      }));
   }
 
-  await saveQuestionAnswer(db, {
-    submissionId: submissionRow.id,
-    questionId,
-    optionIds,
-    answers,
-  });
+  try {
+    await answerQuestion(db, {
+      worksheetId,
+      userId,
+      questionId,
+      optionIds: isChoice ? optionIds : [],
+      answers: gradedAnswers,
+      scoreAwarded: grade.scoreAwarded,
+      isCorrect: grade.isCorrect,
+    });
+  } catch (error) {
+    if (isDuplicateAnswer(error)) {
+      throw questionAlreadyAnswered();
+    }
+    throw error;
+  }
 
-  // The response echoes the request input. The values match the
-  // written rows, and the save sets no grades.
+  const view = await loadProgressView(
+    db,
+    worksheetId,
+    worksheetRow.title,
+    userId,
+  );
+  const question = view.questions.find((row) => row.id === questionId);
+  if (!question) {
+    throw new Error("The answered question vanished from the progress view");
+  }
+
   return c.json(
     {
-      questionId: questionRow.id,
-      position: questionRow.position,
-      questionType:
-        questionRow.questionType as ViewQuestionJson["questionType"],
-      promptText: questionRow.promptText,
-      promptImageUrl: questionRow.promptImageUrl,
-      points: questionRow.points,
-      selectedOptionIds,
-      answers: viewAnswers,
-      scoreAwarded: null,
-      isCorrect: null,
+      question,
+      progress: {
+        totalScore: view.totalScore,
+        maxScore: view.maxScore,
+        correctCount: view.correctCount,
+        answeredCount: view.answeredCount,
+        questionCount: view.questionCount,
+      },
+      earnedBadges: view.earnedBadges,
     },
-    200,
+    201,
   );
-});
-
-const submitRoute = createRoute({
-  method: "post",
-  path: "/worksheets/{worksheetId}/submissions/{id}/submit",
-  tags: ["submissions"],
-  summary: "Submit the whole worksheet",
-  description:
-    "The learner only. Writes the answers of the array, keeps the " +
-    "saved rows of the omitted questions, grades every question " +
-    "submission, and sets the status. All in one D1 batch. A repeated " +
-    "final submit answers with 400.",
-  security,
-  request: {
-    params: WorksheetIdParamsSchema.extend(IdParamsSchema.shape),
-    body: {
-      required: true,
-      content: { "application/json": { schema: SubmitInputSchema } },
-    },
-  },
-  responses: {
-    200: {
-      description: "The result view after the submit.",
-      content: { "application/json": { schema: ResultViewSchema } },
-    },
-    400: {
-      description:
-        "The body fails validation, the submission is not in " +
-        "progress, or an entry is invalid.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-    404: {
-      description: "Worksheet not found or submission not found.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-submissions.openapi(submitRoute, async (c) => {
-  const { questions: entries } = c.req.valid("json");
-  const { worksheetId, id } = c.req.valid("param");
-  const db = c.get("db");
-
-  const worksheetRow = await findActiveWorksheetById(db, worksheetId);
-  if (!worksheetRow) {
-    throw worksheetNotFound();
-  }
-
-  // Only the learner submits. The submission must belong to the
-  // worksheet of the path.
-  const submissionRow = await findSubmissionById(db, id);
-  if (
-    !submissionRow ||
-    submissionRow.worksheetId !== worksheetId ||
-    submissionRow.userId !== c.get("userId")
-  ) {
-    throw submissionNotFound();
-  }
-
-  // One attempt per worksheet.
-  if (submissionRow.status !== "in_progress") {
-    throw notInProgress();
-  }
-
-  // Validate every entry before the first write. A rejected submit
-  // leaves the submission open.
-  const activeQuestions = await listActiveQuestions(db, worksheetId);
-  const activeById = new Map(
-    activeQuestions.map((question) => [question.id, question] as const),
-  );
-
-  const entryQuestionIds = entries.map((entry) => entry.questionId);
-
-  // The saved rows outside the array keep their answers.
-  const existingSubmissions = await listQuestionSubmissions(
-    db,
-    submissionRow.id,
-  );
-  const keptSubmissions = existingSubmissions.filter(
-    (row) => !entryQuestionIds.includes(row.questionId),
-  );
-  const keptQuestionIds = keptSubmissions.map((row) => row.questionId);
-
-  const gradingQuestionIds = [...entryQuestionIds, ...keptQuestionIds];
-  const [optionRows, slotRows, keptQuestionRows] = await Promise.all([
-    listOptionsOfQuestions(db, gradingQuestionIds),
-    listSlotsOfQuestions(db, gradingQuestionIds),
-    listQuestionsByIds(db, keptQuestionIds),
-  ]);
-  const optionsByQuestion = groupBy(
-    optionRows,
-    (row: QuestionOptionGradeRow) => row.questionId,
-  );
-  const slotsByQuestion = groupBy(
-    slotRows,
-    (row: QuestionSlotGradeRow) => row.questionId,
-  );
-  const keptQuestionById = new Map(
-    keptQuestionRows.map((question) => [question.id, question] as const),
-  );
-
-  for (const entry of entries) {
-    const question = activeById.get(entry.questionId);
-    // A foreign, soft-deleted, or unknown question id answers 400.
-    if (!question) {
-      throw httpError(400, "The submit array holds a foreign question id");
-    }
-    const isChoice = isChoiceType(question.questionType);
-    if (isChoice !== ("optionIds" in entry)) {
-      throw wrongKeys();
-    }
-    if ("optionIds" in entry) {
-      validateOptionAnswer(
-        entry.optionIds,
-        new Set(
-          (optionsByQuestion.get(question.id) ?? []).map(
-            (option) => option.optionId,
-          ),
-        ),
-        question.questionType,
-      );
-    } else {
-      validateTextAnswer(
-        entry.answers,
-        new Set(
-          (slotsByQuestion.get(question.id) ?? []).map((slot) => slot.slotId),
-        ),
-      );
-    }
-  }
-
-  // The detail rows of the kept submissions.
-  const keptSubmissionIds = keptSubmissions.map((row) => row.id);
-  const [keptOptionRows, keptAnswerRows] = await Promise.all([
-    listSubmissionOptionRows(db, keptSubmissionIds),
-    listSubmissionAnswerRows(db, keptSubmissionIds),
-  ]);
-  const keptOptionsBySubmission = groupBy(
-    keptOptionRows,
-    (row: SubmissionOptionRow) => row.questionSubmissionId,
-  );
-  const keptAnswersBySubmission = groupBy(
-    keptAnswerRows,
-    (row: SubmissionAnswerRow) => row.questionSubmissionId,
-  );
-
-  // Grade every question submission of the header. The final grade
-  // set holds the array entries and the kept saved rows.
-  const graded: FinalSubmitQuestion[] = [];
-
-  for (const entry of entries) {
-    const question = activeById.get(entry.questionId)!;
-    const optionIds: string[] = "optionIds" in entry ? entry.optionIds : [];
-    const answers = "answers" in entry ? entry.answers : [];
-    const grade = gradeQuestion({
-      questionType: question.questionType,
-      points: question.points,
-      correctOptionIds: (optionsByQuestion.get(question.id) ?? [])
-        .filter((option) => option.isCorrect)
-        .map((option) => option.optionId),
-      selectedOptionIds: optionIds,
-      slots: (slotsByQuestion.get(question.id) ?? []).map((slot) => ({
-        id: slot.slotId,
-        expectedAnswer: slot.expectedAnswer,
-      })),
-      answers,
-    });
-    graded.push({
-      questionId: question.id,
-      scoreAwarded: grade.scoreAwarded,
-      isCorrect: grade.isCorrect,
-      optionIds,
-      answers: withSlotGrades(
-        answers,
-        new Map(grade.slotGrades.map((sg) => [sg.slotId, sg.isSlotCorrect])),
-      ),
-    });
-  }
-
-  for (const kept of keptSubmissions) {
-    // The question row always exists: it owns the submission row.
-    const question = keptQuestionById.get(kept.questionId);
-    if (!question) {
-      continue;
-    }
-    const optionRows = keptOptionsBySubmission.get(kept.id) ?? [];
-    const options = optionRows.map((row) => row.questionOptionId);
-    const answers =
-      keptAnswersBySubmission.get(kept.id)?.map((row) => ({
-        slotId: row.questionAnswerSlotId,
-        answerText: row.answerText,
-      })) ?? [];
-    const grade = gradeQuestion({
-      questionType: question.questionType,
-      points: question.points,
-      correctOptionIds: (optionsByQuestion.get(question.id) ?? [])
-        .filter((option) => option.isCorrect)
-        .map((option) => option.optionId),
-      selectedOptionIds: options,
-      slots: (slotsByQuestion.get(question.id) ?? []).map((slot) => ({
-        id: slot.slotId,
-        expectedAnswer: slot.expectedAnswer,
-      })),
-      answers,
-    });
-    graded.push({
-      questionId: question.id,
-      scoreAwarded: grade.scoreAwarded,
-      isCorrect: grade.isCorrect,
-      optionIds: options,
-      answers: withSlotGrades(
-        answers,
-        new Map(grade.slotGrades.map((sg) => [sg.slotId, sg.isSlotCorrect])),
-      ),
-    });
-  }
-
-  // One null score leaves the grading incomplete.
-  const status = graded.some((question) => question.scoreAwarded === null)
-    ? "submitted"
-    : "graded";
-
-  const updatedRow = await finalSubmit(db, {
-    submissionId: submissionRow.id,
-    status,
-    existingSubmissionIds: existingSubmissions.map((row) => row.id),
-    questions: graded,
-  });
-
-  // The guard inside the batch found no in_progress row: another
-  // submit closed the attempt first.
-  if (!updatedRow) {
-    throw notInProgress();
-  }
-
-  return c.json(await loadResultView(db, worksheetId, updatedRow), 200);
 });
 
 export default submissions;
