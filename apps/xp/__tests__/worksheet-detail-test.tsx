@@ -125,6 +125,17 @@ function makeAnsweredQuestion(
   });
 }
 
+function makeTextQuestion(
+  overrides: Partial<ProgressQuestion> = {},
+): ProgressQuestion {
+  return makeQuestion({
+    questionType: "short_text",
+    promptText: "Explain your answer",
+    answerSlots: [{ id: "slot-1", slotIndex: 1, slotLabel: null }],
+    ...overrides,
+  });
+}
+
 function makeReviewedWorksheet(
   questions: ProgressQuestion[],
 ): WorksheetProgress {
@@ -232,19 +243,71 @@ describe("Worksheet detail", () => {
 
   test("shows an explicit unsupported state in answer mode", async () => {
     const question = makeQuestion({
-      questionType: "short_text",
-      promptText: "Explain your answer",
+      questionType: "multiple_choice",
+      promptText: "Choose all answers",
     });
     mockWorksheet(makeWorksheet([question]));
 
     await render(<IdScreen />);
 
-    expect(screen.getByText("Explain your answer")).toBeTruthy();
+    expect(screen.getByText("Choose all answers")).toBeTruthy();
     expect(
-      screen.getByText("Short text questions are not supported yet."),
+      screen.getByText("Multiple choice questions are not supported yet."),
     ).toBeTruthy();
     expect(screen.queryByText("Check")).toBeNull();
     expect(screen.queryByText("Submit")).toBeNull();
+  });
+
+  test("submits a short text answer", async () => {
+    const question = makeTextQuestion();
+    mockWorksheet(makeWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    const input = screen.getByDisplayValue("");
+    expect(screen.getByText("Explain your answer")).toBeTruthy();
+    expect(input).toHaveProp("editable", true);
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+
+    await fireEvent.changeText(input, "Because");
+
+    expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled();
+    await fireEvent.press(screen.getByText("Submit"));
+
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    expect(mockMutate).toHaveBeenCalledWith(
+      {
+        questionId: "question-1",
+        input: { answers: [{ slotId: "slot-1", answerText: "Because" }] },
+      },
+      expect.any(Object),
+    );
+  });
+
+  test("keeps Submit disabled for a whitespace-only short text answer", async () => {
+    const question = makeTextQuestion();
+    mockWorksheet(makeWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    const input = screen.getByDisplayValue("");
+    await fireEvent.changeText(input, "   ");
+
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    await fireEvent.press(screen.getByText("Submit"));
+    expect(mockMutate).not.toHaveBeenCalled();
+  });
+
+  test("shows the answer slot label when it is not null", async () => {
+    const question = makeTextQuestion({
+      answerSlots: [{ id: "slot-1", slotIndex: 1, slotLabel: "Your answer" }],
+    });
+    mockWorksheet(makeWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("Your answer")).toBeTruthy();
+    expect(screen.getByLabelText("Your answer")).toBeTruthy();
   });
 
   test("dispatches review mode by question type", async () => {
@@ -259,11 +322,9 @@ describe("Worksheet detail", () => {
         expectedAnswers: [],
       },
     });
-    const textQuestion = makeQuestion({
+    const textQuestion = makeTextQuestion({
       id: "question-2",
       position: 2,
-      questionType: "short_text",
-      promptText: "Explain your answer",
       answer: {
         selectedOptionIds: [],
         answers: [
@@ -294,9 +355,69 @@ describe("Worksheet detail", () => {
     await fireEvent.press(screen.getByText("Next"));
 
     expect(screen.getByText("2 of 2")).toBeTruthy();
-    expect(
-      screen.getByText("Short text questions are not supported yet."),
-    ).toBeTruthy();
+    expect(screen.getByText("Explain your answer")).toBeTruthy();
+    expect(screen.getByDisplayValue("Because")).toBeTruthy();
+    expect(screen.getByDisplayValue("Because")).toHaveProp("editable", false);
+    expect(screen.getByDisplayValue("Because")).toHaveStyle({
+      backgroundColor: "#DCFCE7",
+    });
+    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
+    expect(screen.queryByText("Submit")).toBeNull();
+  });
+
+  test("styles short text answers from the slot grade", async () => {
+    const answered = (
+      id: string,
+      position: number,
+      answerText: string,
+      isSlotCorrect: boolean | null,
+    ) =>
+      makeTextQuestion({
+        id,
+        position,
+        promptText: `Prompt ${position}`,
+        answer: {
+          selectedOptionIds: [],
+          answers: [{ slotId: "slot-1", answerText, isSlotCorrect }],
+          isCorrect: isSlotCorrect,
+          scoreAwarded: isSlotCorrect === null ? null : 1,
+          correctOptionIds: [],
+          expectedAnswers: [
+            { slotId: "slot-1", expectedAnswer: "Expected" },
+          ],
+        },
+      });
+    mockWorksheet(
+      makeReviewedWorksheet([
+        answered("question-1", 1, "Correct", true),
+        answered("question-2", 2, "Wrong", false),
+        answered("question-3", 3, "Pending", null),
+      ]),
+    );
+
+    await render(<IdScreen />);
+
+    expect(screen.getByDisplayValue("Correct")).toHaveStyle({
+      backgroundColor: "#DCFCE7",
+    });
+    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
+
+    await fireEvent.press(screen.getByText("Next"));
+    expect(screen.getByDisplayValue("Wrong")).toHaveStyle({
+      backgroundColor: "#FEE2E2",
+    });
+    expect(screen.getByText("✗")).toHaveStyle({ color: "#b91c1c" });
+    expect(screen.getByText("Correct answer: Expected")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("Next"));
+    const pendingInput = screen.getByDisplayValue("Pending");
+    expect(pendingInput).not.toHaveStyle({ backgroundColor: "#DCFCE7" });
+    expect(pendingInput).not.toHaveStyle({ backgroundColor: "#FEE2E2" });
+    expect(screen.queryByText("✓")).toBeNull();
+    expect(screen.queryByText("✗")).toBeNull();
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
   });
 
   test("shows only the first question in review mode", async () => {

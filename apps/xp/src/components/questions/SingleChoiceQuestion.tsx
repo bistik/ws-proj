@@ -39,12 +39,10 @@ export function SingleChoiceQuestion({
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.question}>
+    <View style={questionStyles.containerQuestion}>
+      <View style={questionStyles.question}>
         {question.promptText !== null ? (
-          <AppText style={questionStyles.prompt}>
-            {question.promptText}
-          </AppText>
+          <AppText style={questionStyles.prompt}>{question.promptText}</AppText>
         ) : null}
 
         {question.options.map((option) => {
@@ -88,19 +86,6 @@ export function SingleChoiceQuestion({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    width: "100%",
-    flexGrow: 1,
-    alignItems: "center",
-    gap: 12,
-  },
-  question: {
-    width: "100%",
-    flexGrow: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
   option: {
     width: "100%",
     padding: 12,

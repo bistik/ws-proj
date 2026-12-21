@@ -17,4 +17,17 @@ export const questionStyles = StyleSheet.create({
     fontSize: 24,
     marginBottom: 12,
   },
+  containerQuestion: {
+    width: "100%",
+    flexGrow: 1,
+    alignItems: "center",
+    gap: 12,
+  },
+  question: {
+    width: "100%",
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
 });
