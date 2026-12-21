@@ -92,6 +92,34 @@ function mockWorksheet(worksheet: WorksheetProgress, refetch = jest.fn()) {
   return refetch;
 }
 
+function makeAnsweredQuestion(
+  overrides: Partial<ProgressQuestion> = {},
+): ProgressQuestion {
+  return makeQuestion({
+    options: [{ id: "option-a", label: "A", position: 1 }],
+    answer: {
+      selectedOptionIds: ["option-a"],
+      answers: [],
+      isCorrect: true,
+      scoreAwarded: 1,
+      correctOptionIds: ["option-a"],
+      expectedAnswers: [],
+    },
+    ...overrides,
+  });
+}
+
+function makeReviewedWorksheet(
+  questions: ProgressQuestion[],
+): WorksheetProgress {
+  return makeWorksheet(questions, {
+    totalScore: questions.length,
+    maxScore: questions.length,
+    correctCount: questions.length,
+    answeredCount: questions.length,
+  });
+}
+
 describe("Worksheet detail", () => {
   beforeEach(() => {
     mockMutate.mockReset();
@@ -245,5 +273,65 @@ describe("Worksheet detail", () => {
     expect(
       screen.getByText("Short text questions are not supported yet."),
     ).toBeTruthy();
+  });
+
+  test("shows only the first question in review mode", async () => {
+    const firstQuestion = makeAnsweredQuestion({ promptText: "First prompt" });
+    const secondQuestion = makeAnsweredQuestion({
+      id: "question-2",
+      position: 2,
+      promptText: "Second prompt",
+      options: [{ id: "option-b", label: "B", position: 1 }],
+    });
+    mockWorksheet(makeReviewedWorksheet([firstQuestion, secondQuestion]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("First prompt")).toBeTruthy();
+    expect(screen.queryByText("Second prompt")).toBeNull();
+  });
+
+  test("shows the next question in position order when Next is pressed", async () => {
+    const firstQuestion = makeAnsweredQuestion({
+      id: "question-1",
+      position: 1,
+      promptText: "First prompt",
+    });
+    const secondQuestion = makeAnsweredQuestion({
+      id: "question-2",
+      position: 2,
+      promptText: "Second prompt",
+      options: [{ id: "option-b", label: "B", position: 1 }],
+    });
+    mockWorksheet(makeReviewedWorksheet([secondQuestion, firstQuestion]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("First prompt")).toBeTruthy();
+    expect(screen.queryByText("Second prompt")).toBeNull();
+
+    await fireEvent.press(screen.getByText("Next"));
+
+    expect(screen.getByText("Second prompt")).toBeTruthy();
+    expect(screen.queryByText("First prompt")).toBeNull();
+  });
+
+  test("does not show Submit in review mode", async () => {
+    const question = makeAnsweredQuestion({ promptText: "First prompt" });
+    mockWorksheet(makeReviewedWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("Next")).toBeTruthy();
+    expect(screen.queryByText("Submit")).toBeNull();
+  });
+
+  test("disables Next on the last question", async () => {
+    const question = makeAnsweredQuestion({ promptText: "Only prompt" });
+    mockWorksheet(makeReviewedWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 });
