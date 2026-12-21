@@ -41,11 +41,11 @@ export function SingleTextQuestion({
   const shownAnswer = locked
     ? (savedAnswer?.answerText ?? answerText)
     : answerText;
-  const gradeLabel = locked
+  const gradeMark = locked
     ? savedAnswer?.isSlotCorrect === true
-      ? "Correct"
+      ? "✓"
       : savedAnswer?.isSlotCorrect === false
-        ? "Incorrect"
+        ? "✗"
         : null
     : null;
 
@@ -75,7 +75,17 @@ export function SingleTextQuestion({
           editable={!locked}
         />
 
-        {gradeLabel ? <AppText>{gradeLabel}</AppText> : null}
+        {gradeMark ? (
+          <AppText
+            accessibilityLabel={correct ? "Correct" : "Incorrect"}
+            style={[
+              styles.gradeMark,
+              correct ? styles.correctMark : styles.wrongMark,
+            ]}
+          >
+            {gradeMark}
+          </AppText>
+        ) : null}
 
         {locked && wrong && expectedAnswer ? (
           <AppText>{`Correct answer: ${expectedAnswer}`}</AppText>
@@ -102,6 +112,17 @@ const styles = StyleSheet.create({
   input: {
     width: "100%",
     textAlign: "center",
+  },
+  gradeMark: {
+    fontSize: 20,
+    fontWeight: "bold",
+    textAlign: "center",
+  },
+  correctMark: {
+    color: "#15803d",
+  },
+  wrongMark: {
+    color: "#b91c1c",
   },
   correct: {
     borderColor: "#15803d",
