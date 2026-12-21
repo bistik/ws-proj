@@ -9,7 +9,12 @@ export const questionStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 12,
-    paddingVertical: 16,
-    gap: 12,
+    paddingTop: 16,
+    paddingBottom: 48,
+    gap: 24,
+  },
+  prompt: {
+    fontSize: 24,
+    marginBottom: 12,
   },
 });

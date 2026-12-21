@@ -92,6 +92,13 @@
       "when": 1797643355769,
       "tag": "0012_add_track_assignment_table",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797870000000,
+      "tag": "0013_reopen_submissions_for_added_questions",
+      "breakpoints": true
     }
   ]
 }

@@ -98,9 +98,13 @@ export type ProgressTally = {
   questionCount: number;
 };
 
+export type SubmissionStatus = "in_progress" | "submitted" | "graded";
+
 export type WorksheetProgress = {
   worksheetId: string;
   title: string;
+  // Null when the learner holds no submission yet.
+  status?: SubmissionStatus | null;
   totalScore: number;
   maxScore: number;
   correctCount: number;

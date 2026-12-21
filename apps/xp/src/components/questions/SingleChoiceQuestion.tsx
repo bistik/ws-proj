@@ -1,5 +1,6 @@
 import { AppText } from "@/components/AppText";
 import { AppButton } from "@/components/AppButton";
+import { questionStyles } from "@/components/questions/questionStyles";
 import { ProgressQuestion } from "@/types/api";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -21,10 +22,13 @@ export function SingleChoiceQuestion({
 }: SingleChoiceQuestionProps) {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const answer = question.answer;
-  const locked = mode === "review" && answer !== null;
-  const activeOptionId = locked
-    ? (answer.selectedOptionIds[0] ?? null)
-    : selectedOptionId;
+  // An answered question stays locked. Review mode also locks an
+  // unanswered question, for example one added after the submission.
+  const locked = mode === "review" || answer !== null;
+  const activeOptionId =
+    mode === "review"
+      ? (answer?.selectedOptionIds[0] ?? null)
+      : (answer?.selectedOptionIds[0] ?? selectedOptionId);
   const correctOptionIds = answer?.correctOptionIds ?? [];
 
   function handleSubmit() {
@@ -36,57 +40,43 @@ export function SingleChoiceQuestion({
 
   return (
     <View style={styles.container}>
-      {question.promptText !== null ? (
-        <AppText>{question.promptText}</AppText>
-      ) : null}
-
-      {question.options.map((option) => {
-        const selected = activeOptionId === option.id;
-        const correct = locked && correctOptionIds.includes(option.id);
-        const wrong = locked && selected && !correct;
-        const mark = correct ? "✓" : wrong ? "✗" : null;
-
-        return (
-          <Pressable
-            key={option.id}
-            accessibilityRole="radio"
-            accessibilityState={{ selected, disabled: locked }}
-            disabled={locked}
-            onPress={() => setSelectedOptionId(option.id)}
-            style={[
-              styles.option,
-              selected && styles.selected,
-              correct && styles.correct,
-              wrong && styles.wrong,
-            ]}
-          >
-            <AppText>{option.label}</AppText>
-            {mark ? <AppText style={styles.mark}>{mark}</AppText> : null}
-          </Pressable>
-        );
-      })}
-
-      {errorMessage ? <AppText>{errorMessage}</AppText> : null}
-
-      {locked ? (
-        <View style={styles.result}>
-          <AppText>
-            {answer.isCorrect === null
-              ? "Not graded"
-              : answer.isCorrect
-                ? "Correct"
-                : "Incorrect"}
+      <View style={styles.question}>
+        {question.promptText !== null ? (
+          <AppText style={questionStyles.prompt}>
+            {question.promptText}
           </AppText>
-          <AppText>Score: {answer.scoreAwarded ?? 0}</AppText>
-          <AppText>
-            Correct answer:{" "}
-            {question.options
-              .filter((option) => correctOptionIds.includes(option.id))
-              .map((option) => option.label)
-              .join(", ")}
-          </AppText>
-        </View>
-      ) : (
+        ) : null}
+
+        {question.options.map((option) => {
+          const selected = activeOptionId === option.id;
+          const correct = locked && correctOptionIds.includes(option.id);
+          const wrong = locked && selected && !correct;
+          const mark = correct ? "✓" : wrong ? "✗" : null;
+
+          return (
+            <Pressable
+              key={option.id}
+              accessibilityRole="radio"
+              accessibilityState={{ selected, disabled: locked }}
+              disabled={locked}
+              onPress={() => setSelectedOptionId(option.id)}
+              style={[
+                styles.option,
+                selected && styles.selected,
+                correct && styles.correct,
+                wrong && styles.wrong,
+              ]}
+            >
+              <AppText>{option.label}</AppText>
+              {mark ? <AppText style={styles.mark}>{mark}</AppText> : null}
+            </Pressable>
+          );
+        })}
+
+        {errorMessage ? <AppText>{errorMessage}</AppText> : null}
+      </View>
+
+      {locked ? null : (
         <AppButton
           title="Submit"
           onPress={handleSubmit}
@@ -100,7 +90,15 @@ export function SingleChoiceQuestion({
 const styles = StyleSheet.create({
   container: {
     width: "100%",
+    flexGrow: 1,
     alignItems: "center",
+    gap: 12,
+  },
+  question: {
+    width: "100%",
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
     gap: 12,
   },
   option: {
@@ -120,10 +118,6 @@ const styles = StyleSheet.create({
   correct: {
     borderColor: "#15803d",
     backgroundColor: "#DCFCE7",
-  },
-  result: {
-    gap: 8,
-    alignItems: "center",
   },
   wrong: {
     borderColor: "#b91c1c",

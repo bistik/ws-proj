@@ -94,6 +94,7 @@ type EarnedBadge = {
 type Progress = {
   worksheetId: string;
   title: string;
+  status: string | null;
   totalScore: number;
   maxScore: number;
   correctCount: number;
@@ -574,6 +575,7 @@ describe("learner progress", () => {
     expect(body).toEqual({
       worksheetId: worksheet.id,
       title: "Algebra 1",
+      status: "in_progress",
       totalScore: 0,
       maxScore: 5,
       correctCount: 0,
@@ -610,6 +612,56 @@ describe("learner progress", () => {
         },
       ],
     });
+  });
+
+  test("returns a null status before a submission starts", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Draft worksheet");
+    await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
+
+    const res = await getProgress(learner.token, worksheet.id);
+    expect(res.status).toBe(200);
+    const body = await res.json<Progress>();
+
+    expect(body.status).toBeNull();
+    expect(body.answeredCount).toBe(0);
+  });
+
+  test("reopens the submission when a question is added after completion", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Finished worksheet");
+    const first = await createShortText(
+      owner.token,
+      worksheet.id,
+      1,
+      "Paris",
+      1,
+    );
+    const submission = await startSubmission(learner.token, worksheet.id);
+    await submitWorksheet(learner.token, worksheet.id, submission.id, [
+      {
+        questionId: first.id,
+        answers: [{ slotId: slotId(first, 1), answerText: "Paris" }],
+      },
+    ]);
+    const added = await createShortText(
+      owner.token,
+      worksheet.id,
+      2,
+      "Rome",
+      1,
+    );
+
+    const res = await getProgress(learner.token, worksheet.id);
+    expect(res.status).toBe(200);
+    const body = await res.json<Progress>();
+
+    expect(body.status).toBe("in_progress");
+    expect(body.answeredCount).toBe(1);
+    expect(body.questionCount).toBe(2);
+    expect(findQuestion(body, added.id).answer).toBeNull();
   });
 
   test("returns answers and grades for answered questions only", async () => {
@@ -1086,6 +1138,7 @@ describe("learner progress", () => {
       [
         "worksheetId",
         "title",
+        "status",
         "totalScore",
         "maxScore",
         "correctCount",
@@ -1205,6 +1258,7 @@ describe("learner progress", () => {
     for (const key of [
       "worksheetId",
       "title",
+      "status",
       "totalScore",
       "maxScore",
       "correctCount",

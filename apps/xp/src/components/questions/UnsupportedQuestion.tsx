@@ -1,4 +1,5 @@
 import { AppText } from "@/components/AppText";
+import { questionStyles } from "@/components/questions/questionStyles";
 import { ProgressQuestion, QuestionType } from "@/types/api";
 import { StyleSheet, View } from "react-native";
 
@@ -19,7 +20,7 @@ export function UnsupportedQuestion({ question }: UnsupportedQuestionProps) {
   return (
     <View style={styles.container}>
       {question.promptText !== null ? (
-        <AppText>{question.promptText}</AppText>
+        <AppText style={questionStyles.prompt}>{question.promptText}</AppText>
       ) : null}
       <AppText>{label} questions are not supported yet.</AppText>
     </View>
@@ -29,7 +30,9 @@ export function UnsupportedQuestion({ question }: UnsupportedQuestionProps) {
 const styles = StyleSheet.create({
   container: {
     width: "100%",
+    flexGrow: 1,
     alignItems: "center",
+    justifyContent: "center",
     gap: 12,
   },
 });
