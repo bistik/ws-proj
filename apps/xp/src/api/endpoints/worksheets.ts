@@ -1,5 +1,5 @@
-import { apiClient, ApiError } from "@/api/client";
-import { AnswerResponse, WorksheetProgress } from "@/types/api";
+import { apiClient } from "@/api/client";
+import { WorksheetProgress } from "@/types/api";
 
 export const WorksheetsApi = {
   getProgress: async (worksheetId: string) =>

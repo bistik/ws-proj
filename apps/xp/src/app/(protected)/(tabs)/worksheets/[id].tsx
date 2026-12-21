@@ -1,16 +1,14 @@
 import { ApiError } from "@/api/client";
 import { AppText } from "@/components/AppText";
-import { MultipleChoiceQuestion } from "@/components/questions/MultipleChoiceQuestion";
-import { MultiTextQuestion } from "@/components/questions/MultiTextQuestion";
 import { questionStyles } from "@/components/questions/questionStyles";
-import { ShortTextQuestion } from "@/components/questions/ShortTextQuestion";
 import { SingleChoiceQuestion } from "@/components/questions/SingleChoiceQuestion";
+import { UnsupportedQuestion } from "@/components/questions/UnsupportedQuestion";
 import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
 import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
-import { AnswerInput } from "@/types/api";
+import { AnswerInput, ProgressQuestion } from "@/types/api";
 import { useLocalSearchParams } from "expo-router";
 import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -39,11 +37,29 @@ export default function IdScreen() {
             (error.message === "Question already answered" ||
               error.message === "Submission is not in_progress")
           ) {
-            refetch();
+            void refetch().then(
+              () => answerQuestion.reset(),
+              () => answerQuestion.reset(),
+            );
           }
         },
       },
     );
+  }
+
+  function renderReviewQuestion(question: ProgressQuestion) {
+    switch (question.questionType) {
+      case "single_choice":
+        return (
+          <SingleChoiceQuestion
+            key={question.id}
+            question={question}
+            mode="review"
+          />
+        );
+      default:
+        return <UnsupportedQuestion key={question.id} question={question} />;
+    }
   }
 
   if (isPending) {
@@ -68,32 +84,31 @@ export default function IdScreen() {
   const mode: QuestionMode = currentQuestion ? "answer" : "review";
 
   if (mode === "answer" && currentQuestion) {
-    switch (currentQuestion.questionType) {
-      case "multiple_choice":
-        return <MultipleChoiceQuestion question={currentQuestion.promptText} />;
-      case "single_choice":
-        return (
-          <SafeAreaView style={questionStyles.screen}>
-            <ScrollView contentContainerStyle={questionStyles.container}>
-              <SingleChoiceQuestion
-                question={currentQuestion}
-                isPending={answerQuestion.isPending}
-                errorMessage={answerQuestion.error?.message}
-                onSubmit={(optionIds) =>
-                  handleSubmit(currentQuestion.id, { optionIds })
-                }
-                mode="answer"
-              />
-            </ScrollView>
-          </SafeAreaView>
-        );
-      case "multi_text":
-        return <MultiTextQuestion question={currentQuestion.promptText} />;
-      case "short_text":
-        return <ShortTextQuestion question={currentQuestion.promptText} />;
-      default:
-        return <EmptyView message="Unsupported question type" />;
+    if (currentQuestion.questionType !== "single_choice") {
+      return (
+        <SafeAreaView style={questionStyles.screen}>
+          <ScrollView contentContainerStyle={questionStyles.container}>
+            <UnsupportedQuestion question={currentQuestion} />
+          </ScrollView>
+        </SafeAreaView>
+      );
     }
+    return (
+      <SafeAreaView style={questionStyles.screen}>
+        <ScrollView contentContainerStyle={questionStyles.container}>
+          <SingleChoiceQuestion
+            key={currentQuestion.id}
+            question={currentQuestion}
+            isPending={answerQuestion.isPending}
+            errorMessage={answerQuestion.error?.message}
+            onSubmit={(optionIds) =>
+              handleSubmit(currentQuestion.id, { optionIds })
+            }
+            mode="answer"
+          />
+        </ScrollView>
+      </SafeAreaView>
+    );
   }
   if (mode === "review") {
     return (
@@ -102,13 +117,7 @@ export default function IdScreen() {
           <AppText>
             Score: {worksheet.totalScore} / {worksheet.maxScore}
           </AppText>
-          {worksheet.questions.map((question) => (
-            <SingleChoiceQuestion
-              key={question.id}
-              question={question}
-              mode="review"
-            />
-          ))}
+          {worksheet.questions.map(renderReviewQuestion)}
         </ScrollView>
       </SafeAreaView>
     );

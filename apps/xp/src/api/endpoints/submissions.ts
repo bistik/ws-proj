@@ -1,5 +1,5 @@
 import { AnswerResponse } from "@/types/api";
-import { apiClient, ApiError } from "@/api/client";
+import { apiClient } from "@/api/client";
 
 export const SubmissionsApi = {
   answerQuestion: async (
