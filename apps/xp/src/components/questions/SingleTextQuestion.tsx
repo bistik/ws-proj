@@ -41,12 +41,6 @@ export function SingleTextQuestion({
   const shownAnswer = locked
     ? (savedAnswer?.answerText ?? answerText)
     : answerText;
-  const gradeLabel =
-    savedAnswer?.isSlotCorrect === true
-      ? "Correct"
-      : savedAnswer?.isSlotCorrect === false
-        ? "Incorrect"
-        : null;
 
   function handleSubmit() {
     if (locked || !slot || !onSubmit || answerText.trim().length === 0) {
@@ -63,8 +57,9 @@ export function SingleTextQuestion({
 
         <AppTextField
           label={slot?.slotLabel ?? undefined}
+          containerStyle={styles.fieldContainer}
           style={[
-            styles.halfWidth,
+            styles.input,
             correct && styles.correct,
             wrong && styles.wrong,
           ]}
@@ -73,8 +68,7 @@ export function SingleTextQuestion({
           editable={!locked}
         />
 
-        {locked && gradeLabel ? <AppText>{gradeLabel}</AppText> : null}
-        {locked && expectedAnswer ? (
+        {locked && wrong && expectedAnswer ? (
           <AppText>{`Correct answer: ${expectedAnswer}`}</AppText>
         ) : null}
 
@@ -92,6 +86,14 @@ export function SingleTextQuestion({
 }
 
 const styles = StyleSheet.create({
+  fieldContainer: {
+    width: "50%",
+    alignItems: "center",
+  },
+  input: {
+    width: "100%",
+    textAlign: "center",
+  },
   correct: {
     borderColor: "#15803d",
     backgroundColor: "#DCFCE7",
@@ -99,8 +101,5 @@ const styles = StyleSheet.create({
   wrong: {
     borderColor: "#b91c1c",
     backgroundColor: "#FEE2E2",
-  },
-  halfWidth: {
-    width: "50%",
   },
 });

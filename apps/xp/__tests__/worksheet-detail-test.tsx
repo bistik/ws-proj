@@ -361,8 +361,8 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Because")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.getByText("Correct")).toBeTruthy();
-    expect(screen.getByText("Correct answer: Because")).toBeTruthy();
+    expect(screen.queryByText("Correct")).toBeNull();
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
     expect(screen.queryByText("Submit")).toBeNull();
   });
 
@@ -401,14 +401,15 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Correct")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.getByText("Correct")).toBeTruthy();
-    expect(screen.getByText("Correct answer: Expected")).toBeTruthy();
+    expect(screen.queryByText("Correct")).toBeNull();
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
     expect(screen.getByDisplayValue("Wrong")).toHaveStyle({
       backgroundColor: "#FEE2E2",
     });
-    expect(screen.getByText("Incorrect")).toBeTruthy();
+    expect(screen.queryByText("Incorrect")).toBeNull();
+    expect(screen.getByText("Correct answer: Expected")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Next"));
     const pendingInput = screen.getByDisplayValue("Pending");
@@ -416,6 +417,7 @@ describe("Worksheet detail", () => {
     expect(pendingInput).not.toHaveStyle({ backgroundColor: "#FEE2E2" });
     expect(screen.queryByText("Correct")).toBeNull();
     expect(screen.queryByText("Incorrect")).toBeNull();
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
   });
 
   test("shows only the first question in review mode", async () => {
