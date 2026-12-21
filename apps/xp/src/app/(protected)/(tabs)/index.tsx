@@ -1,8 +1,10 @@
-import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
-import { ListEmptyComponent } from "@/components/ListEmptyComponent";
+import { EmptyView } from "@/components/status/EmptyView";
+import { ErrorView } from "@/components/status/ErrorView";
+import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { Link } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Index() {
@@ -15,29 +17,21 @@ export default function Index() {
   } = useLatestTrackAssignment();
 
   if (isPending) {
-    return (
-      <SafeAreaView style={[styles.screen, styles.centered]}>
-        <ActivityIndicator testID="home-loading-indicator" size="large" />
-      </SafeAreaView>
-    );
+    return <LoadingView testId="home-loading-indicator" />;
   }
 
   if (isError) {
     return (
-      <SafeAreaView style={[styles.screen, styles.centered]}>
-        <AppText>Failed to load track outline</AppText>
-        <AppText>{error.message}</AppText>
-        <AppButton title="Retry" onPress={() => refetch()} />
-      </SafeAreaView>
+      <ErrorView
+        message="Failed to load track outline"
+        error={error}
+        onRetry={() => refetch()}
+      />
     );
   }
 
   if (!trackOutline) {
-    return (
-      <SafeAreaView style={[styles.screen, styles.centered]}>
-        <ListEmptyComponent />
-      </SafeAreaView>
-    );
+    return <EmptyView message="No track assignment yet" />;
   }
 
   return (
@@ -51,11 +45,25 @@ export default function Index() {
             <View key={unit.id} style={styles.unit}>
               <AppText style={styles.unitTitle}>{unit.title}</AppText>
               {unit.worksheets.map((worksheet) => (
-                <View key={worksheet.id} style={styles.worksheetRow}>
-                  <AppText style={styles.worksheetTitle}>
-                    {worksheet.title}
-                  </AppText>
-                </View>
+                <Link
+                  key={worksheet.id}
+                  href={{
+                    pathname: "/worksheets/[id]",
+                    params: { id: worksheet.id },
+                  }}
+                  asChild
+                >
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.worksheetRow,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <AppText style={styles.worksheetTitle}>
+                      {worksheet.title}
+                    </AppText>
+                  </Pressable>
+                </Link>
               ))}
             </View>
           ))
@@ -94,8 +102,13 @@ const styles = StyleSheet.create({
   },
   worksheetRow: {
     paddingLeft: 16,
+    paddingVertical: 4,
   },
   worksheetTitle: {
+    color: "blue",
     fontSize: 16,
+  },
+  pressed: {
+    opacity: 0.6,
   },
 });

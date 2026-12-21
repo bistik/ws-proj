@@ -290,11 +290,7 @@ function slotId(question: Question, slotIndex: number) {
 // Start one submission as the learner.
 async function startSubmission(token: string, worksheetId: string) {
   const res = await app.request(
-    authRequest(
-      `/api/v1/worksheets/${worksheetId}/submissions`,
-      "POST",
-      token,
-    ),
+    authRequest(`/api/v1/worksheets/${worksheetId}/submissions`, "POST", token),
     undefined,
     env,
   );
@@ -991,17 +987,9 @@ describe("learner progress", () => {
       3,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
-    await saveAnswer(
-      learner.token,
-      worksheet.id,
-      submission.id,
-      answered.id,
-      {
-        answers: [
-          { slotId: slotId(answered, 1), answerText: "Answered" },
-        ],
-      },
-    );
+    await saveAnswer(learner.token, worksheet.id, submission.id, answered.id, {
+      answers: [{ slotId: slotId(answered, 1), answerText: "Answered" }],
+    });
     await deleteQuestion(owner.token, worksheet.id, answered.id);
     await deleteQuestion(owner.token, worksheet.id, untouched.id);
 
@@ -1126,9 +1114,7 @@ describe("learner progress", () => {
     for (const option of choiceView.options) {
       expect(Object.keys(option).sort()).toEqual(["id", "label", "position"]);
     }
-    expect(
-      Object.keys(choiceView.answer ?? {}).sort(),
-    ).toEqual(
+    expect(Object.keys(choiceView.answer ?? {}).sort()).toEqual(
       [
         "selectedOptionIds",
         "answers",
@@ -1172,9 +1158,9 @@ describe("learner progress", () => {
       "questionOptionId",
       "questionAnswerSlotId",
     ];
-    expect([...collectKeys(body)].filter((key) => forbidden.includes(key))).toEqual(
-      [],
-    );
+    expect(
+      [...collectKeys(body)].filter((key) => forbidden.includes(key)),
+    ).toEqual([]);
   });
 
   test("documents the progress path and schemas in OpenAPI", async () => {
@@ -1190,7 +1176,7 @@ describe("learner progress", () => {
     expect(path).toBeDefined();
     expect(Object.keys(path ?? {})).toEqual(["get"]);
     const operation = path?.get;
-    expect(operation?.tags).toEqual(["submissions"]);
+    expect(operation?.tags).toEqual(["worksheets"]);
     expect(operation?.security).toEqual(
       expect.arrayContaining([{ bearerAuth: [] }, { cookieAuth: [] }]),
     );
@@ -1210,7 +1196,10 @@ describe("learner progress", () => {
       responseSchemaRef,
       "worksheetId",
     );
-    expect(responseSchema, "the progress response schema must exist").toBeDefined();
+    expect(
+      responseSchema,
+      "the progress response schema must exist",
+    ).toBeDefined();
 
     const topProperties = responseSchema?.properties ?? {};
     for (const key of [

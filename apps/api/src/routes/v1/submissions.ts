@@ -51,10 +51,7 @@ import {
   type SubmissionStatus,
   type ViewQuestionJson,
 } from "../../schemas/v1/submission";
-import {
-  ProgressSchema,
-  type ProgressJson,
-} from "../../schemas/v1/progress";
+import { ProgressSchema, type ProgressJson } from "../../schemas/v1/progress";
 import { gradeQuestion } from "../../utils/grade";
 
 const submissions = new OpenAPIHono<Env>();
@@ -128,21 +125,18 @@ async function loadResultView(
   row: WorksheetSubmissionRow,
 ): Promise<ResultViewJson> {
   const questionSubmissions = await listQuestionSubmissions(db, row.id);
-  const submissionIds = questionSubmissions.map(
-    (submission) => submission.id,
-  );
+  const submissionIds = questionSubmissions.map((submission) => submission.id);
 
-  const [optionRows, answerRows, questionRows, totalScore] =
-    await Promise.all([
-      listSubmissionOptionRows(db, submissionIds),
-      listSubmissionAnswerRows(db, submissionIds),
-      listViewQuestions(
-        db,
-        worksheetId,
-        questionSubmissions.map((submission) => submission.questionId),
-      ),
-      sumScoreAwarded(db, row.id),
-    ]);
+  const [optionRows, answerRows, questionRows, totalScore] = await Promise.all([
+    listSubmissionOptionRows(db, submissionIds),
+    listSubmissionAnswerRows(db, submissionIds),
+    listViewQuestions(
+      db,
+      worksheetId,
+      questionSubmissions.map((submission) => submission.questionId),
+    ),
+    sumScoreAwarded(db, row.id),
+  ]);
 
   const optionsBySubmission = groupBy(
     optionRows,
@@ -153,20 +147,19 @@ async function loadResultView(
     (answer: SubmissionAnswerRow) => answer.questionSubmissionId,
   );
   const submissionByQuestion = new Map(
-    questionSubmissions.map((submission) => [
-      submission.questionId,
-      submission,
-    ] as const),
+    questionSubmissions.map(
+      (submission) => [submission.questionId, submission] as const,
+    ),
   );
 
   // A question appears when it is active or holds a submission row.
   const questions: ViewQuestionJson[] = questionRows.map((question) => {
     const submission = submissionByQuestion.get(question.id);
     const options = submission
-      ? optionsBySubmission.get(submission.id) ?? []
+      ? (optionsBySubmission.get(submission.id) ?? [])
       : [];
     const answers = submission
-      ? answersBySubmission.get(submission.id) ?? []
+      ? (answersBySubmission.get(submission.id) ?? [])
       : [];
     return {
       questionId: question.id,
@@ -272,7 +265,8 @@ async function loadProgressView(
     return {
       id: row.id,
       position: row.position,
-      questionType: row.questionType as ProgressJson["questions"][number]["questionType"],
+      questionType:
+        row.questionType as ProgressJson["questions"][number]["questionType"],
       promptText: row.promptText,
       promptImageUrl: row.promptImageUrl,
       points: row.points,
@@ -316,7 +310,7 @@ async function loadProgressView(
 const getProgressRoute = createRoute({
   method: "get",
   path: "/worksheets/{worksheetId}/progress",
-  tags: ["submissions"],
+  tags: ["worksheets"],
   summary: "Return the learner progress view of one worksheet",
   description:
     "Returns the questions in position order, the answers and grades " +
@@ -428,9 +422,7 @@ function validateTextAnswer(
 
 // Is the given question type a choice type?
 function isChoiceType(questionType: string) {
-  return (
-    questionType === "single_choice" || questionType === "multiple_choice"
-  );
+  return questionType === "single_choice" || questionType === "multiple_choice";
 }
 
 const startSubmissionRoute = createRoute({
@@ -492,7 +484,10 @@ const listSubmissionsRoute = createRoute({
     "worksheet, so one user holds at most one row. Each row holds the " +
     "submitter name.",
   security,
-  request: { params: WorksheetIdParamsSchema, query: SubmissionListQuerySchema },
+  request: {
+    params: WorksheetIdParamsSchema,
+    query: SubmissionListQuerySchema,
+  },
   responses: {
     200: {
       description: "One page of submissions.",
@@ -679,7 +674,7 @@ submissions.openapi(answerRoute, async (c) => {
   }
 
   const isChoice = isChoiceType(questionRow.questionType);
-  if (isChoice !== ("optionIds" in input)) {
+  if (isChoice !== "optionIds" in input) {
     throw wrongKeys();
   }
 
@@ -711,10 +706,7 @@ submissions.openapi(answerRoute, async (c) => {
     });
   } else {
     const slots = await listQuestionAnswerSlots(db, questionId);
-    validateTextAnswer(
-      requestAnswers,
-      new Set(slots.map((slot) => slot.id)),
-    );
+    validateTextAnswer(requestAnswers, new Set(slots.map((slot) => slot.id)));
     grade = gradeQuestion({
       questionType: questionRow.questionType,
       points: questionRow.points,
@@ -728,10 +720,12 @@ submissions.openapi(answerRoute, async (c) => {
     });
     gradedAnswers = withSlotGrades(
       requestAnswers,
-      new Map(grade.slotGrades.map((slotGrade) => [
-        slotGrade.slotId,
-        slotGrade.isSlotCorrect,
-      ])),
+      new Map(
+        grade.slotGrades.map((slotGrade) => [
+          slotGrade.slotId,
+          slotGrade.isSlotCorrect,
+        ]),
+      ),
     );
   }
 
