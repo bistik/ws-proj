@@ -1290,6 +1290,37 @@ describe("learner answer", () => {
     expect(afterSecond?.gradedAt).toBeNull();
   });
 
+  test("reopens a finished submission when a question is added", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Extended sheet");
+    const first = await createShortText(owner.token, worksheet.id, 1, "A", 1);
+
+    const firstRes = await postAnswer(learner.token, worksheet.id, first.id, {
+      answers: [{ slotId: slotId(first, 1), answerText: "A" }],
+    });
+    expect(firstRes.status).toBe(201);
+    const closed = await findHeader(worksheet.id, learner.userId);
+    expect(closed?.status).toBe("graded");
+    expect(closed?.submittedAt).not.toBeNull();
+    expect(closed?.gradedAt).not.toBeNull();
+
+    const added = await createShortText(owner.token, worksheet.id, 2, "B", 1);
+    const reopened = await findHeader(worksheet.id, learner.userId);
+    expect(reopened?.status).toBe("in_progress");
+    expect(reopened?.submittedAt).toBeNull();
+    expect(reopened?.gradedAt).toBeNull();
+
+    const addedRes = await postAnswer(learner.token, worksheet.id, added.id, {
+      answers: [{ slotId: slotId(added, 1), answerText: "B" }],
+    });
+    expect(addedRes.status).toBe(201);
+    const finished = await findHeader(worksheet.id, learner.userId);
+    expect(finished?.status).toBe("graded");
+    expect(finished?.submittedAt).not.toBeNull();
+    expect(finished?.gradedAt).not.toBeNull();
+  });
+
   test("answers 409 when the submission is not in progress", async () => {
     const owner = await signUp();
     const learner = await signUp();

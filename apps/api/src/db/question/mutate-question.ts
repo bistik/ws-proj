@@ -17,7 +17,12 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
-import { question, questionAnswerSlot, questionOption } from "../schema";
+import {
+  question,
+  questionAnswerSlot,
+  questionOption,
+  worksheetSubmission,
+} from "../schema";
 import { buildCompletionUpdate } from "../submission/mutate-submission";
 import type { QuestionRow } from "./get-question";
 
@@ -48,9 +53,9 @@ export type InsertQuestionInput = {
 };
 
 // Insert one question with its options and answer slots in one D1
-// batch. D1 runs a batch as one implicit transaction, so the three
-// writes commit together or not at all. A question never stays in the
-// database without its options or answer slots.
+// batch. The batch also reopens finished submissions of the worksheet,
+// so learners can answer the new question. A question never stays in
+// the database without its options or answer slots.
 export async function insertQuestion(
   db: Db,
   input: InsertQuestionInput,
@@ -102,6 +107,26 @@ export async function insertQuestion(
       ),
     );
   }
+
+  // A new active question reopens the finished submissions of the
+  // worksheet. The completion update closes them again after the last
+  // answer.
+  statements.push(
+    db
+      .update(worksheetSubmission)
+      .set({
+        status: "in_progress",
+        submittedAt: null,
+        gradedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(worksheetSubmission.worksheetId, input.worksheetId),
+          sql`${worksheetSubmission.status} in ('submitted', 'graded')`,
+        ),
+      ),
+  );
 
   const [questionRows] = await db.batch(statements);
   const [row] = questionRows;

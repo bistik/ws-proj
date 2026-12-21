@@ -117,6 +117,11 @@ export const ProgressSchema = z
       .string()
       .openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
     title: z.string().openapi({ example: "Algebra 1" }),
+    // The status of the learner submission. Null when no submission exists.
+    status: z
+      .enum(["in_progress", "submitted", "graded"])
+      .nullable()
+      .openapi({ example: "in_progress" }),
     totalScore: z.number().openapi({ example: 2 }),
     maxScore: z.number().openapi({ example: 5 }),
     correctCount: z.number().int().min(0).openapi({ example: 1 }),

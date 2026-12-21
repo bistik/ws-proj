@@ -287,6 +287,7 @@ async function loadProgressView(
   return {
     worksheetId,
     title,
+    status: (submission?.status ?? null) as ProgressJson["status"],
     totalScore: totalScore ?? 0,
     maxScore: questionRows.reduce((sum, row) => sum + row.points, 0),
     correctCount: questionRows.filter(
