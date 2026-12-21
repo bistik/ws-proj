@@ -361,7 +361,7 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Because")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.queryByText("Correct")).toBeNull();
+    expect(screen.getByText("Correct")).toBeTruthy();
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
     expect(screen.queryByText("Submit")).toBeNull();
   });
@@ -401,14 +401,14 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Correct")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.queryByText("Correct")).toBeNull();
+    expect(screen.getByText("Correct")).toBeTruthy();
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
     expect(screen.getByDisplayValue("Wrong")).toHaveStyle({
       backgroundColor: "#FEE2E2",
     });
-    expect(screen.queryByText("Incorrect")).toBeNull();
+    expect(screen.getByText("Incorrect")).toBeTruthy();
     expect(screen.getByText("Correct answer: Expected")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Next"));

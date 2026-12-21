@@ -41,6 +41,13 @@ export function SingleTextQuestion({
   const shownAnswer = locked
     ? (savedAnswer?.answerText ?? answerText)
     : answerText;
+  const gradeLabel = locked
+    ? savedAnswer?.isSlotCorrect === true
+      ? "Correct"
+      : savedAnswer?.isSlotCorrect === false
+        ? "Incorrect"
+        : null
+    : null;
 
   function handleSubmit() {
     if (locked || !slot || !onSubmit || answerText.trim().length === 0) {
@@ -67,6 +74,8 @@ export function SingleTextQuestion({
           onChangeText={setAnswerText}
           editable={!locked}
         />
+
+        {gradeLabel ? <AppText>{gradeLabel}</AppText> : null}
 
         {locked && wrong && expectedAnswer ? (
           <AppText>{`Correct answer: ${expectedAnswer}`}</AppText>
