@@ -1,4 +1,5 @@
 import { ApiError } from "@/api/client";
+import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
 import { questionStyles } from "@/components/questions/questionStyles";
 import { SingleChoiceQuestion } from "@/components/questions/SingleChoiceQuestion";
@@ -10,6 +11,7 @@ import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
 import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
 import { AnswerInput, ProgressQuestion } from "@/types/api";
 import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -25,6 +27,7 @@ export default function IdScreen() {
     refetch,
   } = useWorksheetProgress(id);
   const answerQuestion = useAnswerQuestion(id);
+  const [reviewIndex, setReviewIndex] = useState(0);
 
   function handleSubmit(questionId: string, input: AnswerInput) {
     answerQuestion.mutate(
@@ -111,13 +114,25 @@ export default function IdScreen() {
     );
   }
   if (mode === "review") {
+    const questions = [...worksheet.questions].sort(
+      (a, b) => a.position - b.position,
+    );
+    const currentIndex = Math.min(reviewIndex, questions.length - 1);
+    const reviewQuestion = questions[currentIndex];
+    const isLast = currentIndex === questions.length - 1;
+
     return (
       <SafeAreaView style={questionStyles.screen}>
         <ScrollView contentContainerStyle={questionStyles.container}>
           <AppText>
             Score: {worksheet.totalScore} / {worksheet.maxScore}
           </AppText>
-          {worksheet.questions.map(renderReviewQuestion)}
+          {reviewQuestion ? renderReviewQuestion(reviewQuestion) : null}
+          <AppButton
+            title="Next"
+            disabled={isLast}
+            onPress={() => setReviewIndex(currentIndex + 1)}
+          />
         </ScrollView>
       </SafeAreaView>
     );

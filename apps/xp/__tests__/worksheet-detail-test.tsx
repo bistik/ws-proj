@@ -270,6 +270,9 @@ describe("Worksheet detail", () => {
 
     expect(screen.getByText("Correct")).toBeTruthy();
     expect(screen.getAllByText(/Correct answer:/)).toHaveLength(1);
+
+    await fireEvent.press(screen.getByText("Next"));
+
     expect(
       screen.getByText("Short text questions are not supported yet."),
     ).toBeTruthy();
