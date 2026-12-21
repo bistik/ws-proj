@@ -4,7 +4,13 @@ import type {
   ProgressQuestion,
   WorksheetProgress,
 } from "@/types/api";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 
 let mockProgressResult: {
   data: WorksheetProgress;
@@ -14,12 +20,22 @@ let mockProgressResult: {
   refetch: jest.Mock;
 };
 let mockMutationError: Error | null = null;
+let mockFocusEffect: (() => void) | undefined;
 
 const mockMutate = jest.fn();
 const mockReset = jest.fn();
+const mockReplace = jest.fn();
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: "worksheet-1" }),
+  useFocusEffect: (effect: () => void) => {
+    const { useEffect } = require("react") as typeof import("react");
+    mockFocusEffect = effect;
+    useEffect(effect, [effect]);
+  },
+  router: {
+    replace: (...args: unknown[]) => mockReplace(...args),
+  },
 }));
 
 jest.mock("@/api/client", () => ({
@@ -124,6 +140,8 @@ describe("Worksheet detail", () => {
   beforeEach(() => {
     mockMutate.mockReset();
     mockReset.mockReset();
+    mockReplace.mockReset();
+    mockFocusEffect = undefined;
     mockMutationError = null;
   });
 
@@ -268,11 +286,14 @@ describe("Worksheet detail", () => {
 
     await render(<IdScreen />);
 
-    expect(screen.getByText("Correct")).toBeTruthy();
-    expect(screen.getAllByText(/Correct answer:/)).toHaveLength(1);
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.queryByText("Correct")).toBeNull();
+    expect(screen.queryByText(/Score:/)).toBeNull();
+    expect(screen.queryByText(/Correct answer:/)).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
 
+    expect(screen.getByText("2 of 2")).toBeTruthy();
     expect(
       screen.getByText("Short text questions are not supported yet."),
     ).toBeTruthy();
@@ -291,7 +312,35 @@ describe("Worksheet detail", () => {
     await render(<IdScreen />);
 
     expect(screen.getByText("First prompt")).toBeTruthy();
+    expect(screen.getByText("1 of 2")).toBeTruthy();
     expect(screen.queryByText("Second prompt")).toBeNull();
+  });
+
+  test("resets the review position when the screen gains focus", async () => {
+    const firstQuestion = makeAnsweredQuestion({
+      id: "question-1",
+      position: 1,
+      promptText: "First prompt",
+    });
+    const secondQuestion = makeAnsweredQuestion({
+      id: "question-2",
+      position: 2,
+      promptText: "Second prompt",
+      options: [{ id: "option-b", label: "B", position: 1 }],
+    });
+    mockWorksheet(makeReviewedWorksheet([firstQuestion, secondQuestion]));
+
+    await render(<IdScreen />);
+
+    await fireEvent.press(screen.getByText("Next"));
+    expect(screen.getByText("2 of 2")).toBeTruthy();
+
+    await act(async () => {
+      mockFocusEffect?.();
+    });
+
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByText("First prompt")).toBeTruthy();
   });
 
   test("shows the next question in position order when Next is pressed", async () => {
@@ -311,11 +360,13 @@ describe("Worksheet detail", () => {
     await render(<IdScreen />);
 
     expect(screen.getByText("First prompt")).toBeTruthy();
+    expect(screen.getByText("1 of 2")).toBeTruthy();
     expect(screen.queryByText("Second prompt")).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
 
     expect(screen.getByText("Second prompt")).toBeTruthy();
+    expect(screen.getByText("2 of 2")).toBeTruthy();
     expect(screen.queryByText("First prompt")).toBeNull();
   });
 
@@ -325,16 +376,89 @@ describe("Worksheet detail", () => {
 
     await render(<IdScreen />);
 
-    expect(screen.getByText("Next")).toBeTruthy();
+    expect(screen.getByText("Home")).toBeTruthy();
     expect(screen.queryByText("Submit")).toBeNull();
   });
 
-  test("disables Next on the last question", async () => {
+  test("shows Home on the last question and navigates home", async () => {
     const question = makeAnsweredQuestion({ promptText: "Only prompt" });
     mockWorksheet(makeReviewedWorksheet([question]));
 
     await render(<IdScreen />);
 
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.queryByText("Next")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Home" }));
+
+    expect(mockReplace).toHaveBeenCalledWith("/");
+  });
+
+  test("shows answer mode for a question added after completion", async () => {
+    const answered = makeAnsweredQuestion({
+      id: "question-1",
+      position: 1,
+      promptText: "Old prompt",
+    });
+    const added = makeQuestion({
+      id: "question-2",
+      position: 2,
+      promptText: "New prompt",
+      options: [{ id: "option-b", label: "B", position: 1 }],
+    });
+    mockWorksheet(
+      makeWorksheet([answered, added], {
+        status: "in_progress",
+        totalScore: 1,
+        maxScore: 2,
+        correctCount: 1,
+        answeredCount: 1,
+        questionCount: 2,
+      }),
+    );
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("New prompt")).toBeTruthy();
+    expect(screen.getByText("2 of 2")).toBeTruthy();
+    expect(screen.queryByText("Old prompt")).toBeNull();
+    expect(screen.getByText("Submit")).toBeTruthy();
+    expect(screen.queryByText("Not answered")).toBeNull();
+
+    await fireEvent.press(screen.getByText("B"));
+    await fireEvent.press(screen.getByText("Submit"));
+
+    expect(mockMutate).toHaveBeenCalledWith(
+      { questionId: "question-2", input: { optionIds: ["option-b"] } },
+      expect.any(Object),
+    );
+  });
+
+  test("switches to review mode after a not in progress 409", async () => {
+    const question = makeQuestion({
+      options: [{ id: "option-a", label: "A", position: 1 }],
+    });
+    mockWorksheet(
+      makeWorksheet([question]),
+      jest.fn(() => Promise.resolve()),
+    );
+    mockMutate.mockImplementation(
+      (
+        _variables: unknown,
+        options: { onError?: (error: Error) => void },
+      ) => {
+        options.onError?.(
+          new ApiError(409, "Submission is not in_progress"),
+        );
+      },
+    );
+
+    await render(<IdScreen />);
+
+    await fireEvent.press(screen.getByText("A"));
+    await fireEvent.press(screen.getByText("Submit"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Submit")).toBeNull();
+    });
+    expect(screen.getByText("Home")).toBeTruthy();
   });
 });

@@ -10,10 +10,18 @@ import { LoadingView } from "@/components/status/LoadingView";
 import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
 import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
 import { AnswerInput, ProgressQuestion } from "@/types/api";
-import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { ScrollView } from "react-native";
+import * as ExpoRouter from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { StyleSheet, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+// Fallback for test mocks that only expose the route helpers.
+const useFocusEffect =
+  ExpoRouter.useFocusEffect ??
+  ((effect: () => void) => {
+    useEffect(effect, [effect]);
+  });
 
 type QuestionMode = "answer" | "review";
 
@@ -28,22 +36,33 @@ export default function IdScreen() {
   } = useWorksheetProgress(id);
   const answerQuestion = useAnswerQuestion(id);
   const [reviewIndex, setReviewIndex] = useState(0);
+  const [closedForId, setClosedForId] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      setReviewIndex(0);
+      setClosedForId(null);
+    }, []),
+  );
 
   function handleSubmit(questionId: string, input: AnswerInput) {
     answerQuestion.mutate(
       { questionId, input },
       {
         onError: (error: Error) => {
-          if (
-            error instanceof ApiError &&
-            error.status === 409 &&
-            (error.message === "Question already answered" ||
-              error.message === "Submission is not in_progress")
-          ) {
-            void refetch().then(
-              () => answerQuestion.reset(),
-              () => answerQuestion.reset(),
-            );
+          if (error instanceof ApiError && error.status === 409) {
+            if (error.message === "Submission is not in_progress") {
+              setClosedForId(id);
+            }
+            if (
+              error.message === "Question already answered" ||
+              error.message === "Submission is not in_progress"
+            ) {
+              void refetch().then(
+                () => answerQuestion.reset(),
+                () => answerQuestion.reset(),
+              );
+            }
           }
         },
       },
@@ -83,14 +102,39 @@ export default function IdScreen() {
     return <EmptyView message="No worksheet loaded" />;
   }
 
-  const currentQuestion = worksheet.questions.find((q) => q.answer === null);
+  // A finished submission stays in review mode when the worksheet
+  // gets a new unanswered question after the submission closed.
+  const isSubmissionClosed =
+    closedForId === id ||
+    worksheet.status === "submitted" ||
+    worksheet.status === "graded";
+  const currentQuestion = isSubmissionClosed
+    ? undefined
+    : worksheet.questions.find((q) => q.answer === null);
   const mode: QuestionMode = currentQuestion ? "answer" : "review";
+  const orderedQuestions = [...worksheet.questions].sort(
+    (a, b) => a.position - b.position,
+  );
 
   if (mode === "answer" && currentQuestion) {
+    const currentIndex = Math.max(
+      orderedQuestions.findIndex((q) => q.id === currentQuestion.id),
+      0,
+    );
+    const position = (
+      <AppText style={styles.position}>
+        {currentIndex + 1} of {orderedQuestions.length}
+      </AppText>
+    );
+
     if (currentQuestion.questionType !== "single_choice") {
       return (
         <SafeAreaView style={questionStyles.screen}>
-          <ScrollView contentContainerStyle={questionStyles.container}>
+          {position}
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={questionStyles.container}
+          >
             <UnsupportedQuestion question={currentQuestion} />
           </ScrollView>
         </SafeAreaView>
@@ -98,7 +142,11 @@ export default function IdScreen() {
     }
     return (
       <SafeAreaView style={questionStyles.screen}>
-        <ScrollView contentContainerStyle={questionStyles.container}>
+        {position}
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={questionStyles.container}
+        >
           <SingleChoiceQuestion
             key={currentQuestion.id}
             question={currentQuestion}
@@ -114,27 +162,42 @@ export default function IdScreen() {
     );
   }
   if (mode === "review") {
-    const questions = [...worksheet.questions].sort(
-      (a, b) => a.position - b.position,
-    );
-    const currentIndex = Math.min(reviewIndex, questions.length - 1);
-    const reviewQuestion = questions[currentIndex];
-    const isLast = currentIndex === questions.length - 1;
+    const currentIndex = Math.min(reviewIndex, orderedQuestions.length - 1);
+    const reviewQuestion = orderedQuestions[currentIndex];
+    const isLast = currentIndex === orderedQuestions.length - 1;
 
     return (
       <SafeAreaView style={questionStyles.screen}>
-        <ScrollView contentContainerStyle={questionStyles.container}>
-          <AppText>
-            Score: {worksheet.totalScore} / {worksheet.maxScore}
-          </AppText>
+        <AppText style={styles.position}>
+          {currentIndex + 1} of {orderedQuestions.length}
+        </AppText>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={questionStyles.container}
+        >
           {reviewQuestion ? renderReviewQuestion(reviewQuestion) : null}
-          <AppButton
-            title="Next"
-            disabled={isLast}
-            onPress={() => setReviewIndex(currentIndex + 1)}
-          />
+          {isLast ? (
+            <AppButton title="Home" onPress={() => router.replace("/")} />
+          ) : (
+            <AppButton
+              title="Next"
+              onPress={() => setReviewIndex(currentIndex + 1)}
+            />
+          )}
         </ScrollView>
       </SafeAreaView>
     );
   }
 }
+
+const styles = StyleSheet.create({
+  position: {
+    paddingTop: 12,
+    textAlign: "center",
+    fontSize: 16,
+    color: "#6B7280",
+  },
+  scroll: {
+    flex: 1,
+  },
+});
