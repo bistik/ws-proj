@@ -1,0 +1,106 @@
+import { ProgressQuestion } from "@/types/api";
+import { AppText } from "@/components/AppText";
+import { AppTextField } from "@/components/AppTextField";
+import { StyleSheet, View } from "react-native";
+import { questionStyles } from "./questionStyles";
+import { useState } from "react";
+import { AppButton } from "../AppButton";
+
+type SingleTextAnswer = {
+  slotId: string;
+  answerText: string;
+};
+
+type SingleTextQuestionProps = {
+  question: ProgressQuestion;
+  isPending?: boolean;
+  errorMessage?: string;
+  onSubmit?: (answer: SingleTextAnswer) => void;
+  mode: "answer" | "review";
+};
+
+export function SingleTextQuestion({
+  question,
+  isPending,
+  errorMessage,
+  onSubmit,
+  mode,
+}: SingleTextQuestionProps) {
+  const [answerText, setAnswerText] = useState<string>("");
+  const slot = question.answerSlots[0];
+  const savedAnswer = slot
+    ? question.answer?.answers.find((item) => item.slotId === slot.id)
+    : undefined;
+  const expectedAnswer = slot
+    ? question.answer?.expectedAnswers.find((item) => item.slotId === slot.id)
+        ?.expectedAnswer
+    : undefined;
+  const locked = mode === "review" || question.answer !== null;
+  const correct = locked && savedAnswer?.isSlotCorrect === true;
+  const wrong = locked && savedAnswer?.isSlotCorrect === false;
+  const shownAnswer = locked
+    ? (savedAnswer?.answerText ?? answerText)
+    : answerText;
+  const gradeLabel =
+    savedAnswer?.isSlotCorrect === true
+      ? "Correct"
+      : savedAnswer?.isSlotCorrect === false
+        ? "Incorrect"
+        : null;
+
+  function handleSubmit() {
+    if (locked || !slot || !onSubmit || answerText.trim().length === 0) {
+      return;
+    }
+    onSubmit({ slotId: slot.id, answerText });
+  }
+  return (
+    <View style={questionStyles.containerQuestion}>
+      <View style={questionStyles.question}>
+        {question.promptText !== null ? (
+          <AppText style={questionStyles.prompt}>{question.promptText}</AppText>
+        ) : null}
+
+        <AppTextField
+          label={slot?.slotLabel ?? undefined}
+          style={[
+            styles.halfWidth,
+            correct && styles.correct,
+            wrong && styles.wrong,
+          ]}
+          value={shownAnswer}
+          onChangeText={setAnswerText}
+          editable={!locked}
+        />
+
+        {locked && gradeLabel ? <AppText>{gradeLabel}</AppText> : null}
+        {locked && expectedAnswer ? (
+          <AppText>{`Correct answer: ${expectedAnswer}`}</AppText>
+        ) : null}
+
+        {errorMessage ? <AppText>{errorMessage}</AppText> : null}
+      </View>
+      {locked ? null : (
+        <AppButton
+          title="Submit"
+          onPress={handleSubmit}
+          disabled={isPending || answerText.trim().length === 0}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  correct: {
+    borderColor: "#15803d",
+    backgroundColor: "#DCFCE7",
+  },
+  wrong: {
+    borderColor: "#b91c1c",
+    backgroundColor: "#FEE2E2",
+  },
+  halfWidth: {
+    width: "50%",
+  },
+});

@@ -3,6 +3,7 @@ import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
 import { questionStyles } from "@/components/questions/questionStyles";
 import { SingleChoiceQuestion } from "@/components/questions/SingleChoiceQuestion";
+import { SingleTextQuestion } from "@/components/questions/SingleTextQuestion";
 import { UnsupportedQuestion } from "@/components/questions/UnsupportedQuestion";
 import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
@@ -79,6 +80,45 @@ export default function IdScreen() {
             mode="review"
           />
         );
+      case "short_text":
+        return (
+          <SingleTextQuestion
+            key={question.id}
+            question={question}
+            mode="review"
+          />
+        );
+      default:
+        return <UnsupportedQuestion key={question.id} question={question} />;
+    }
+  }
+
+  function renderAnswerQuestion(question: ProgressQuestion) {
+    switch (question.questionType) {
+      case "single_choice":
+        return (
+          <SingleChoiceQuestion
+            key={question.id}
+            question={question}
+            isPending={answerQuestion.isPending}
+            errorMessage={answerQuestion.error?.message}
+            onSubmit={(optionIds) => handleSubmit(question.id, { optionIds })}
+            mode="answer"
+          />
+        );
+      case "short_text":
+        return (
+          <SingleTextQuestion
+            key={question.id}
+            question={question}
+            isPending={answerQuestion.isPending}
+            errorMessage={answerQuestion.error?.message}
+            onSubmit={(answer) =>
+              handleSubmit(question.id, { answers: [answer] })
+            }
+            mode="answer"
+          />
+        );
       default:
         return <UnsupportedQuestion key={question.id} question={question} />;
     }
@@ -127,19 +167,6 @@ export default function IdScreen() {
       </AppText>
     );
 
-    if (currentQuestion.questionType !== "single_choice") {
-      return (
-        <SafeAreaView style={questionStyles.screen}>
-          {position}
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={questionStyles.container}
-          >
-            <UnsupportedQuestion question={currentQuestion} />
-          </ScrollView>
-        </SafeAreaView>
-      );
-    }
     return (
       <SafeAreaView style={questionStyles.screen}>
         {position}
@@ -147,20 +174,12 @@ export default function IdScreen() {
           style={styles.scroll}
           contentContainerStyle={questionStyles.container}
         >
-          <SingleChoiceQuestion
-            key={currentQuestion.id}
-            question={currentQuestion}
-            isPending={answerQuestion.isPending}
-            errorMessage={answerQuestion.error?.message}
-            onSubmit={(optionIds) =>
-              handleSubmit(currentQuestion.id, { optionIds })
-            }
-            mode="answer"
-          />
+          {renderAnswerQuestion(currentQuestion)}
         </ScrollView>
       </SafeAreaView>
     );
   }
+
   if (mode === "review") {
     const currentIndex = Math.min(reviewIndex, orderedQuestions.length - 1);
     const reviewQuestion = orderedQuestions[currentIndex];
