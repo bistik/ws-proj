@@ -57,4 +57,25 @@ export const questionStyles = StyleSheet.create({
     borderColor: "#b91c1c",
     backgroundColor: "#FEE2E2",
   },
+  option: {
+    width: "100%",
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  selected: {
+    borderColor: "#4052d6",
+    backgroundColor: "#EEF2FF",
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  mark: {
+    fontSize: 20,
+    fontWeight: "bold",
+  },
 });
