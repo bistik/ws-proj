@@ -5,14 +5,8 @@ import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
 import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
 import { Link } from "expo-router";
-import { ComponentRef, forwardRef } from "react";
-import {
-  Pressable,
-  PressableProps,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import type { ComponentProps } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Index() {
@@ -53,11 +47,19 @@ export default function Index() {
             <View key={unit.id} style={styles.unit}>
               <AppText style={styles.unitTitle}>{unit.title}</AppText>
               {unit.worksheets.map((worksheet) => (
-                <WorksheetRow
+                <Link
                   key={worksheet.id}
-                  worksheetId={worksheet.id}
-                  title={worksheet.title}
-                />
+                  href={{
+                    pathname: "/worksheets/[id]",
+                    params: { id: worksheet.id },
+                  }}
+                  asChild
+                >
+                  <WorksheetRow
+                    worksheetId={worksheet.id}
+                    title={worksheet.title}
+                  />
+                </Link>
               ))}
             </View>
           ))
@@ -70,50 +72,30 @@ export default function Index() {
 function WorksheetRow({
   worksheetId,
   title,
+  ...props
 }: {
   worksheetId: string;
   title: string;
-}) {
+} & ComponentProps<typeof Pressable>) {
   const { data: progress } = useWorksheetProgress(worksheetId);
   const isCompleted =
     progress?.status === "submitted" || progress?.status === "graded";
 
   return (
-    <Link
-      href={{
-        pathname: "/worksheets/[id]",
-        params: { id: worksheetId },
-      }}
-      asChild
-    >
-      <WorksheetPressable
-        accessibilityLabel={isCompleted ? `${title}, completed` : title}
-      >
-        <View style={styles.worksheetContent}>
-          <AppText style={styles.worksheetTitle}>{title}</AppText>
-          {isCompleted ? (
-            <AppText style={styles.completedIcon}>✓</AppText>
-          ) : null}
-        </View>
-      </WorksheetPressable>
-    </Link>
-  );
-}
-
-const WorksheetPressable = forwardRef<
-  ComponentRef<typeof Pressable>,
-  PressableProps
->(function WorksheetPressable({ children, ...props }, ref) {
-  return (
     <Pressable
       {...props}
-      ref={ref}
+      accessibilityLabel={isCompleted ? `${title}, completed` : title}
       style={({ pressed }) => [styles.worksheetRow, pressed && styles.pressed]}
     >
-      {children}
+      <View style={styles.worksheetContent}>
+        <AppText style={styles.worksheetTitle}>{title}</AppText>
+        {isCompleted ? (
+          <AppText style={styles.completedIcon}>✓</AppText>
+        ) : null}
+      </View>
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create({
   screen: {
