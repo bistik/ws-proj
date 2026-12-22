@@ -49,7 +49,7 @@ export function MultiChoiceQuestion({
             <Pressable
               key={option.id}
               accessibilityRole="checkbox"
-              accessibilityState={{ selected, disabled: locked }}
+              accessibilityState={{ checked: selected, disabled: locked }}
               disabled={locked}
               style={({ pressed }) => [
                 questionStyles.option,

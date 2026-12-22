@@ -110,7 +110,7 @@ describe("<MultiChoiceQuestion />", () => {
 
     expect(screen.getByRole("checkbox", { name: /^A/ })).toHaveProp(
       "accessibilityState",
-      { selected: true, disabled: true },
+      { checked: true, disabled: true },
     );
     expect(screen.getByRole("checkbox", { name: /^A/ })).toHaveStyle({
       backgroundColor: "#DCFCE7",
