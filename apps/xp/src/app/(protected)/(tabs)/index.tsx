@@ -4,6 +4,7 @@ import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
 import { Link } from "expo-router";
+import type { ComponentProps } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -53,16 +54,10 @@ export default function Index() {
                   }}
                   asChild
                 >
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.worksheetRow,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <AppText style={styles.worksheetTitle}>
-                      {worksheet.title}
-                    </AppText>
-                  </Pressable>
+                  <WorksheetRow
+                    title={worksheet.title}
+                    isDone={worksheet.isDone}
+                  />
                 </Link>
               ))}
             </View>
@@ -70,6 +65,28 @@ export default function Index() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function WorksheetRow({
+  title,
+  isDone,
+  ...props
+}: {
+  title: string;
+  isDone: boolean;
+} & ComponentProps<typeof Pressable>) {
+  return (
+    <Pressable
+      {...props}
+      accessibilityLabel={isDone ? `${title}, completed` : title}
+      style={({ pressed }) => [styles.worksheetRow, pressed && styles.pressed]}
+    >
+      <View style={styles.worksheetContent}>
+        <AppText style={styles.worksheetTitle}>{title}</AppText>
+        {isDone ? <AppText style={styles.completedIcon}>✓</AppText> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -94,18 +111,30 @@ const styles = StyleSheet.create({
   },
   unit: {
     paddingLeft: 16,
-    gap: 4,
+    gap: 8,
   },
   unitTitle: {
     fontSize: 18,
     fontWeight: "600",
   },
   worksheetRow: {
+    minHeight: 48,
+    justifyContent: "center",
+    alignSelf: "stretch",
     paddingLeft: 16,
-    paddingVertical: 4,
+    paddingVertical: 8,
+  },
+  worksheetContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
   },
   worksheetTitle: {
     color: "blue",
+    fontSize: 16,
+  },
+  completedIcon: {
     fontSize: 16,
   },
   pressed: {

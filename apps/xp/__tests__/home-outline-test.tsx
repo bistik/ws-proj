@@ -1,6 +1,7 @@
 import Index from "@/app/(protected)/(tabs)/index";
 import type { TrackOutline } from "@/types/api";
-import { render, screen } from "@testing-library/react-native";
+import { render, screen, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 const mockUseLatestTrackAssignment = jest.fn();
 
@@ -130,5 +131,64 @@ describe("Home outline", () => {
     expect(screen.getByText("Failed to load track outline")).toBeTruthy();
     expect(screen.getByText("Network error")).toBeTruthy();
     expect(screen.getByText("Retry")).toBeTruthy();
+  });
+
+  test("styles worksheet rows with a large touch target and unit spacing", async () => {
+    mockQuery({ data: trackOutline });
+
+    await render(<Index />);
+
+    const row = screen.getByRole("link", { name: "Add fractions" });
+    const rowStyle = StyleSheet.flatten(row.props.style) as {
+      minHeight?: number;
+      justifyContent?: string;
+      paddingVertical?: number;
+      alignSelf?: string;
+      width?: string;
+    };
+    expect(rowStyle.minHeight).toBeGreaterThanOrEqual(48);
+    expect(rowStyle.justifyContent).toBe("center");
+    expect(rowStyle.paddingVertical).toBeGreaterThan(0);
+    expect(
+      rowStyle.alignSelf === "stretch" || rowStyle.width === "100%",
+    ).toBe(true);
+
+    const unit = screen.getByText("Fractions").parent;
+    const unitStyle = StyleSheet.flatten(unit?.props.style) as {
+      gap?: number;
+    };
+    expect(unitStyle.gap).toBeGreaterThanOrEqual(8);
+  });
+
+  test("shows the completion indicator and completed label for a done worksheet", async () => {
+    mockQuery({
+      data: {
+        ...trackOutline,
+        units: [
+          {
+            ...trackOutline.units[0],
+            worksheets: [
+              { id: "worksheet-1", title: "Add fractions", isDone: true },
+            ],
+          },
+        ],
+      },
+    });
+
+    await render(<Index />);
+
+    const row = screen.getByLabelText("Add fractions, completed");
+    expect(within(row).getByText("✓")).toBeTruthy();
+  });
+
+  test("shows no completion indicator for a worksheet that is not done", async () => {
+    mockQuery({ data: trackOutline });
+
+    await render(<Index />);
+
+    expect(screen.getByLabelText("Add fractions")).toBeTruthy();
+    expect(screen.getByLabelText("Multiply decimals")).toBeTruthy();
+    expect(screen.queryByText("✓")).toBeNull();
+    expect(screen.queryByLabelText(/completed/)).toBeNull();
   });
 });

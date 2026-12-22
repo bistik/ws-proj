@@ -45,6 +45,11 @@ export function useAnswerQuestion(worksheetId: string) {
           };
         },
       );
+      if (response.progress.answeredCount === response.progress.questionCount) {
+        void queryClient.invalidateQueries({
+          queryKey: ["track-assignments", "latest"],
+        });
+      }
     },
   });
 }
