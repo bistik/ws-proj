@@ -3,8 +3,16 @@ import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
+import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
 import { Link } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ComponentRef, forwardRef } from "react";
+import {
+  Pressable,
+  PressableProps,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Index() {
@@ -45,25 +53,11 @@ export default function Index() {
             <View key={unit.id} style={styles.unit}>
               <AppText style={styles.unitTitle}>{unit.title}</AppText>
               {unit.worksheets.map((worksheet) => (
-                <Link
+                <WorksheetRow
                   key={worksheet.id}
-                  href={{
-                    pathname: "/worksheets/[id]",
-                    params: { id: worksheet.id },
-                  }}
-                  asChild
-                >
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.worksheetRow,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <AppText style={styles.worksheetTitle}>
-                      {worksheet.title}
-                    </AppText>
-                  </Pressable>
-                </Link>
+                  worksheetId={worksheet.id}
+                  title={worksheet.title}
+                />
               ))}
             </View>
           ))
@@ -72,6 +66,54 @@ export default function Index() {
     </SafeAreaView>
   );
 }
+
+function WorksheetRow({
+  worksheetId,
+  title,
+}: {
+  worksheetId: string;
+  title: string;
+}) {
+  const { data: progress } = useWorksheetProgress(worksheetId);
+  const isCompleted =
+    progress?.status === "submitted" || progress?.status === "graded";
+
+  return (
+    <Link
+      href={{
+        pathname: "/worksheets/[id]",
+        params: { id: worksheetId },
+      }}
+      asChild
+    >
+      <WorksheetPressable
+        accessibilityLabel={isCompleted ? `${title}, completed` : title}
+      >
+        <View style={styles.worksheetContent}>
+          <AppText style={styles.worksheetTitle}>{title}</AppText>
+          {isCompleted ? (
+            <AppText style={styles.completedIcon}>✓</AppText>
+          ) : null}
+        </View>
+      </WorksheetPressable>
+    </Link>
+  );
+}
+
+const WorksheetPressable = forwardRef<
+  ComponentRef<typeof Pressable>,
+  PressableProps
+>(function WorksheetPressable({ children, ...props }, ref) {
+  return (
+    <Pressable
+      {...props}
+      ref={ref}
+      style={({ pressed }) => [styles.worksheetRow, pressed && styles.pressed]}
+    >
+      {children}
+    </Pressable>
+  );
+});
 
 const styles = StyleSheet.create({
   screen: {
@@ -94,18 +136,30 @@ const styles = StyleSheet.create({
   },
   unit: {
     paddingLeft: 16,
-    gap: 4,
+    gap: 8,
   },
   unitTitle: {
     fontSize: 18,
     fontWeight: "600",
   },
   worksheetRow: {
+    minHeight: 48,
+    justifyContent: "center",
+    alignSelf: "stretch",
     paddingLeft: 16,
-    paddingVertical: 4,
+    paddingVertical: 8,
+  },
+  worksheetContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
   },
   worksheetTitle: {
     color: "blue",
+    fontSize: 16,
+  },
+  completedIcon: {
     fontSize: 16,
   },
   pressed: {
