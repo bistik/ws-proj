@@ -1,12 +1,12 @@
 import { ProgressQuestion } from "@/types/api";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { questionStyles } from "./questionStyles";
 import { useState } from "react";
 import { AppButton } from "../AppButton";
 
-type SingleTextAnswer = {
+export type SingleTextAnswer = {
   slotId: string;
   answerText: string;
 };
@@ -64,11 +64,11 @@ export function SingleTextQuestion({
 
         <AppTextField
           label={slot?.slotLabel ?? undefined}
-          containerStyle={styles.fieldContainer}
+          containerStyle={questionStyles.fieldContainer}
           style={[
-            styles.input,
-            correct && styles.correct,
-            wrong && styles.wrong,
+            questionStyles.input,
+            correct && questionStyles.correct,
+            wrong && questionStyles.wrong,
           ]}
           value={shownAnswer}
           onChangeText={setAnswerText}
@@ -79,8 +79,8 @@ export function SingleTextQuestion({
           <AppText
             accessibilityLabel={correct ? "Correct" : "Incorrect"}
             style={[
-              styles.gradeMark,
-              correct ? styles.correctMark : styles.wrongMark,
+              questionStyles.gradeMark,
+              correct ? questionStyles.correctMark : questionStyles.wrongMark,
             ]}
           >
             {gradeMark}
@@ -103,33 +103,3 @@ export function SingleTextQuestion({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  fieldContainer: {
-    width: "50%",
-    alignItems: "center",
-  },
-  input: {
-    width: "100%",
-    textAlign: "center",
-  },
-  gradeMark: {
-    fontSize: 20,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  correctMark: {
-    color: "#15803d",
-  },
-  wrongMark: {
-    color: "#b91c1c",
-  },
-  correct: {
-    borderColor: "#15803d",
-    backgroundColor: "#DCFCE7",
-  },
-  wrong: {
-    borderColor: "#b91c1c",
-    backgroundColor: "#FEE2E2",
-  },
-});

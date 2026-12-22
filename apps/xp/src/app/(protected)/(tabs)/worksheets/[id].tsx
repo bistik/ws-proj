@@ -1,6 +1,7 @@
 import { ApiError } from "@/api/client";
 import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
+import { MultiTextQuestion } from "@/components/questions/MultiTextQuestion";
 import { questionStyles } from "@/components/questions/questionStyles";
 import { SingleChoiceQuestion } from "@/components/questions/SingleChoiceQuestion";
 import { SingleTextQuestion } from "@/components/questions/SingleTextQuestion";
@@ -88,6 +89,14 @@ export default function IdScreen() {
             mode="review"
           />
         );
+      case "multi_text":
+        return (
+          <MultiTextQuestion
+            key={question.id}
+            question={question}
+            mode="review"
+          />
+        );
       default:
         return <UnsupportedQuestion key={question.id} question={question} />;
     }
@@ -116,6 +125,17 @@ export default function IdScreen() {
             onSubmit={(answer) =>
               handleSubmit(question.id, { answers: [answer] })
             }
+            mode="answer"
+          />
+        );
+      case "multi_text":
+        return (
+          <MultiTextQuestion
+            key={question.id}
+            question={question}
+            isPending={answerQuestion.isPending}
+            errorMessage={answerQuestion.error?.message}
+            onSubmit={(answer) => handleSubmit(question.id, answer)}
             mode="answer"
           />
         );

@@ -284,6 +284,75 @@ describe("Worksheet detail", () => {
     );
   });
 
+  test("submits a multi text answer with non-empty slots in slotIndex order", async () => {
+    const question = makeQuestion({
+      questionType: "multi_text",
+      promptText: "Name the lakes",
+      answerSlots: [
+        { id: "slot-2", slotIndex: 2, slotLabel: "Second" },
+        { id: "slot-1", slotIndex: 1, slotLabel: "First" },
+      ],
+    });
+    mockWorksheet(makeWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    const inputs = screen.getAllByLabelText(/First|Second/);
+    expect(inputs.map((input) => input.props.accessibilityLabel)).toEqual([
+      "First",
+      "Second",
+    ]);
+    await fireEvent.changeText(screen.getByLabelText("Second"), "Lake");
+    await fireEvent.press(screen.getByText("Submit"));
+
+    expect(mockMutate).toHaveBeenCalledWith(
+      {
+        questionId: "question-1",
+        input: { answers: [{ slotId: "slot-2", answerText: "Lake" }] },
+      },
+      expect.any(Object),
+    );
+  });
+
+  test("renders multi text review mode with grades and expected answers", async () => {
+    const question = makeQuestion({
+      questionType: "multi_text",
+      promptText: "Name the river and lake",
+      answerSlots: [
+        { id: "slot-1", slotIndex: 1, slotLabel: "River" },
+        { id: "slot-2", slotIndex: 2, slotLabel: "Lake" },
+      ],
+      answer: {
+        selectedOptionIds: [],
+        answers: [
+          { slotId: "slot-1", answerText: "Nile", isSlotCorrect: true },
+          { slotId: "slot-2", answerText: "Wrong", isSlotCorrect: false },
+        ],
+        isCorrect: false,
+        scoreAwarded: 1,
+        correctOptionIds: [],
+        expectedAnswers: [
+          { slotId: "slot-1", expectedAnswer: "Nile" },
+          { slotId: "slot-2", expectedAnswer: "Victoria" },
+        ],
+      },
+    });
+    mockWorksheet(makeReviewedWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByDisplayValue("Nile")).toHaveStyle({
+      backgroundColor: "#DCFCE7",
+    });
+    expect(screen.getByDisplayValue("Wrong")).toHaveStyle({
+      backgroundColor: "#FEE2E2",
+    });
+    expect(screen.getByText("✓")).toBeTruthy();
+    expect(screen.getByText("✗")).toBeTruthy();
+    expect(screen.getByText("Correct answer: Victoria")).toBeTruthy();
+    expect(screen.queryByText("Submit")).toBeNull();
+  });
+
   test("keeps Submit disabled for a whitespace-only short text answer", async () => {
     const question = makeTextQuestion();
     mockWorksheet(makeWorksheet([question]));
