@@ -11,12 +11,12 @@
  * single_choice question requires exactly one correct option. A
  * multiple_choice question requires at least one correct option.
  *
- * The create endpoint writes the options and the answer slots in one
- * bulk INSERT per table. D1 allows at most 100 bound parameters per
- * statement. One option or answer slot binds 5 parameters, so both
- * arrays are limited to 20 rows. A larger request answers with 400.
- * Without the limit, D1 would fail the insert with "too many SQL
- * variables" and the client would get a 500.
+ * The create endpoint writes the options and the answer slots with
+ * bulk INSERT statements. D1 allows at most 100 bound parameters per
+ * statement. One option binds 5 parameters, so options are limited to
+ * 20 rows. One answer slot binds 7 parameters, so the insert splits
+ * the slots into chunks. Both arrays are limited to 20 rows. A larger
+ * request answers with 400.
  */
 
 import { z } from "@hono/zod-openapi";
@@ -32,6 +32,12 @@ export const QuestionTypeSchema = z.enum([
 // Type of one question type value.
 export type QuestionType = z.infer<typeof QuestionTypeSchema>;
 
+// Input format of one answer slot.
+export const AnswerFormatSchema = z.enum(["text", "number"]);
+
+// Semantic width of one answer slot input field.
+export const FieldSizeSchema = z.enum(["small", "medium", "large"]);
+
 // One option in a create request body.
 export const QuestionOptionInputSchema = z.object({
   label: z.string().min(1),
@@ -44,6 +50,8 @@ export const QuestionAnswerSlotInputSchema = z.object({
   slotIndex: z.number().int().min(1),
   slotLabel: z.string().nullable().optional(),
   expectedAnswer: z.string().nullable().optional(),
+  answerFormat: AnswerFormatSchema.optional(),
+  fieldSize: FieldSizeSchema.optional(),
 });
 
 // Request body of the create endpoint.
@@ -71,6 +79,8 @@ export const CreateQuestionInputSchema = z
     // max 20: one bulk INSERT binds 5 parameters per row, and D1 allows
     // at most 100 bound parameters per statement.
     options: z.array(QuestionOptionInputSchema).max(20).optional(),
+    // max 20: the insert splits the slots into chunks to stay within the
+    // D1 bound-parameter limit per statement.
     answerSlots: z.array(QuestionAnswerSlotInputSchema).max(20).optional(),
   })
   .superRefine((value, ctx) => {
@@ -208,6 +218,8 @@ export const QuestionAnswerSlotSchema = z
         example: "4",
         description: "Owner view only. The student view omits this field.",
       }),
+    answerFormat: AnswerFormatSchema.openapi({ example: "text" }),
+    fieldSize: FieldSizeSchema.openapi({ example: "medium" }),
   })
   .openapi("QuestionAnswerSlot");
 

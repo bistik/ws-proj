@@ -57,6 +57,8 @@ export type ProgressSlotRow = {
   slotIndex: number;
   slotLabel: string | null;
   expectedAnswer: string | null;
+  answerFormat: string;
+  fieldSize: string;
 };
 
 // One earned badge row of one worksheet submission.
@@ -314,6 +316,8 @@ export async function listProgressSlots(
       slotIndex: questionAnswerSlot.slotIndex,
       slotLabel: questionAnswerSlot.slotLabel,
       expectedAnswer: questionAnswerSlot.expectedAnswer,
+      answerFormat: questionAnswerSlot.answerFormat,
+      fieldSize: questionAnswerSlot.fieldSize,
     })
     .from(questionAnswerSlot)
     .where(inArray(questionAnswerSlot.questionId, questionIds))

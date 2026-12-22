@@ -122,6 +122,8 @@ function toQuestionJson(
       id: slot.id,
       slotIndex: slot.slotIndex,
       slotLabel: slot.slotLabel,
+      answerFormat: slot.answerFormat as QuestionJson["answerSlots"][number]["answerFormat"],
+      fieldSize: slot.fieldSize as QuestionJson["answerSlots"][number]["fieldSize"],
       ...(view === "owner" ? { expectedAnswer: slot.expectedAnswer } : {}),
     })),
   };
@@ -390,6 +392,8 @@ questions.openapi(createQuestionRoute, async (c) => {
       slotIndex: slot.slotIndex,
       slotLabel: slot.slotLabel ?? null,
       expectedAnswer: slot.expectedAnswer ?? null,
+      answerFormat: slot.answerFormat ?? "text",
+      fieldSize: slot.fieldSize ?? "medium",
     })),
   };
 
@@ -566,6 +570,7 @@ questions.openapi(patchQuestionRoute, async (c) => {
   // every active slot of the question exactly once, keyed by
   // slot_index. A choice question rejects answerSlots with 400.
   const { answerSlots, options, ...scalarInput } = input;
+  let activeSlots: QuestionAnswerSlotRow[] = [];
   if (answerSlots !== undefined) {
     if (
       row.questionType === "single_choice" ||
@@ -573,8 +578,8 @@ questions.openapi(patchQuestionRoute, async (c) => {
     ) {
       throw answerSlotsNotAllowed();
     }
-    const slots = await listQuestionAnswerSlots(db, id);
-    const activeIndexes = new Set(slots.map((slot) => slot.slotIndex));
+    activeSlots = await listQuestionAnswerSlots(db, id);
+    const activeIndexes = new Set(activeSlots.map((slot) => slot.slotIndex));
     const bodyIndexes = new Set<number>();
     for (const slot of answerSlots) {
       if (!activeIndexes.has(slot.slotIndex)) {
@@ -635,6 +640,9 @@ questions.openapi(patchQuestionRoute, async (c) => {
   // worksheet. The unique index reports the collision as an error.
   // The scalar write, the slot writes, and the option writes run in
   // one D1 batch, so they commit together or not at all.
+  const activeSlotsByIndex = new Map(
+    activeSlots.map((slot) => [slot.slotIndex, slot]),
+  );
   const slotInput =
     answerSlots === undefined
       ? undefined
@@ -642,6 +650,14 @@ questions.openapi(patchQuestionRoute, async (c) => {
           slotIndex: slot.slotIndex,
           slotLabel: slot.slotLabel ?? null,
           expectedAnswer: slot.expectedAnswer ?? null,
+          answerFormat:
+            slot.answerFormat ??
+            activeSlotsByIndex.get(slot.slotIndex)?.answerFormat ??
+            "text",
+          fieldSize:
+            slot.fieldSize ??
+            activeSlotsByIndex.get(slot.slotIndex)?.fieldSize ??
+            "medium",
         }));
   const optionInput =
     options === undefined
