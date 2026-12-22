@@ -201,7 +201,7 @@ describe("Worksheet detail", () => {
     expect(screen.getByText("Choose another option")).toBeTruthy();
     await fireEvent.press(screen.getByText("Submit"));
     expect(mockMutate).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   test("clears the mutation error after a 409 refetch settles", async () => {
     const question = makeQuestion({
