@@ -15,7 +15,7 @@ type Worksheet = { id: string; title: string };
 
 type Assignment = { id: string; trackId: string };
 
-type OutlineWorksheet = { id: string; title: string };
+type OutlineWorksheet = { id: string; title: string; isDone: boolean };
 
 type OutlineUnit = {
   id: string;

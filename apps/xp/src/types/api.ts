@@ -18,6 +18,7 @@ export type TrackAssignmentList = {
 export type TrackOutlineWorksheet = {
   id: string;
   title: string;
+  isDone: boolean;
 };
 
 export type TrackOutlineUnit = {
