@@ -1,0 +1,107 @@
+import { SubmissionsApi } from "@/api/endpoints/submissions";
+import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
+import type { AnswerResponse } from "@/types/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+
+jest.mock("@/api/endpoints/submissions", () => ({
+  SubmissionsApi: {
+    answerQuestion: jest.fn(),
+  },
+}));
+
+const mockAnswerQuestion = jest.mocked(SubmissionsApi.answerQuestion);
+
+function createQueryClient() {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { gcTime: Infinity },
+      mutations: { retry: false },
+    },
+  });
+  queryClient.setQueryData(["track-assignments", "latest"], {
+    trackId: "track-1",
+    trackTitle: "Math",
+    units: [],
+  });
+  return queryClient;
+}
+
+function createWrapper(queryClient: QueryClient) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+  };
+}
+
+function makeResponse(answeredCount: number, questionCount: number): AnswerResponse {
+  return {
+    question: {
+      id: "question-1",
+      position: 1,
+      questionType: "single_choice",
+      promptText: "Choose an option",
+      promptImageUrl: null,
+      points: 1,
+      options: [],
+      answerSlots: [],
+      answer: null,
+    },
+    progress: {
+      totalScore: 1,
+      maxScore: questionCount,
+      correctCount: 1,
+      answeredCount,
+      questionCount,
+    },
+    earnedBadges: [],
+  };
+}
+
+describe("useAnswerQuestion", () => {
+  beforeEach(() => {
+    mockAnswerQuestion.mockReset();
+  });
+
+  test("does not invalidate the track outline before the last answer", async () => {
+    mockAnswerQuestion.mockResolvedValue(makeResponse(1, 2));
+    const queryClient = createQueryClient();
+    const { result } = await renderHook(
+      () => useAnswerQuestion("worksheet-1"),
+      { wrapper: createWrapper(queryClient) },
+    );
+
+    await result.current.mutateAsync({
+      questionId: "question-1",
+      input: { optionIds: ["option-a"] },
+    });
+
+    expect(
+      queryClient.getQueryState(["track-assignments", "latest"])
+        ?.isInvalidated,
+    ).toBe(false);
+  });
+
+  test("invalidates the track outline after the last answer", async () => {
+    mockAnswerQuestion.mockResolvedValue(makeResponse(2, 2));
+    const queryClient = createQueryClient();
+    const { result } = await renderHook(
+      () => useAnswerQuestion("worksheet-1"),
+      { wrapper: createWrapper(queryClient) },
+    );
+
+    await result.current.mutateAsync({
+      questionId: "question-1",
+      input: { optionIds: ["option-a"] },
+    });
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(["track-assignments", "latest"])
+          ?.isInvalidated,
+      ).toBe(true);
+    });
+  });
+});

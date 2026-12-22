@@ -55,7 +55,6 @@ export default function Index() {
                   asChild
                 >
                   <WorksheetRow
-                    worksheetId={worksheet.id}
                     title={worksheet.title}
                     isDone={worksheet.isDone}
                   />
@@ -70,12 +69,10 @@ export default function Index() {
 }
 
 function WorksheetRow({
-  worksheetId,
   title,
   isDone,
   ...props
 }: {
-  worksheetId: string;
   title: string;
   isDone: boolean;
 } & ComponentProps<typeof Pressable>) {
