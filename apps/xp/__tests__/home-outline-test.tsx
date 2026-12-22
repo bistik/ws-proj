@@ -1,30 +1,12 @@
 import Index from "@/app/(protected)/(tabs)/index";
-import type {
-  SubmissionStatus,
-  TrackOutline,
-  WorksheetProgress,
-} from "@/types/api";
+import type { TrackOutline } from "@/types/api";
 import { render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-type ProgressResult = {
-  data?: WorksheetProgress | null;
-  isPending?: boolean;
-  isError?: boolean;
-  error?: Error | null;
-  refetch?: jest.Mock;
-};
-
 const mockUseLatestTrackAssignment = jest.fn();
-const mockUseWorksheetProgress = jest.fn();
 
 jest.mock("@/hooks/queries/use-track-assignments", () => ({
   useLatestTrackAssignment: () => mockUseLatestTrackAssignment(),
-}));
-
-jest.mock("@/hooks/queries/use-worksheet-progress", () => ({
-  useWorksheetProgress: (worksheetId: string) =>
-    mockUseWorksheetProgress(worksheetId),
 }));
 
 function mockQuery(
@@ -44,35 +26,6 @@ function mockQuery(
     refetch: jest.fn(),
     ...result,
   });
-}
-
-function mockProgress(results: Record<string, ProgressResult> = {}) {
-  mockUseWorksheetProgress.mockImplementation((worksheetId: string) => ({
-    data: null,
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: jest.fn(),
-    ...results[worksheetId],
-  }));
-}
-
-function makeProgress(
-  worksheetId: string,
-  status: SubmissionStatus | null,
-): WorksheetProgress {
-  return {
-    worksheetId,
-    title: "Worksheet",
-    status,
-    totalScore: 0,
-    maxScore: 0,
-    correctCount: 0,
-    answeredCount: 0,
-    questionCount: 0,
-    earnedBadges: [],
-    questions: [],
-  };
 }
 
 function textContent(node: unknown): string[] {
@@ -110,8 +63,6 @@ const trackOutline: TrackOutline = {
 describe("Home outline", () => {
   beforeEach(() => {
     mockUseLatestTrackAssignment.mockReset();
-    mockUseWorksheetProgress.mockReset();
-    mockProgress();
   });
 
   test("shows the loading indicator while pending", async () => {
@@ -209,10 +160,19 @@ describe("Home outline", () => {
     expect(unitStyle.gap).toBeGreaterThanOrEqual(8);
   });
 
-  test("shows the completion indicator and completed label for a submitted worksheet", async () => {
-    mockQuery({ data: trackOutline });
-    mockProgress({
-      "worksheet-1": { data: makeProgress("worksheet-1", "submitted") },
+  test("shows the completion indicator and completed label for a done worksheet", async () => {
+    mockQuery({
+      data: {
+        ...trackOutline,
+        units: [
+          {
+            ...trackOutline.units[0],
+            worksheets: [
+              { id: "worksheet-1", title: "Add fractions", isDone: true },
+            ],
+          },
+        ],
+      },
     });
 
     await render(<Index />);
@@ -221,41 +181,8 @@ describe("Home outline", () => {
     expect(within(row).getByText("✓")).toBeTruthy();
   });
 
-  test("shows the completion indicator for a graded worksheet", async () => {
+  test("shows no completion indicator for a worksheet that is not done", async () => {
     mockQuery({ data: trackOutline });
-    mockProgress({
-      "worksheet-2": { data: makeProgress("worksheet-2", "graded") },
-    });
-
-    await render(<Index />);
-
-    expect(screen.getByText("✓")).toBeTruthy();
-  });
-
-  test("shows no completion indicator for in_progress or null status", async () => {
-    mockQuery({ data: trackOutline });
-    mockProgress({
-      "worksheet-1": { data: makeProgress("worksheet-1", "in_progress") },
-      "worksheet-2": { data: makeProgress("worksheet-2", null) },
-    });
-
-    await render(<Index />);
-
-    expect(screen.getByLabelText("Add fractions")).toBeTruthy();
-    expect(screen.getByLabelText("Multiply decimals")).toBeTruthy();
-    expect(screen.queryByText("✓")).toBeNull();
-    expect(screen.queryByLabelText(/completed/)).toBeNull();
-  });
-
-  test("shows no completion indicator and keeps links when progress is pending or failed", async () => {
-    mockQuery({ data: trackOutline });
-    mockProgress({
-      "worksheet-1": { isPending: true },
-      "worksheet-2": {
-        isError: true,
-        error: new Error("Network error"),
-      },
-    });
 
     await render(<Index />);
 

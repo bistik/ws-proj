@@ -3,7 +3,6 @@ import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
-import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
 import { Link } from "expo-router";
 import type { ComponentProps } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -58,6 +57,7 @@ export default function Index() {
                   <WorksheetRow
                     worksheetId={worksheet.id}
                     title={worksheet.title}
+                    isDone={worksheet.isDone}
                   />
                 </Link>
               ))}
@@ -72,26 +72,22 @@ export default function Index() {
 function WorksheetRow({
   worksheetId,
   title,
+  isDone,
   ...props
 }: {
   worksheetId: string;
   title: string;
+  isDone: boolean;
 } & ComponentProps<typeof Pressable>) {
-  const { data: progress } = useWorksheetProgress(worksheetId);
-  const isCompleted =
-    progress?.status === "submitted" || progress?.status === "graded";
-
   return (
     <Pressable
       {...props}
-      accessibilityLabel={isCompleted ? `${title}, completed` : title}
+      accessibilityLabel={isDone ? `${title}, completed` : title}
       style={({ pressed }) => [styles.worksheetRow, pressed && styles.pressed]}
     >
       <View style={styles.worksheetContent}>
         <AppText style={styles.worksheetTitle}>{title}</AppText>
-        {isCompleted ? (
-          <AppText style={styles.completedIcon}>✓</AppText>
-        ) : null}
+        {isDone ? <AppText style={styles.completedIcon}>✓</AppText> : null}
       </View>
     </Pressable>
   );
