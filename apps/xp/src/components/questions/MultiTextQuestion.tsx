@@ -72,7 +72,7 @@ export function MultiTextQuestion({
     <View style={questionStyles.containerQuestion}>
       <View style={questionStyles.question}>
         {question.promptText !== null ? (
-          <AppText>{question.promptText}</AppText>
+          <AppText style={questionStyles.prompt}>{question.promptText}</AppText>
         ) : null}
 
         {orderedSlots.map((slot) => {
@@ -86,8 +86,18 @@ export function MultiTextQuestion({
           const shownText = locked
             ? (savedAnswer?.answerText ?? answerText)
             : answerText;
+          const expectedAnswer = question.answer?.expectedAnswers.find(
+            (item) => item.slotId === slot.id,
+          )?.expectedAnswer;
+          const missingGradableSlot =
+            mode === "review" &&
+            question.answer !== null &&
+            savedAnswer === undefined &&
+            (expectedAnswer?.trim() ?? "").length > 0;
           const correct = locked && savedAnswer?.isSlotCorrect === true;
-          const wrong = locked && savedAnswer?.isSlotCorrect === false;
+          const wrong =
+            locked &&
+            (savedAnswer?.isSlotCorrect === false || missingGradableSlot);
           const gradeMark = locked
             ? correct
               ? "✓"
@@ -95,9 +105,6 @@ export function MultiTextQuestion({
                 ? "✗"
                 : null
             : null;
-          const expectedAnswer = question.answer?.expectedAnswers.find(
-            (item) => item.slotId === slot.id,
-          )?.expectedAnswer;
           return (
             <View key={slot.id} style={styles.slotGroup}>
               <View style={styles.slotRow}>

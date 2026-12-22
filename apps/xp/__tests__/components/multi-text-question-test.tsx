@@ -128,6 +128,34 @@ describe("<MultiTextQuestion />", () => {
     expect(screen.queryByText("Submit")).toBeNull();
   });
 
+  test("shows a wrong grade for a missing slot in a partial review answer", async () => {
+    const question = makeMultiTextQuestion({
+      answer: {
+        selectedOptionIds: [],
+        answers: [
+          { slotId: "slot-1", answerText: "Nile", isSlotCorrect: true },
+        ],
+        isCorrect: false,
+        scoreAwarded: 0,
+        correctOptionIds: [],
+        expectedAnswers: [
+          { slotId: "slot-1", expectedAnswer: "Nile" },
+          { slotId: "slot-2", expectedAnswer: "Victoria" },
+        ],
+      },
+    });
+
+    await render(<MultiTextQuestion question={question} mode="review" />);
+
+    const lake = screen.getByLabelText("Lake");
+    expect(lake).toHaveProp("editable", false);
+    expect(lake).toHaveProp("value", "");
+    expect(lake).toHaveStyle({ backgroundColor: "#FEE2E2" });
+    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
+    expect(screen.getByText("✗")).toHaveStyle({ color: "#b91c1c" });
+    expect(screen.getByText("Correct answer: Victoria")).toBeTruthy();
+  });
+
   test("shows no grade mark when a slot has no grade", async () => {
     const question = makeMultiTextQuestion({
       answer: {
