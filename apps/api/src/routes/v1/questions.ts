@@ -466,8 +466,9 @@ const patchQuestionRoute = createRoute({
     "Only the worksheet owner may update questions. The scalar fields " +
     "change. A text question (short_text, multi_text) also accepts " +
     "answerSlots: the body must list every active slot of the " +
-    "question, keyed by slot_index. The update writes the slot label " +
-    "and the expected answer of the matched slot rows. slot_index, " +
+    "question, keyed by slot_index. The update writes the slot label, " +
+    "the expected answer, answerFormat, and fieldSize of the matched " +
+    "slot rows. slot_index, " +
     "question_id, and created_at stay unchanged. A choice question " +
     "rejects answerSlots with 400. A choice question " +
     "(single_choice, multiple_choice) also accepts options: the body " +
