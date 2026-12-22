@@ -4,7 +4,14 @@
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import { track, trackAssignment, unit, user, worksheet } from "../schema";
+import {
+  track,
+  trackAssignment,
+  unit,
+  user,
+  worksheet,
+  worksheetSubmission,
+} from "../schema";
 import type { Db } from "../db";
 
 // One row of the track_assignment table.
@@ -71,6 +78,7 @@ export async function findAssignmentByTrack(
 export type TrackOutlineWorksheet = {
   id: string;
   title: string;
+  isDone: boolean;
 };
 
 // One unit of a track outline with its active worksheets.
@@ -124,11 +132,19 @@ export async function findLatestTrackOutline(
       unitId: unit.id,
       id: worksheet.id,
       title: worksheet.title,
+      status: worksheetSubmission.status,
     })
     .from(worksheet)
     .innerJoin(
       unit,
       and(eq(unit.id, worksheet.unitId), isNull(unit.deletedAt)),
+    )
+    .leftJoin(
+      worksheetSubmission,
+      and(
+        eq(worksheetSubmission.worksheetId, worksheet.id),
+        eq(worksheetSubmission.userId, userId),
+      ),
     )
     .where(
       and(eq(unit.trackId, row.trackId), isNull(worksheet.deletedAt)),
@@ -138,7 +154,11 @@ export async function findLatestTrackOutline(
   const worksheetsByUnit = new Map<string, TrackOutlineWorksheet[]>();
   for (const sheet of worksheetRows) {
     const list = worksheetsByUnit.get(sheet.unitId) ?? [];
-    list.push({ id: sheet.id, title: sheet.title });
+    list.push({
+      id: sheet.id,
+      title: sheet.title,
+      isDone: sheet.status === "submitted" || sheet.status === "graded",
+    });
     worksheetsByUnit.set(sheet.unitId, list);
   }
 

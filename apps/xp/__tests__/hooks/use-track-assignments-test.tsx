@@ -57,7 +57,9 @@ describe("useLatestTrackAssignment", () => {
         {
           id: "unit-1",
           title: "Fractions",
-          worksheets: [{ id: "worksheet-1", title: "Add fractions" }],
+          worksheets: [
+            { id: "worksheet-1", title: "Add fractions", isDone: false },
+          ],
         },
       ],
     };
