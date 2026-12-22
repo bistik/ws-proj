@@ -154,6 +154,7 @@ export const TrackOutlineWorksheetSchema = z
   .object({
     id: z.string().openapi({ example: "c4d0e1f2-9d22-8b3c-af50-2b3c4d5e6f70" }),
     title: z.string().openapi({ example: "Title of worksheet" }),
+    isDone: z.boolean().openapi({ example: true }),
   })
   .openapi("TrackOutlineWorksheet");
 

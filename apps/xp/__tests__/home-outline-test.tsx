@@ -95,12 +95,14 @@ const trackOutline: TrackOutline = {
     {
       id: "unit-1",
       title: "Fractions",
-      worksheets: [{ id: "worksheet-1", title: "Add fractions" }],
+      worksheets: [{ id: "worksheet-1", title: "Add fractions", isDone: false }],
     },
     {
       id: "unit-2",
       title: "Decimals",
-      worksheets: [{ id: "worksheet-2", title: "Multiply decimals" }],
+      worksheets: [
+        { id: "worksheet-2", title: "Multiply decimals", isDone: false },
+      ],
     },
   ],
 };
