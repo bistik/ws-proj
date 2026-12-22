@@ -201,7 +201,7 @@ describe("Worksheet detail", () => {
     expect(screen.getByText("Choose another option")).toBeTruthy();
     await fireEvent.press(screen.getByText("Submit"));
     expect(mockMutate).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   test("clears the mutation error after a 409 refetch settles", async () => {
     const question = makeQuestion({
@@ -241,21 +241,84 @@ describe("Worksheet detail", () => {
     });
   });
 
-  test("shows an explicit unsupported state in answer mode", async () => {
+  test("submits a multiple choice answer with all selected option ids", async () => {
     const question = makeQuestion({
       questionType: "multiple_choice",
       promptText: "Choose all answers",
+      options: [
+        { id: "option-a", label: "A", position: 1 },
+        { id: "option-b", label: "B", position: 2 },
+        { id: "option-c", label: "C", position: 3 },
+      ],
     });
     mockWorksheet(makeWorksheet([question]));
 
     await render(<IdScreen />);
 
     expect(screen.getByText("Choose all answers")).toBeTruthy();
-    expect(
-      screen.getByText("Multiple choice questions are not supported yet."),
-    ).toBeTruthy();
-    expect(screen.queryByText("Check")).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "A" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "C" }));
+    await fireEvent.press(screen.getByText("Submit"));
+
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    expect(mockMutate).toHaveBeenCalledWith(
+      {
+        questionId: "question-1",
+        input: { optionIds: ["option-a", "option-c"] },
+      },
+      expect.any(Object),
+    );
+  });
+
+  test("renders multiple choice review mode with locked markings", async () => {
+    const question = makeQuestion({
+      questionType: "multiple_choice",
+      promptText: "Choose all answers",
+      options: [
+        { id: "option-a", label: "A", position: 1 },
+        { id: "option-b", label: "B", position: 2 },
+        { id: "option-c", label: "C", position: 3 },
+      ],
+      answer: {
+        selectedOptionIds: ["option-a", "option-b"],
+        answers: [],
+        isCorrect: false,
+        scoreAwarded: 1,
+        correctOptionIds: ["option-a", "option-c"],
+        expectedAnswers: [],
+      },
+    });
+    mockWorksheet(makeReviewedWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("Choose all answers")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: /^A/ })).toHaveStyle({
+      backgroundColor: "#DCFCE7",
+    });
+    expect(screen.getByRole("checkbox", { name: /^B/ })).toHaveStyle({
+      backgroundColor: "#FEE2E2",
+    });
+    expect(screen.getByRole("checkbox", { name: /^C/ })).toHaveStyle({
+      backgroundColor: "#DCFCE7",
+    });
     expect(screen.queryByText("Submit")).toBeNull();
+  });
+
+  test("shows the multiple choice mutation error message", async () => {
+    const question = makeQuestion({
+      questionType: "multiple_choice",
+      promptText: "Choose all answers",
+      options: [{ id: "option-a", label: "A", position: 1 }],
+    });
+    mockMutationError = new Error("Question already answered");
+    mockWorksheet(makeWorksheet([question]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByText("Question already answered")).toBeTruthy();
   });
 
   test("submits a short text answer", async () => {

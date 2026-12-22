@@ -2,7 +2,7 @@ import { SubmissionsApi } from "@/api/endpoints/submissions";
 import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
 import type { AnswerResponse } from "@/types/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 jest.mock("@/api/endpoints/submissions", () => ({
@@ -73,9 +73,11 @@ describe("useAnswerQuestion", () => {
       { wrapper: createWrapper(queryClient) },
     );
 
-    await result.current.mutateAsync({
-      questionId: "question-1",
-      input: { optionIds: ["option-a"] },
+    await act(async () => {
+      await result.current.mutateAsync({
+        questionId: "question-1",
+        input: { optionIds: ["option-a"] },
+      });
     });
 
     expect(
@@ -92,9 +94,11 @@ describe("useAnswerQuestion", () => {
       { wrapper: createWrapper(queryClient) },
     );
 
-    await result.current.mutateAsync({
-      questionId: "question-1",
-      input: { optionIds: ["option-a"] },
+    await act(async () => {
+      await result.current.mutateAsync({
+        questionId: "question-1",
+        input: { optionIds: ["option-a"] },
+      });
     });
 
     await waitFor(() => {

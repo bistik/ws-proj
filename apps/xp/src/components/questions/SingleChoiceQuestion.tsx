@@ -3,7 +3,7 @@ import { AppButton } from "@/components/AppButton";
 import { questionStyles } from "@/components/questions/questionStyles";
 import { ProgressQuestion } from "@/types/api";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 type SingleChoiceQuestionProps = {
   question: ProgressQuestion;
@@ -22,8 +22,6 @@ export function SingleChoiceQuestion({
 }: SingleChoiceQuestionProps) {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const answer = question.answer;
-  // An answered question stays locked. Review mode also locks an
-  // unanswered question, for example one added after the submission.
   const locked = mode === "review" || answer !== null;
   const activeOptionId =
     mode === "review"
@@ -58,15 +56,18 @@ export function SingleChoiceQuestion({
               accessibilityState={{ selected, disabled: locked }}
               disabled={locked}
               onPress={() => setSelectedOptionId(option.id)}
-              style={[
-                styles.option,
-                selected && styles.selected,
-                correct && styles.correct,
-                wrong && styles.wrong,
+              style={({ pressed }) => [
+                questionStyles.option,
+                selected && questionStyles.selected,
+                correct && questionStyles.correct,
+                wrong && questionStyles.wrong,
+                pressed && questionStyles.pressed,
               ]}
             >
               <AppText>{option.label}</AppText>
-              {mark ? <AppText style={styles.mark}>{mark}</AppText> : null}
+              {mark ? (
+                <AppText style={questionStyles.mark}>{mark}</AppText>
+              ) : null}
             </Pressable>
           );
         })}
@@ -84,32 +85,3 @@ export function SingleChoiceQuestion({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  option: {
-    width: "100%",
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  selected: {
-    borderColor: "#4052d6",
-    backgroundColor: "#EEF2FF",
-  },
-  correct: {
-    borderColor: "#15803d",
-    backgroundColor: "#DCFCE7",
-  },
-  wrong: {
-    borderColor: "#b91c1c",
-    backgroundColor: "#FEE2E2",
-  },
-  mark: {
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-});
