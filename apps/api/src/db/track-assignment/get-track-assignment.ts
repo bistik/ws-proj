@@ -78,7 +78,7 @@ export async function findAssignmentByTrack(
 export type TrackOutlineWorksheet = {
   id: string;
   title: string;
-  status: string | null;
+  isDone: boolean;
 };
 
 // One unit of a track outline with its active worksheets.
@@ -157,7 +157,7 @@ export async function findLatestTrackOutline(
     list.push({
       id: sheet.id,
       title: sheet.title,
-      status: sheet.status ?? null,
+      isDone: sheet.status === "submitted" || sheet.status === "graded",
     });
     worksheetsByUnit.set(sheet.unitId, list);
   }

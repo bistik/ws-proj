@@ -503,12 +503,12 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     const worksheets = units[0].worksheets as Array<Record<string, unknown>>;
     expect(Object.keys(worksheets[0]).sort()).toEqual([
       "id",
-      "status",
+      "isDone",
       "title",
     ]);
     expect(worksheets[0].id).toBe(sheet.id);
     expect(worksheets[0].title).toBe("Sheet 1");
-    expect(worksheets[0].status).toBeNull();
+    expect(worksheets[0].isDone).toBe(false);
   });
 
   test("documents the latest path and outline schemas in OpenAPI", async () => {

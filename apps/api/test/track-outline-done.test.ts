@@ -16,7 +16,7 @@ type Worksheet = { id: string; title: string };
 type OutlineWorksheet = {
   id: string;
   title: string;
-  status: string | null;
+  isDone: boolean;
 };
 
 type TrackOutline = {
@@ -156,8 +156,8 @@ async function createSubmission(
   return id;
 }
 
-describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
-  test("returns a null status for a worksheet without a submission", async () => {
+describe("GET /api/v1/tracks/assignments/latest worksheet isDone", () => {
+  test("returns false for a worksheet without a submission", async () => {
     const user = await signUp();
     const { worksheet } = await createOutline(user.token);
 
@@ -166,11 +166,11 @@ describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
     const body = await res.json<TrackOutline>();
 
     expect(body.units[0].worksheets).toEqual([
-      { id: worksheet.id, title: "Add fractions", status: null },
+      { id: worksheet.id, title: "Add fractions", isDone: false },
     ]);
   });
 
-  test("returns an in_progress status for an in-progress submission", async () => {
+  test("returns false for an in-progress submission", async () => {
     const user = await signUp();
     const { worksheet } = await createOutline(user.token);
     await createSubmission(worksheet.id, user.userId, "in_progress");
@@ -179,10 +179,10 @@ describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
     expect(res.status).toBe(200);
     const body = await res.json<TrackOutline>();
 
-    expect(body.units[0].worksheets[0].status).toBe("in_progress");
+    expect(body.units[0].worksheets[0].isDone).toBe(false);
   });
 
-  test("returns a submitted status for a submitted submission", async () => {
+  test("returns true for a submitted submission", async () => {
     const user = await signUp();
     const { worksheet } = await createOutline(user.token);
     await createSubmission(worksheet.id, user.userId, "submitted");
@@ -191,10 +191,10 @@ describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
     expect(res.status).toBe(200);
     const body = await res.json<TrackOutline>();
 
-    expect(body.units[0].worksheets[0].status).toBe("submitted");
+    expect(body.units[0].worksheets[0].isDone).toBe(true);
   });
 
-  test("returns a graded status for a graded submission", async () => {
+  test("returns true for a graded submission", async () => {
     const user = await signUp();
     const { worksheet } = await createOutline(user.token);
     await createSubmission(worksheet.id, user.userId, "graded");
@@ -203,10 +203,10 @@ describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
     expect(res.status).toBe(200);
     const body = await res.json<TrackOutline>();
 
-    expect(body.units[0].worksheets[0].status).toBe("graded");
+    expect(body.units[0].worksheets[0].isDone).toBe(true);
   });
 
-  test("keeps the learner status when another user has a submission", async () => {
+  test("keeps the learner flag when another user has a submission", async () => {
     const learner = await signUp();
     const other = await signUp();
     const { worksheet } = await createOutline(learner.token);
@@ -217,10 +217,10 @@ describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
     expect(res.status).toBe(200);
     const body = await res.json<TrackOutline>();
 
-    expect(body.units[0].worksheets[0].status).toBe("in_progress");
+    expect(body.units[0].worksheets[0].isDone).toBe(false);
   });
 
-  test("documents status in the TrackOutlineWorksheet schema", async () => {
+  test("documents isDone in the TrackOutlineWorksheet schema", async () => {
     const res = await app.request(
       jsonRequest("/api/openapi.json", "GET"),
       undefined,
@@ -239,6 +239,6 @@ describe("GET /api/v1/tracks/assignments/latest worksheet status", () => {
 
     const schema = spec.components.schemas.TrackOutlineWorksheet;
     expect(schema).toBeDefined();
-    expect(schema?.properties).toHaveProperty("status");
+    expect(schema?.properties).toHaveProperty("isDone");
   });
 });
