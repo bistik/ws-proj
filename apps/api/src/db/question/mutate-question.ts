@@ -38,6 +38,8 @@ type InsertAnswerSlotInput = {
   slotIndex: number;
   slotLabel: string | null;
   expectedAnswer: string | null;
+  answerFormat: string;
+  fieldSize: string;
 };
 
 export type InsertQuestionInput = {
@@ -95,12 +97,19 @@ export async function insertQuestion(
     );
   }
 
-  // One bulk INSERT. One answer slot binds 5 parameters. Like the
-  // options, the create schema limits the answer slots to 20 rows.
-  if (input.answerSlots.length > 0) {
+  // One answer slot binds 7 parameters. D1 allows at most 100 bound
+  // parameters per statement, so split the bulk INSERT into chunks of
+  // at most 14 rows. The create schema limits the answer slots to 20.
+  const maxSlotsPerInsert = Math.floor(100 / 7);
+  for (
+    let index = 0;
+    index < input.answerSlots.length;
+    index += maxSlotsPerInsert
+  ) {
+    const chunk = input.answerSlots.slice(index, index + maxSlotsPerInsert);
     statements.push(
       db.insert(questionAnswerSlot).values(
-        input.answerSlots.map((slot) => ({
+        chunk.map((slot) => ({
           questionId: input.id,
           ...slot,
         })),
@@ -146,6 +155,8 @@ export type UpdateAnswerSlotInput = {
   slotIndex: number;
   slotLabel: string | null;
   expectedAnswer: string | null;
+  answerFormat: string;
+  fieldSize: string;
 };
 
 export type UpdateOptionInput = {
@@ -175,6 +186,8 @@ export async function updateQuestionWithRelations(
         .set({
           slotLabel: slot.slotLabel,
           expectedAnswer: slot.expectedAnswer,
+          answerFormat: slot.answerFormat,
+          fieldSize: slot.fieldSize,
         })
         .where(
           and(

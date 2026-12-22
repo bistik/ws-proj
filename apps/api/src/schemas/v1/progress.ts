@@ -4,7 +4,11 @@
  */
 
 import { z } from "@hono/zod-openapi";
-import { QuestionTypeSchema } from "./question";
+import {
+  AnswerFormatSchema,
+  FieldSizeSchema,
+  QuestionTypeSchema,
+} from "./question";
 
 // One choice option of the progress view.
 export const ProgressOptionSchema = z
@@ -25,6 +29,8 @@ export const ProgressAnswerSlotSchema = z
       .openapi({ example: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" }),
     slotIndex: z.number().int().min(1).openapi({ example: 1 }),
     slotLabel: z.string().nullable().openapi({ example: "Answer" }),
+    answerFormat: AnswerFormatSchema.openapi({ example: "text" }),
+    fieldSize: FieldSizeSchema.openapi({ example: "medium" }),
   })
   .openapi("ProgressAnswerSlot");
 

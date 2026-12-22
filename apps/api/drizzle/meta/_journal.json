@@ -99,6 +99,13 @@
       "when": 1797870000000,
       "tag": "0013_reopen_submissions_for_added_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797944094247,
+      "tag": "0014_add_answer_slot_metadata",
+      "breakpoints": true
     }
   ]
 }

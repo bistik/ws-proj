@@ -279,6 +279,10 @@ async function loadProgressView(
         id: slot.id,
         slotIndex: slot.slotIndex,
         slotLabel: slot.slotLabel,
+        answerFormat:
+          slot.answerFormat as ProgressJson["questions"][number]["answerSlots"][number]["answerFormat"],
+        fieldSize:
+          slot.fieldSize as ProgressJson["questions"][number]["answerSlots"][number]["fieldSize"],
       })),
       answer,
     };

@@ -606,7 +606,13 @@ describe("learner progress", () => {
           points: 4,
           options: [],
           answerSlots: [
-            { id: slotId(text, 1), slotIndex: 1, slotLabel: "Answer" },
+            {
+              id: slotId(text, 1),
+              slotIndex: 1,
+              slotLabel: "Answer",
+              answerFormat: "text",
+              fieldSize: "medium",
+            },
           ],
           answer: null,
         },
@@ -1181,6 +1187,8 @@ describe("learner progress", () => {
     const textView = findQuestion(body, text.id);
     for (const slot of textView.answerSlots) {
       expect(Object.keys(slot).sort()).toEqual([
+        "answerFormat",
+        "fieldSize",
         "id",
         "slotIndex",
         "slotLabel",

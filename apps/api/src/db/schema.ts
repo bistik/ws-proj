@@ -348,6 +348,8 @@ export const questionAnswerSlot = sqliteTable(
     slotIndex: integer("slot_index").notNull(),
     slotLabel: text("slot_label"),
     expectedAnswer: text("expected_answer"),
+    answerFormat: text("answer_format").notNull().default("text"),
+    fieldSize: text("field_size").notNull().default("medium"),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
