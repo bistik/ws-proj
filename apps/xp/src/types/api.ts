@@ -49,6 +49,8 @@ export type ProgressAnswerSlot = {
   id: string;
   slotIndex: number;
   slotLabel: string | null;
+  answerFormat?: "text" | "number";
+  fieldSize?: "small" | "medium" | "large";
 };
 
 export type ProgressAnswerRow = {

@@ -1,11 +1,12 @@
 import { StyleSheet, View } from "react-native";
 import { questionStyles } from "@/components/questions/questionStyles";
+import { getWidthStyle } from "@/components/questions/utils";
 import { ProgressQuestion } from "@/types/api";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
 import { useState } from "react";
 import type { SingleTextAnswer } from "@/components/questions/SingleTextQuestion";
-import { AppButton } from "../AppButton";
+import { AppButton } from "@/components/AppButton";
 
 type MultiTextAnswer = {
   answers: SingleTextAnswer[];
@@ -110,7 +111,10 @@ export function MultiTextQuestion({
               <View style={styles.slotRow}>
                 <AppTextField
                   label={slot?.slotLabel ?? undefined}
-                  containerStyle={questionStyles.fieldContainer}
+                  containerStyle={[
+                    questionStyles.fieldContainer,
+                    getWidthStyle(slot.fieldSize),
+                  ]}
                   style={[
                     questionStyles.input,
                     correct && questionStyles.correct,
@@ -121,6 +125,9 @@ export function MultiTextQuestion({
                     handleChangeText(slot.slotIndex, text)
                   }
                   editable={!locked}
+                  keyboardType={
+                    slot.answerFormat === "number" ? "numeric" : "default"
+                  }
                 />
                 {gradeMark ? (
                   <AppText

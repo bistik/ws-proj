@@ -38,6 +38,15 @@ export const questionStyles = StyleSheet.create({
     width: "50%",
     alignItems: "center",
   },
+  smallWidth: {
+    width: "25%",
+  },
+  mediumWidth: {
+    width: "50%",
+  },
+  largeWidth: {
+    width: "80%",
+  },
   gradeMark: {
     fontSize: 20,
     fontWeight: "bold",
