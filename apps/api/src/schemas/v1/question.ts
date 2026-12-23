@@ -7,9 +7,10 @@
  * OpenAPI document.
  *
  * Choice questions (single_choice, multiple_choice) require options.
- * Text questions (short_text, multi_text) require answer slots. A
- * single_choice question requires exactly one correct option. A
- * multiple_choice question requires at least one correct option.
+ * short_text requires exactly one answer slot. multi_text requires at
+ * least one answer slot. A single_choice question requires exactly one
+ * correct option. A multiple_choice question requires at least one
+ * correct option.
  *
  * The create endpoint writes the options and the answer slots with
  * bulk INSERT statements. D1 allows at most 100 bound parameters per
@@ -118,11 +119,22 @@ export const CreateQuestionInputSchema = z
       return;
     }
 
+    if (value.questionType === "short_text") {
+      if (!value.answerSlots || value.answerSlots.length !== 1) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["answerSlots"],
+          message: "short_text questions require exactly one answer slot.",
+        });
+      }
+      return;
+    }
+
     if (!value.answerSlots || value.answerSlots.length === 0) {
       ctx.addIssue({
         code: "custom",
         path: ["answerSlots"],
-        message: "Text questions require at least one answer slot.",
+        message: "multi_text questions require at least one answer slot.",
       });
     }
   })
@@ -158,9 +170,9 @@ export const UpdateQuestionInputSchema = z
     promptText: z.string().nullable().optional(),
     promptImageUrl: z.string().nullable().optional(),
     points: z.number().int().min(0).optional().openapi({ example: 5 }),
-    // max 20: the cap mirrors the create endpoint. Each slot UPDATE is
-    // a separate statement that binds 4 parameters, so the D1
-    // bound-parameter limit per statement does not constrain the length.
+    // max 20: the cap mirrors the create endpoint. short_text requires
+    // exactly one slot, multi_text requires at least one. Each slot
+    // UPDATE binds 4 parameters, so D1 does not constrain the length.
     answerSlots: z.array(UpdateAnswerSlotInputSchema).max(20).optional(),
     // max 20: the cap mirrors the create endpoint. Each option UPDATE
     // is a separate statement that binds 4 parameters, so the D1
