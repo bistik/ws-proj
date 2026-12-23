@@ -11,8 +11,14 @@ import {
   optionLabelSchema,
   pointsSchema,
   promptSchema,
+  renderAnswerFormatField,
+  renderFieldSizeField,
   renderPointsField,
   renderPromptField,
+} from '@/components/questions/question-fields'
+import type {
+  AnswerFormat,
+  FieldSize,
 } from '@/components/questions/question-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -83,6 +89,8 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
       points: 1,
       slotLabel: '',
       expectedAnswer: '',
+      answerFormat: 'text',
+      fieldSize: 'medium',
     },
     onSubmit: async ({ value }) => {
       try {
@@ -93,6 +101,8 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
             points: value.points,
             slotLabel: value.slotLabel.trim() || null,
             expectedAnswer: value.expectedAnswer.trim() || null,
+            answerFormat: value.answerFormat as AnswerFormat,
+            fieldSize: value.fieldSize as FieldSize,
           },
         })
         if (result.status === 'error') {
@@ -159,6 +169,12 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
           </div>
         )}
       </form.Field>
+      <form.Field name="answerFormat">
+        {(field) => renderAnswerFormatField(field, 'answer-format')}
+      </form.Field>
+      <form.Field name="fieldSize">
+        {(field) => renderFieldSizeField(field, 'field-size')}
+      </form.Field>
       {/* form.Subscribe gives the submit state, so the page needs no
       local state for it. */}
       <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -185,7 +201,13 @@ const MAX_MULTI_TEXT_SLOTS = 10
 // The initial slot of the form. The id is the stable React key of
 // the row. It is constant, because TanStack Form resets the values
 // to defaultValues while the form is untouched, so rows would remount.
-const INITIAL_SLOT = { id: 'initial', slotLabel: '', expectedAnswer: '' }
+const INITIAL_SLOT = {
+  id: 'initial',
+  slotLabel: '',
+  expectedAnswer: '',
+  answerFormat: 'text',
+  fieldSize: 'medium',
+}
 
 // The form of the multi text tab. It sends one answer slot per text
 // field of the learner form, numbered in display order.
@@ -210,6 +232,8 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
             answerSlots: value.slots.map((slot) => ({
               slotLabel: slot.slotLabel.trim() || null,
               expectedAnswer: slot.expectedAnswer.trim() || null,
+              answerFormat: slot.answerFormat as AnswerFormat,
+              fieldSize: slot.fieldSize as FieldSize,
             })),
           },
         })
@@ -307,6 +331,19 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
                       </div>
                     )}
                   </form.Field>
+                  <form.Field name={`slots[${index}].answerFormat`}>
+                    {(field) =>
+                      renderAnswerFormatField(
+                        field,
+                        `slot-${index}-answer-format`,
+                      )
+                    }
+                  </form.Field>
+                  <form.Field name={`slots[${index}].fieldSize`}>
+                    {(field) =>
+                      renderFieldSizeField(field, `slot-${index}-field-size`)
+                    }
+                  </form.Field>
                   <Button
                     type="button"
                     variant="outline"
@@ -326,6 +363,8 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
                     id: crypto.randomUUID(),
                     slotLabel: '',
                     expectedAnswer: '',
+                    answerFormat: 'text',
+                    fieldSize: 'medium',
                   })
                 }
               >

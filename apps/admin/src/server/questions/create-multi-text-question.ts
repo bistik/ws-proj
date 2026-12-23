@@ -20,6 +20,8 @@ export type Question = {
 export type MultiTextSlotInput = {
   slotLabel: string | null
   expectedAnswer: string | null
+  answerFormat: 'text' | 'number'
+  fieldSize: 'small' | 'medium' | 'large'
 }
 
 // The multi text form payload.
@@ -66,6 +68,8 @@ export const createMultiTextQuestion = createServerFn({ method: 'POST' })
               slotIndex: index + 1,
               slotLabel: slot.slotLabel,
               expectedAnswer: slot.expectedAnswer,
+              answerFormat: slot.answerFormat,
+              fieldSize: slot.fieldSize,
             })),
           }),
         },

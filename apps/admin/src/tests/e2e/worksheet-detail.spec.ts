@@ -93,6 +93,8 @@ async function createTextQuestion(
   answerSlots: {
     slotLabel: string | null
     expectedAnswer: string | null
+    answerFormat?: 'text' | 'number'
+    fieldSize?: 'small' | 'medium' | 'large'
   }[],
 ) {
   const res = await context.request.post(
@@ -107,6 +109,8 @@ async function createTextQuestion(
           slotIndex: index + 1,
           slotLabel: slot.slotLabel,
           expectedAnswer: slot.expectedAnswer,
+          ...(slot.answerFormat ? { answerFormat: slot.answerFormat } : {}),
+          ...(slot.fieldSize ? { fieldSize: slot.fieldSize } : {}),
         })),
       },
     },
@@ -132,6 +136,8 @@ type QuestionDetail = {
     slotIndex: number
     slotLabel: string | null
     expectedAnswer?: string | null
+    answerFormat: string
+    fieldSize: string
   }[]
 }
 
@@ -896,7 +902,7 @@ test('keeps the options and correct marks in a copy of a choice question', async
   ])
 })
 
-test('keeps the answer slots and expected answers in a copy of a text question', async ({
+test('keeps the answer slots, expected answers, answer format, and field size in a copy of a text question', async ({
   context,
   page,
 }) => {
@@ -907,8 +913,13 @@ test('keeps the answer slots and expected answers in a copy of a text question',
     worksheet.id,
     'Copy Text Prompt',
     [
-      { slotLabel: 'First', expectedAnswer: '4' },
-      { slotLabel: null, expectedAnswer: null },
+      {
+        slotLabel: 'First',
+        expectedAnswer: '4',
+        answerFormat: 'number',
+        fieldSize: 'large',
+      },
+      { slotLabel: null, expectedAnswer: null, fieldSize: 'small' },
     ],
   )
 
@@ -937,10 +948,24 @@ test('keeps the answer slots and expected answers in a copy of a text question',
       slotIndex: slot.slotIndex,
       slotLabel: slot.slotLabel,
       expectedAnswer: slot.expectedAnswer,
+      answerFormat: slot.answerFormat,
+      fieldSize: slot.fieldSize,
     })),
   ).toEqual([
-    { slotIndex: 1, slotLabel: 'First', expectedAnswer: '4' },
-    { slotIndex: 2, slotLabel: null, expectedAnswer: null },
+    {
+      slotIndex: 1,
+      slotLabel: 'First',
+      expectedAnswer: '4',
+      answerFormat: 'number',
+      fieldSize: 'large',
+    },
+    {
+      slotIndex: 2,
+      slotLabel: null,
+      expectedAnswer: null,
+      answerFormat: 'text',
+      fieldSize: 'small',
+    },
   ])
 })
 

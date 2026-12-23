@@ -23,6 +23,8 @@ export type ShortTextQuestionInput = {
   points: number
   slotLabel: string | null
   expectedAnswer: string | null
+  answerFormat: 'text' | 'number'
+  fieldSize: 'small' | 'medium' | 'large'
 }
 
 // The outcome of one create attempt. On failure, message holds the
@@ -62,6 +64,8 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
                 slotIndex: 1,
                 slotLabel: data.slotLabel,
                 expectedAnswer: data.expectedAnswer,
+                answerFormat: data.answerFormat,
+                fieldSize: data.fieldSize,
               },
             ],
           }),

@@ -20,6 +20,8 @@ export type QuestionAnswerSlot = {
   slotIndex: number
   slotLabel: string | null
   expectedAnswer?: string | null
+  answerFormat: 'text' | 'number'
+  fieldSize: 'small' | 'medium' | 'large'
 }
 
 // One question, owner view. See QuestionSchema in the API for the

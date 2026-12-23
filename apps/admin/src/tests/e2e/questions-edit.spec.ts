@@ -1312,3 +1312,140 @@ test('shows the form instead of the note for a multiple choice question', async 
   await expect(page.getByText(/separate issue/i)).toHaveCount(0)
   await expect(submitButton(page)).toBeVisible()
 })
+
+test('loads and updates the answer format and field size of a short text question', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Short Metadata')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Short Metadata Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Short Metadata Edit Prompt',
+    points: 1,
+    answerSlots: [
+      {
+        slotIndex: 1,
+        slotLabel: 'Answer',
+        expectedAnswer: 'four',
+        answerFormat: 'number',
+        fieldSize: 'large',
+      },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+
+  const row = page.getByTestId('answer-slot-row')
+  const answerFormat = row.getByRole('combobox', {
+    name: /answer format/i,
+  })
+  const fieldSize = row.getByRole('combobox', { name: /field size/i })
+  await expect(answerFormat).toHaveValue('number')
+  await expect(fieldSize).toHaveValue('large')
+
+  await answerFormat.selectOption('text')
+  await fieldSize.selectOption('small')
+  await submitButton(page).click()
+
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.answerSlots).toMatchObject([
+    { slotIndex: 1, answerFormat: 'text', fieldSize: 'small' },
+  ])
+})
+
+test('loads and updates the answer format and field size of each multi text answer slot', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Multi Metadata')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Multi Metadata Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multi_text',
+    promptText: 'E2E Multi Metadata Edit Prompt',
+    points: 1,
+    answerSlots: [
+      {
+        slotIndex: 1,
+        slotLabel: 'Slot One',
+        expectedAnswer: 'four',
+        answerFormat: 'number',
+        fieldSize: 'small',
+      },
+      {
+        slotIndex: 2,
+        slotLabel: 'Slot Two',
+        expectedAnswer: 'nine',
+        answerFormat: 'text',
+        fieldSize: 'large',
+      },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+
+  const rows = page.getByTestId('answer-slot-row')
+  await expect(rows).toHaveCount(2)
+  await expect(
+    rows.nth(0).getByRole('combobox', { name: /answer format/i }),
+  ).toHaveValue('number')
+  await expect(
+    rows.nth(0).getByRole('combobox', { name: /field size/i }),
+  ).toHaveValue('small')
+  await expect(
+    rows.nth(1).getByRole('combobox', { name: /answer format/i }),
+  ).toHaveValue('text')
+  await expect(
+    rows.nth(1).getByRole('combobox', { name: /field size/i }),
+  ).toHaveValue('large')
+
+  await rows
+    .nth(0)
+    .getByRole('combobox', { name: /answer format/i })
+    .selectOption('text')
+  await rows
+    .nth(0)
+    .getByRole('combobox', { name: /field size/i })
+    .selectOption('large')
+  await rows
+    .nth(1)
+    .getByRole('combobox', { name: /answer format/i })
+    .selectOption('number')
+  await rows
+    .nth(1)
+    .getByRole('combobox', { name: /field size/i })
+    .selectOption('small')
+  await submitButton(page).click()
+
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.answerSlots).toMatchObject([
+    { slotIndex: 1, answerFormat: 'text', fieldSize: 'large' },
+    { slotIndex: 2, answerFormat: 'number', fieldSize: 'small' },
+  ])
+})
