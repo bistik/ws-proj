@@ -33,7 +33,6 @@ type Question = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: QuestionOption[];
   answerSlots: AnswerSlot[];
 };
@@ -55,7 +54,6 @@ type ProgressAnswer = {
   selectedOptionIds: string[];
   answers: ProgressAnswerRow[];
   isCorrect: boolean | null;
-  scoreAwarded: number | null;
   correctOptionIds: string[];
   expectedAnswers: Array<{
     slotId: string;
@@ -69,7 +67,6 @@ type ProgressQuestion = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: Array<{
     id: string;
     label: string;
@@ -95,8 +92,6 @@ type Progress = {
   worksheetId: string;
   title: string;
   status: string | null;
-  totalScore: number;
-  maxScore: number;
   correctCount: number;
   answeredCount: number;
   questionCount: number;
@@ -216,7 +211,6 @@ async function createSingleChoice(
   token: string,
   worksheetId: string,
   position: number,
-  points: number,
   labels: string[],
   correctLabel: string,
 ) {
@@ -225,7 +219,6 @@ async function createSingleChoice(
     questionType: "single_choice",
     promptText: `Prompt ${position}`,
     promptImageUrl: null,
-    points,
     options: labels.map((label, index) => ({
       label,
       position: index + 1,
@@ -240,14 +233,12 @@ async function createShortText(
   worksheetId: string,
   position: number,
   expectedAnswer: string,
-  points: number,
 ) {
   return createQuestion(token, worksheetId, {
     position,
     questionType: "short_text",
     promptText: `Prompt ${position}`,
     promptImageUrl: null,
-    points,
     answerSlots: [{ slotIndex: 1, slotLabel: "Answer", expectedAnswer }],
   });
 }
@@ -550,7 +541,6 @@ describe("learner progress", () => {
       questionType: "short_text",
       promptText: "What is the capital of France?",
       promptImageUrl: null,
-      points: 4,
       answerSlots: [
         { slotIndex: 1, slotLabel: "Answer", expectedAnswer: "Paris" },
       ],
@@ -560,7 +550,6 @@ describe("learner progress", () => {
       questionType: "single_choice",
       promptText: "What is 2 + 2?",
       promptImageUrl: "https://example.com/question.png",
-      points: 1,
       options: [
         { label: "4", position: 2, isCorrect: true },
         { label: "3", position: 1, isCorrect: false },
@@ -576,8 +565,6 @@ describe("learner progress", () => {
       worksheetId: worksheet.id,
       title: "Algebra 1",
       status: "in_progress",
-      totalScore: 0,
-      maxScore: 5,
       correctCount: 0,
       answeredCount: 0,
       questionCount: 2,
@@ -589,7 +576,6 @@ describe("learner progress", () => {
           questionType: "single_choice",
           promptText: "What is 2 + 2?",
           promptImageUrl: "https://example.com/question.png",
-          points: 1,
           options: [
             { id: optionId(choice, "3"), label: "3", position: 1 },
             { id: optionId(choice, "4"), label: "4", position: 2 },
@@ -603,7 +589,6 @@ describe("learner progress", () => {
           questionType: "short_text",
           promptText: "What is the capital of France?",
           promptImageUrl: null,
-          points: 4,
           options: [],
           answerSlots: [
             {
@@ -624,7 +609,7 @@ describe("learner progress", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Draft worksheet");
-    await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
+    await createShortText(owner.token, worksheet.id, 1, "Paris");
 
     const res = await getProgress(learner.token, worksheet.id);
     expect(res.status).toBe(200);
@@ -643,7 +628,6 @@ describe("learner progress", () => {
       worksheet.id,
       1,
       "Paris",
-      1,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
     await submitWorksheet(learner.token, worksheet.id, submission.id, [
@@ -657,7 +641,6 @@ describe("learner progress", () => {
       worksheet.id,
       2,
       "Rome",
-      1,
     );
 
     const res = await getProgress(learner.token, worksheet.id);
@@ -678,7 +661,6 @@ describe("learner progress", () => {
       owner.token,
       worksheet.id,
       1,
-      1,
       ["3", "4"],
       "4",
     );
@@ -687,14 +669,12 @@ describe("learner progress", () => {
       worksheet.id,
       2,
       "Paris",
-      4,
     );
     const unanswered = await createShortText(
       owner.token,
       worksheet.id,
       3,
       "Berlin",
-      2,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
     await submitWorksheet(learner.token, worksheet.id, submission.id, [
@@ -709,8 +689,8 @@ describe("learner progress", () => {
     expect(res.status).toBe(200);
     const body = await res.json<Progress>();
 
-    expect(body.totalScore).toBe(5);
-    expect(body.maxScore).toBe(7);
+    expect(body).not.toHaveProperty("totalScore");
+    expect(body).not.toHaveProperty("maxScore");
     expect(body.correctCount).toBe(2);
     expect(body.answeredCount).toBe(2);
     expect(body.questionCount).toBe(3);
@@ -718,7 +698,6 @@ describe("learner progress", () => {
       selectedOptionIds: [optionId(choice, "4")],
       answers: [],
       isCorrect: true,
-      scoreAwarded: 1,
       correctOptionIds: [optionId(choice, "4")],
       expectedAnswers: [],
     });
@@ -732,7 +711,6 @@ describe("learner progress", () => {
         },
       ],
       isCorrect: true,
-      scoreAwarded: 4,
       correctOptionIds: [],
       expectedAnswers: [{ slotId: slotId(text, 1), expectedAnswer: "Paris" }],
     });
@@ -747,7 +725,6 @@ describe("learner progress", () => {
       owner.token,
       worksheet.id,
       1,
-      1,
       ["3", "4"],
       "4",
     );
@@ -756,7 +733,6 @@ describe("learner progress", () => {
       worksheet.id,
       2,
       "TOP-SECRET-ANSWER",
-      2,
     );
     await startSubmission(learner.token, worksheet.id);
 
@@ -788,7 +764,6 @@ describe("learner progress", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4", "5"],
       "4",
     );
@@ -805,7 +780,6 @@ describe("learner progress", () => {
       selectedOptionIds: [optionId(question, "3")],
       answers: [],
       isCorrect: false,
-      scoreAwarded: 0,
       correctOptionIds: [optionId(question, "4")],
       expectedAnswers: [],
     });
@@ -820,7 +794,6 @@ describe("learner progress", () => {
       questionType: "multi_text",
       promptText: "Name two rivers",
       promptImageUrl: null,
-      points: 2,
       answerSlots: [
         { slotIndex: 1, slotLabel: "River 1", expectedAnswer: "Nile" },
         { slotIndex: 2, slotLabel: "River 2", expectedAnswer: "Amazon" },
@@ -845,7 +818,7 @@ describe("learner progress", () => {
     const answer = findQuestion(body, question.id).answer;
 
     expect(answer?.isCorrect).toBe(false);
-    expect(answer?.scoreAwarded).toBe(0);
+    expect(answer).not.toHaveProperty("scoreAwarded");
     expect(answer?.selectedOptionIds).toEqual([]);
     expect(answer?.correctOptionIds).toEqual([]);
     expect(answer?.answers).toHaveLength(2);
@@ -878,7 +851,7 @@ describe("learner progress", () => {
     });
   });
 
-  test("computes the running tally from scores and answered questions", async () => {
+  test("computes the running tally from correct and answered questions", async () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Tally worksheet");
@@ -886,7 +859,6 @@ describe("learner progress", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4"],
       "4",
     );
@@ -895,7 +867,6 @@ describe("learner progress", () => {
       questionType: "multiple_choice",
       promptText: "Pick the prime numbers",
       promptImageUrl: null,
-      points: 3,
       options: [
         { label: "2", position: 1, isCorrect: true },
         { label: "4", position: 2, isCorrect: false },
@@ -907,14 +878,12 @@ describe("learner progress", () => {
       worksheet.id,
       3,
       "Paris",
-      4,
     );
     const skipped = await createShortText(
       owner.token,
       worksheet.id,
       4,
       "Berlin",
-      1,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
     await submitWorksheet(learner.token, worksheet.id, submission.id, [
@@ -933,15 +902,12 @@ describe("learner progress", () => {
     expect(res.status).toBe(200);
     const body = await res.json<Progress>();
 
-    expect(body.totalScore).toBe(6);
-    expect(body.maxScore).toBe(10);
     expect(body.correctCount).toBe(2);
     expect(body.answeredCount).toBe(3);
     expect(body.questionCount).toBe(4);
-    expect(findQuestion(body, single.id).answer?.scoreAwarded).toBe(2);
-    expect(findQuestion(body, multiple.id).answer?.scoreAwarded).toBe(0);
+    expect(findQuestion(body, single.id).answer?.isCorrect).toBe(true);
     expect(findQuestion(body, multiple.id).answer?.isCorrect).toBe(false);
-    expect(findQuestion(body, text.id).answer?.scoreAwarded).toBe(4);
+    expect(findQuestion(body, text.id).answer?.isCorrect).toBe(true);
     expect(findQuestion(body, skipped.id).answer).toBeNull();
   });
 
@@ -955,14 +921,12 @@ describe("learner progress", () => {
       worksheet.id,
       1,
       "Paris",
-      2,
     );
     const second = await createShortText(
       owner.token,
       worksheet.id,
       2,
       "Rome",
-      3,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
     const otherSubmission = await startSubmission(other.token, worksheet.id);
@@ -1028,21 +992,18 @@ describe("learner progress", () => {
       worksheet.id,
       1,
       "Active",
-      1,
     );
     const answered = await createShortText(
       owner.token,
       worksheet.id,
       2,
       "Answered",
-      2,
     );
     const untouched = await createShortText(
       owner.token,
       worksheet.id,
       3,
       "Untouched",
-      3,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
     await saveAnswer(learner.token, worksheet.id, submission.id, answered.id, {
@@ -1060,7 +1021,6 @@ describe("learner progress", () => {
       answered.id,
     ]);
     expect(body.questionCount).toBe(2);
-    expect(body.maxScore).toBe(3);
     expect(findQuestion(body, active.id).answer).toBeNull();
     expect(findQuestion(body, answered.id).answer?.answers).toEqual([
       {
@@ -1109,7 +1069,6 @@ describe("learner progress", () => {
       owner.token,
       worksheet.id,
       1,
-      1,
       ["3", "4"],
       "4",
     );
@@ -1118,7 +1077,6 @@ describe("learner progress", () => {
       worksheet.id,
       2,
       "Paris",
-      2,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
     await submitWorksheet(learner.token, worksheet.id, submission.id, [
@@ -1145,8 +1103,6 @@ describe("learner progress", () => {
         "worksheetId",
         "title",
         "status",
-        "totalScore",
-        "maxScore",
         "correctCount",
         "answeredCount",
         "questionCount",
@@ -1161,7 +1117,6 @@ describe("learner progress", () => {
       "questionType",
       "promptText",
       "promptImageUrl",
-      "points",
       "options",
       "answerSlots",
       "answer",
@@ -1178,7 +1133,6 @@ describe("learner progress", () => {
         "selectedOptionIds",
         "answers",
         "isCorrect",
-        "scoreAwarded",
         "correctOptionIds",
         "expectedAnswers",
       ].sort(),
@@ -1267,8 +1221,6 @@ describe("learner progress", () => {
       "worksheetId",
       "title",
       "status",
-      "totalScore",
-      "maxScore",
       "correctCount",
       "answeredCount",
       "questionCount",
@@ -1276,6 +1228,9 @@ describe("learner progress", () => {
       "questions",
     ]) {
       expect(topProperties).toHaveProperty(key);
+    }
+    for (const key of ["totalScore", "maxScore"]) {
+      expect(topProperties).not.toHaveProperty(key);
     }
 
     const questionSchema = schemaWithProperty(
@@ -1290,13 +1245,13 @@ describe("learner progress", () => {
       "questionType",
       "promptText",
       "promptImageUrl",
-      "points",
       "options",
       "answerSlots",
       "answer",
     ]) {
       expect(questionSchema?.properties ?? {}).toHaveProperty(key);
     }
+    expect(questionSchema?.properties ?? {}).not.toHaveProperty("points");
 
     const answerSchema = schemaWithProperty(
       spec,
@@ -1308,12 +1263,12 @@ describe("learner progress", () => {
       "selectedOptionIds",
       "answers",
       "isCorrect",
-      "scoreAwarded",
       "correctOptionIds",
       "expectedAnswers",
     ]) {
       expect(answerSchema?.properties ?? {}).toHaveProperty(key);
     }
+    expect(answerSchema?.properties ?? {}).not.toHaveProperty("scoreAwarded");
 
     const badgeSchema = schemaWithProperty(
       spec,

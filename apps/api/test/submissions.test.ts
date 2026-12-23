@@ -37,7 +37,6 @@ type Question = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: QuestionOption[];
   answerSlots: AnswerSlot[];
 };
@@ -68,16 +67,15 @@ type ViewQuestion = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   selectedOptionIds: string[];
   answers: ViewAnswer[];
-  scoreAwarded: number | null;
   isCorrect: boolean | null;
 };
 
 // Shape of the result view response.
 type ResultView = SubmissionHeader & {
-  totalScore: number | null;
+  correctCount: number;
+  questionCount: number;
   questions: ViewQuestion[];
 };
 
@@ -159,7 +157,7 @@ async function createQuestion(
 }
 
 // Create one short text question with one slot of the given expected
-// answer and one point.
+// answer.
 async function createTextQuestion(
   token: string,
   worksheetId: string,
@@ -170,7 +168,6 @@ async function createTextQuestion(
     position,
     questionType: "short_text",
     promptText: `Prompt ${position}`,
-    points: 1,
     answerSlots: [{ slotIndex: 1, slotLabel: "Answer", expectedAnswer }],
   });
 }
@@ -253,7 +250,6 @@ async function createQuiz() {
     position: 1,
     questionType: "single_choice",
     promptText: "Pick the even number",
-    points: 2,
     options: [
       { label: "1", position: 1, isCorrect: false },
       { label: "2", position: 2, isCorrect: true },
@@ -264,7 +260,6 @@ async function createQuiz() {
     position: 2,
     questionType: "multiple_choice",
     promptText: "Pick the prime numbers",
-    points: 3,
     options: [
       { label: "2", position: 1, isCorrect: true },
       { label: "4", position: 2, isCorrect: false },
@@ -275,14 +270,12 @@ async function createQuiz() {
     position: 3,
     questionType: "short_text",
     promptText: "Name the capital of France",
-    points: 1,
     answerSlots: [{ slotIndex: 1, slotLabel: "City", expectedAnswer: "Paris" }],
   });
   const multi = await createQuestion(owner.token, worksheet.id, {
     position: 4,
     questionType: "multi_text",
     promptText: "Name two rivers",
-    points: 2,
     answerSlots: [
       { slotIndex: 1, expectedAnswer: "Nile" },
       { slotIndex: 2, expectedAnswer: "Amazon" },
@@ -597,8 +590,10 @@ describe("submissions", () => {
     expect(view.status).toBe("in_progress");
     expect(view.submittedAt).toBeNull();
     expect(view.gradedAt).toBeNull();
-    // No grade exists yet. The total stays null.
-    expect(view.totalScore).toBeNull();
+    // No answer exists yet. The counts are zero and all questions.
+    expect(view.correctCount).toBe(0);
+    expect(view.questionCount).toBe(4);
+    expect(view).not.toHaveProperty("totalScore");
 
     // A question appears when it is active. The answers stay empty.
     expect(view.questions.map((question) => question.questionId)).toEqual([
@@ -612,10 +607,10 @@ describe("submissions", () => {
     expect(single.questionType).toBe("single_choice");
     expect(single.promptText).toBe("Pick the even number");
     expect(single.promptImageUrl).toBeNull();
-    expect(single.points).toBe(2);
+    expect(single).not.toHaveProperty("points");
     expect(single.selectedOptionIds).toEqual([]);
     expect(single.answers).toEqual([]);
-    expect(single.scoreAwarded).toBeNull();
+    expect(single).not.toHaveProperty("scoreAwarded");
     expect(single.isCorrect).toBeNull();
     // The expected answers stay in the questions endpoints.
     expect(single).not.toHaveProperty("options");
@@ -715,7 +710,7 @@ describe("submissions", () => {
     expect(answeredView.answers[0].answerText).toBe("London");
   });
 
-  test("locks the points of a question after an answer", async () => {
+  test("updates a question after an answer without a points lock", async () => {
     const f = await createStartedTextWorksheet();
 
     const saveRes = await answerQuestion(
@@ -731,14 +726,16 @@ describe("submissions", () => {
         `/api/v1/worksheets/${f.worksheet.id}/questions/${f.question.id}`,
         "PATCH",
         f.owner.token,
-        { points: 5 },
+        { promptText: "Updated after answer", points: 5 },
       ),
       undefined,
       env,
     );
 
-    // One submission row makes the points read-only.
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
+    const body = await res.json<Question>();
+    expect(body.promptText).toBe("Updated after answer");
+    expect(body).not.toHaveProperty("points");
   });
 
   test("documents the submission paths in the OpenAPI spec", async () => {

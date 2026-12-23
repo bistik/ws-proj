@@ -64,7 +64,6 @@ test('shows the prompt text as the page heading', async ({ context, page }) => {
     position: 1,
     questionType: 'short_text',
     promptText: 'What is 2 + 2?',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -85,7 +84,6 @@ test('links the breadcrumb back to the worksheet page', async ({
     position: 1,
     questionType: 'short_text',
     promptText: 'Breadcrumb Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -106,7 +104,6 @@ test('falls back to the position as the heading when the prompt text is empty', 
     position: 2,
     questionType: 'short_text',
     promptText: null,
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -127,7 +124,6 @@ test('lists the options in position order and marks the correct option for a sin
     position: 1,
     questionType: 'single_choice',
     promptText: 'Pick one option',
-    points: 1,
     // Out of order on purpose. The page must sort by position.
     options: [
       { label: 'Gamma', position: 3, isCorrect: false },
@@ -159,7 +155,6 @@ test('marks the correct options for a multiple choice question', async ({
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'Pick every option that applies',
-    points: 2,
     options: [
       { label: 'First', position: 1, isCorrect: true },
       { label: 'Second', position: 2, isCorrect: false },
@@ -186,7 +181,6 @@ test('lists the answer slots in slotIndex order with the expected answers for a 
     position: 1,
     questionType: 'multi_text',
     promptText: 'Fill in the blanks',
-    points: 3,
     // Out of order on purpose. The page must sort by slotIndex.
     answerSlots: [
       {
@@ -221,7 +215,6 @@ test('shows the prompt image when one is set', async ({ context, page }) => {
     questionType: 'short_text',
     promptText: 'Describe the image',
     promptImageUrl: PROMPT_IMAGE_DATA_URL,
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -231,20 +224,22 @@ test('shows the prompt image when one is set', async ({ context, page }) => {
   await expect(image).toBeVisible()
 })
 
-test('shows the points of the question', async ({ context, page }) => {
-  await signUp(context, 'Question Detail Points')
-  const worksheet = await createWorksheet(context, 'Points Worksheet')
+test('shows no points text for the question', async ({ context, page }) => {
+  await signUp(context, 'Question Detail Scoreless')
+  const worksheet = await createWorksheet(context, 'Detail Worksheet')
   const question = await createQuestion(context, worksheet.id, {
     position: 1,
     questionType: 'short_text',
-    promptText: 'Points Prompt',
-    points: 3,
+    promptText: 'Detail Prompt',
     answerSlots: [{ slotIndex: 1 }],
   })
 
   await page.goto(questionUrl(worksheet.id, question.id))
 
-  await expect(page.getByText('3 points')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Detail Prompt' }),
+  ).toBeVisible()
+  await expect(page.getByText(/points/i)).toHaveCount(0)
 })
 
 test('shows the edit question link with the correct href', async ({
@@ -257,7 +252,6 @@ test('shows the edit question link with the correct href', async ({
     position: 1,
     questionType: 'short_text',
     promptText: 'Edit Link Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -284,7 +278,6 @@ test('hides the edit question link for a published worksheet', async ({
     position: 1,
     questionType: 'short_text',
     promptText: 'Edit Link Published Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
   await publishWorksheet(context, worksheet.id)

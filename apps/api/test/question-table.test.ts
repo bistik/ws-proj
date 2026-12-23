@@ -89,7 +89,6 @@ async function createQuestion(
       position,
       questionType: "short_text",
       promptText: `Prompt ${position}`,
-      points: 1,
       answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
     }),
     undefined,
@@ -147,7 +146,6 @@ describe("position conflict guards", () => {
           position: 1,
           questionType: "short_text",
           promptText: "Duplicate position",
-          points: 1,
           answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
         },
       ),
@@ -177,7 +175,6 @@ describe("position conflict guards", () => {
             {
               questionType: "short_text",
               promptText: `Concurrent ${index}`,
-              points: 1,
               answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
             },
           ),

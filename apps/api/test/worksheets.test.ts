@@ -120,7 +120,6 @@ async function createQuestion(token: string, worksheetId: string) {
     authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
       questionType: "short_text",
       promptText: "Prompt",
-      points: 1,
       answerSlots: [
         {
           slotIndex: 1,
@@ -611,7 +610,6 @@ describe("worksheet publish flag", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         questionType: "short_text",
         promptText: "Prompt",
-        points: 1,
         answerSlots: [
           {
             slotIndex: 1,
@@ -701,7 +699,6 @@ describe("worksheet publish flag", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         questionType: "short_text",
         promptText: "Prompt",
-        points: 1,
         answerSlots: [
           {
             slotIndex: 1,

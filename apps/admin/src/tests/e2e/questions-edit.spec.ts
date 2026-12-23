@@ -47,7 +47,7 @@ async function startSubmission(context: BrowserContext, worksheetId: string) {
 }
 
 // Answers one text question through the one-time graded answer
-// route. This engages the points lock of the question.
+// route.
 async function answerTextQuestion(
   context: BrowserContext,
   worksheetId: string,
@@ -87,11 +87,6 @@ function questionUrl(worksheetId: string, questionId: string) {
 // The prompt field of the edit form. The label is the anchor.
 function promptField(page: Page) {
   return page.getByLabel(/prompt text/i)
-}
-
-// The points field of the edit form. The label is the anchor.
-function pointsField(page: Page) {
-  return page.getByLabel(/points/i)
 }
 
 // The position field of the edit form. The label is the anchor.
@@ -172,7 +167,6 @@ test('shows the form pre-filled with the current values for a short text questio
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Prefill Prompt',
-    points: 3,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -180,8 +174,8 @@ test('shows the form pre-filled with the current values for a short text questio
   await waitForHydration(page)
 
   await expect(promptField(page)).toHaveValue('E2E Edit Prefill Prompt')
-  await expect(pointsField(page)).toHaveValue('3')
   await expect(positionField(page)).toHaveValue('1')
+  await expect(page.getByLabel(/points/i)).toHaveCount(0)
 })
 
 test('shows the breadcrumb with the worksheet link, the question link, and the title', async ({
@@ -194,7 +188,6 @@ test('shows the breadcrumb with the worksheet link, the question link, and the t
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Breadcrumb Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -237,7 +230,6 @@ test('rejects an empty prompt without sending a request', async ({
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Empty Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
   const posts = await trackPostBodies(page)
@@ -267,7 +259,6 @@ test('updates a short text question, confirms with a toast, and redirects to the
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Original Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
   const posts = await trackPostBodies(page)
@@ -275,7 +266,6 @@ test('updates a short text question, confirms with a toast, and redirects to the
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E Edit Updated Prompt')
-  await pointsField(page).fill('4')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -283,11 +273,11 @@ test('updates a short text question, confirms with a toast, and redirects to the
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
-  // The request body holds all three new values. The prompt text and
-  // the field names must appear in it.
+  // The request body holds the new values. The prompt text and the
+  // field names must appear in it.
   expect(posts.bodies[0]).toContain('E2E Edit Updated Prompt')
   expect(posts.bodies[0]).toContain('position')
-  expect(posts.bodies[0]).toContain('points')
+  expect(posts.bodies[0]).not.toContain('points')
 
   const res = await context.request.get(
     `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
@@ -297,7 +287,6 @@ test('updates a short text question, confirms with a toast, and redirects to the
   const body = await res.json()
   expect(body).toMatchObject({
     promptText: 'E2E Edit Updated Prompt',
-    points: 4,
     position: 2,
   })
 })
@@ -312,7 +301,6 @@ test('disables the submit button and sends only one request during a double subm
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Double Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
   const posts = await trackPostBodies(page, 750)
@@ -346,7 +334,6 @@ test('shows a generic error and keeps the form values when the request fails', a
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Offline Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
   await abortPosts(page)
@@ -354,7 +341,6 @@ test('shows a generic error and keeps the form values when the request fails', a
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E Edit Offline Updated Prompt')
-  await pointsField(page).fill('5')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -362,7 +348,6 @@ test('shows a generic error and keeps the form values when the request fails', a
     page.getByText(/failed|error|unavailable|try again/i),
   ).toBeVisible()
   await expect(promptField(page)).toHaveValue('E2E Edit Offline Updated Prompt')
-  await expect(pointsField(page)).toHaveValue('5')
   await expect(positionField(page)).toHaveValue('2')
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
@@ -380,14 +365,12 @@ test('shows the API error when another question already uses the position', asyn
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Edit Position Taken First',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
   const second = await createQuestion(context, worksheet.id, {
     position: 2,
     questionType: 'short_text',
     promptText: 'E2E Edit Position Taken Second',
-    points: 1,
     answerSlots: [{ slotIndex: 1 }],
   })
 
@@ -410,24 +393,22 @@ test('shows the API error when another question already uses the position', asyn
   expect(await res.json()).toMatchObject({ position: 1 })
 })
 
-test('shows the API error when the points are locked by a submission', async ({
+test('updates a question after a submission without a points lock', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Edit Locked Points')
+  await signUp(context, 'Edit After Submission')
   const worksheet = await createWorksheet(
     context,
-    'Edit Locked Points Worksheet',
+    'Edit After Submission Worksheet',
   )
   const question = await createQuestion(context, worksheet.id, {
     position: 1,
     questionType: 'short_text',
-    promptText: 'E2E Edit Locked Points Prompt',
-    points: 1,
+    promptText: 'E2E Edit After Submission Prompt',
     answerSlots: [{ slotIndex: 1 }],
   })
 
-  // One saved answer of any learner locks the points of the question.
   await startSubmission(context, worksheet.id)
   const saved = await getQuestion(
     context,
@@ -442,11 +423,24 @@ test('shows the API error when the points are locked by a submission', async ({
 
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
-  await pointsField(page).fill('5')
+  await expect(page.getByLabel(/points/i)).toHaveCount(0)
+  await promptField(page).fill('E2E Edited After Submission')
   await submitButton(page).click()
 
-  await expect(page.getByText(/points are read-only/i)).toBeVisible()
-  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+  await expect(page.getByText(/points are read-only/i)).toHaveCount(0)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body).toMatchObject({
+    promptText: 'E2E Edited After Submission',
+  })
+  expect(body).not.toHaveProperty('points')
 })
 
 test('shows the form pre-filled with the current values for a multi text question', async ({
@@ -462,7 +456,6 @@ test('shows the form pre-filled with the current values for a multi text questio
     position: 2,
     questionType: 'multi_text',
     promptText: 'E2E Multi Edit Prefill Prompt',
-    points: 3,
     answerSlots: [
       { slotIndex: 1, slotLabel: 'Slot One', expectedAnswer: 'four' },
       { slotIndex: 2, slotLabel: 'Slot Two', expectedAnswer: 'nine' },
@@ -473,8 +466,8 @@ test('shows the form pre-filled with the current values for a multi text questio
   await waitForHydration(page)
 
   await expect(promptField(page)).toHaveValue('E2E Multi Edit Prefill Prompt')
-  await expect(pointsField(page)).toHaveValue('3')
   await expect(positionField(page)).toHaveValue('2')
+  await expect(page.getByLabel(/points/i)).toHaveCount(0)
 })
 
 test('rejects an empty prompt without sending a request for a multi text question', async ({
@@ -490,7 +483,6 @@ test('rejects an empty prompt without sending a request for a multi text questio
     position: 1,
     questionType: 'multi_text',
     promptText: 'E2E Multi Edit Empty Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1, slotLabel: 'A', expectedAnswer: 'B' }],
   })
   const posts = await trackPostBodies(page)
@@ -520,7 +512,6 @@ test('updates a multi text question, confirms with a toast, and redirects to the
     position: 1,
     questionType: 'multi_text',
     promptText: 'E2E Multi Edit Original Prompt',
-    points: 1,
     answerSlots: [
       { slotIndex: 1, slotLabel: 'Slot One', expectedAnswer: 'four' },
       { slotIndex: 2, slotLabel: 'Slot Two', expectedAnswer: 'nine' },
@@ -531,7 +522,6 @@ test('updates a multi text question, confirms with a toast, and redirects to the
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E Multi Edit Updated Prompt')
-  await pointsField(page).fill('4')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -539,11 +529,11 @@ test('updates a multi text question, confirms with a toast, and redirects to the
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
-  // The request body holds all three new values. The prompt text and
-  // the field names must appear in it.
+  // The request body holds the new values. The prompt text and the
+  // field names must appear in it.
   expect(posts.bodies[0]).toContain('E2E Multi Edit Updated Prompt')
   expect(posts.bodies[0]).toContain('position')
-  expect(posts.bodies[0]).toContain('points')
+  expect(posts.bodies[0]).not.toContain('points')
 
   const res = await context.request.get(
     `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
@@ -553,7 +543,6 @@ test('updates a multi text question, confirms with a toast, and redirects to the
   const body = await res.json()
   expect(body).toMatchObject({
     promptText: 'E2E Multi Edit Updated Prompt',
-    points: 4,
     position: 2,
   })
   // The form sends the loaded slot values, so they round-trip unchanged.
@@ -576,7 +565,6 @@ test('shows a generic error and keeps the form values when the multi text save f
     position: 1,
     questionType: 'multi_text',
     promptText: 'E2E Multi Edit Offline Prompt',
-    points: 1,
     answerSlots: [{ slotIndex: 1, slotLabel: 'A', expectedAnswer: 'B' }],
   })
   await abortPosts(page)
@@ -584,7 +572,6 @@ test('shows a generic error and keeps the form values when the multi text save f
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E Multi Edit Offline Updated Prompt')
-  await pointsField(page).fill('5')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -594,7 +581,6 @@ test('shows a generic error and keeps the form values when the multi text save f
   await expect(promptField(page)).toHaveValue(
     'E2E Multi Edit Offline Updated Prompt',
   )
-  await expect(pointsField(page)).toHaveValue('5')
   await expect(positionField(page)).toHaveValue('2')
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
@@ -612,7 +598,6 @@ test('shows the form pre-filled with the current values for a single choice ques
     position: 2,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Prefill Prompt',
-    points: 3,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -623,8 +608,8 @@ test('shows the form pre-filled with the current values for a single choice ques
   await waitForHydration(page)
 
   await expect(promptField(page)).toHaveValue('E2E Choice Edit Prefill Prompt')
-  await expect(pointsField(page)).toHaveValue('3')
   await expect(positionField(page)).toHaveValue('2')
+  await expect(page.getByLabel(/points/i)).toHaveCount(0)
   // The placeholder note for the types without a form must not show.
   await expect(page.getByText(/separate issue/i)).toHaveCount(0)
 })
@@ -642,7 +627,6 @@ test('rejects an empty prompt without sending a request for a single choice ques
     position: 1,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Empty Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -675,7 +659,6 @@ test('updates a single choice question, confirms with a toast, and redirects to 
     position: 1,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Original Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -686,7 +669,6 @@ test('updates a single choice question, confirms with a toast, and redirects to 
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E Choice Edit Updated Prompt')
-  await pointsField(page).fill('4')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -699,7 +681,7 @@ test('updates a single choice question, confirms with a toast, and redirects to 
   // options round-trip.
   expect(posts.bodies[0]).toContain('E2E Choice Edit Updated Prompt')
   expect(posts.bodies[0]).toContain('position')
-  expect(posts.bodies[0]).toContain('points')
+  expect(posts.bodies[0]).not.toContain('points')
   expect(posts.bodies[0]).toContain('options')
 
   const res = await context.request.get(
@@ -710,7 +692,6 @@ test('updates a single choice question, confirms with a toast, and redirects to 
   const body = await res.json()
   expect(body).toMatchObject({
     promptText: 'E2E Choice Edit Updated Prompt',
-    points: 4,
     position: 2,
   })
   // The form does not touch the options, so they round-trip unchanged.
@@ -733,7 +714,6 @@ test('shows a generic error and keeps the form values when the single choice sav
     position: 1,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Offline Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -744,7 +724,6 @@ test('shows a generic error and keeps the form values when the single choice sav
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E Choice Edit Offline Updated Prompt')
-  await pointsField(page).fill('5')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -754,7 +733,6 @@ test('shows a generic error and keeps the form values when the single choice sav
   await expect(promptField(page)).toHaveValue(
     'E2E Choice Edit Offline Updated Prompt',
   )
-  await expect(pointsField(page)).toHaveValue('5')
   await expect(positionField(page)).toHaveValue('2')
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
@@ -769,7 +747,6 @@ test('shows the form pre-filled with the current values for a multiple choice qu
     position: 2,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Prefill Prompt',
-    points: 3,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -780,8 +757,8 @@ test('shows the form pre-filled with the current values for a multiple choice qu
   await waitForHydration(page)
 
   await expect(promptField(page)).toHaveValue('E2E MC Edit Prefill Prompt')
-  await expect(pointsField(page)).toHaveValue('3')
   await expect(positionField(page)).toHaveValue('2')
+  await expect(page.getByLabel(/points/i)).toHaveCount(0)
   // The placeholder note for the types without a form must not show.
   await expect(page.getByText(/separate issue/i)).toHaveCount(0)
 })
@@ -799,7 +776,6 @@ test('rejects an empty prompt without sending a request for a multiple choice qu
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Empty Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -829,7 +805,6 @@ test('updates a multiple choice question, confirms with a toast, and redirects t
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Original Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -840,7 +815,6 @@ test('updates a multiple choice question, confirms with a toast, and redirects t
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E MC Edit Updated Prompt')
-  await pointsField(page).fill('4')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -848,11 +822,11 @@ test('updates a multiple choice question, confirms with a toast, and redirects t
   await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
   expect(posts.count).toBe(1)
 
-  // The request body holds all three new values. The prompt text and
-  // the field names must appear in it.
+  // The request body holds the new values. The prompt text and the
+  // field names must appear in it.
   expect(posts.bodies[0]).toContain('E2E MC Edit Updated Prompt')
   expect(posts.bodies[0]).toContain('position')
-  expect(posts.bodies[0]).toContain('points')
+  expect(posts.bodies[0]).not.toContain('points')
 
   const res = await context.request.get(
     `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
@@ -862,7 +836,6 @@ test('updates a multiple choice question, confirms with a toast, and redirects t
   const body = await res.json()
   expect(body).toMatchObject({
     promptText: 'E2E MC Edit Updated Prompt',
-    points: 4,
     position: 2,
   })
   // The user does not touch the options, so they round-trip
@@ -883,7 +856,6 @@ test('shows a generic error and keeps the form values when the multiple choice s
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Offline Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -894,7 +866,6 @@ test('shows a generic error and keeps the form values when the multiple choice s
   await page.goto(editUrl(worksheet.id, question.id))
   await waitForHydration(page)
   await promptField(page).fill('E2E MC Edit Offline Updated Prompt')
-  await pointsField(page).fill('5')
   await positionField(page).fill('2')
   await submitButton(page).click()
 
@@ -904,7 +875,6 @@ test('shows a generic error and keeps the form values when the multiple choice s
   await expect(promptField(page)).toHaveValue(
     'E2E MC Edit Offline Updated Prompt',
   )
-  await expect(pointsField(page)).toHaveValue('5')
   await expect(positionField(page)).toHaveValue('2')
   await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
 })
@@ -922,7 +892,6 @@ test('shows the option rows pre-filled with the labels and the correct marks for
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Options Prefill Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -958,7 +927,6 @@ test('rejects an empty option label without sending a request for a multiple cho
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Empty Option Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -989,7 +957,6 @@ test('rejects a multiple choice submit with no correct option without sending a 
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit No Correct Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -1022,7 +989,6 @@ test('updates the option labels and the correct marks of a multiple choice quest
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E MC Edit Options Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -1078,7 +1044,6 @@ test('shows the option rows pre-filled with the labels and the correct mark for 
     position: 1,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Options Prefill Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -1114,7 +1079,6 @@ test('rejects an empty option label without sending a request for a single choic
     position: 1,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Empty Option Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -1145,7 +1109,6 @@ test('updates the option labels and the correct mark of a single choice question
     position: 1,
     questionType: 'single_choice',
     promptText: 'E2E Choice Edit Options Prompt',
-    points: 1,
     options: [
       { label: 'Option A', position: 1, isCorrect: true },
       { label: 'Option B', position: 2, isCorrect: false },
@@ -1200,7 +1163,6 @@ test('updates the answer label and the expected answer of a short text question'
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Short Edit Slots Prompt',
-    points: 1,
     answerSlots: [
       { slotIndex: 1, slotLabel: 'Answer', expectedAnswer: 'four' },
     ],
@@ -1245,7 +1207,6 @@ test('updates the slot labels and the expected answers of a multi text question'
     position: 1,
     questionType: 'multi_text',
     promptText: 'E2E Multi Edit Slots Prompt',
-    points: 1,
     answerSlots: [
       { slotIndex: 1, slotLabel: 'Slot One', expectedAnswer: 'four' },
       { slotIndex: 2, slotLabel: 'Slot Two', expectedAnswer: 'nine' },
@@ -1301,7 +1262,6 @@ test('shows the form instead of the note for a multiple choice question', async 
     position: 1,
     questionType: 'multiple_choice',
     promptText: 'E2E Edit Other Type Prompt',
-    points: 1,
     options: [{ label: 'Option A', position: 1, isCorrect: true }],
   })
 
@@ -1326,7 +1286,6 @@ test('loads and updates the answer format and field size of a short text questio
     position: 1,
     questionType: 'short_text',
     promptText: 'E2E Short Metadata Edit Prompt',
-    points: 1,
     answerSlots: [
       {
         slotIndex: 1,
@@ -1380,7 +1339,6 @@ test('loads and updates the answer format and field size of each multi text answ
     position: 1,
     questionType: 'multi_text',
     promptText: 'E2E Multi Metadata Edit Prompt',
-    points: 1,
     answerSlots: [
       {
         slotIndex: 1,

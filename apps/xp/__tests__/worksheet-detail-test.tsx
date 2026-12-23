@@ -71,7 +71,6 @@ function makeQuestion(
     questionType: "single_choice",
     promptText: "Choose an option",
     promptImageUrl: null,
-    points: 1,
     options: [],
     answerSlots: [],
     answer: null,
@@ -86,8 +85,6 @@ function makeWorksheet(
   return {
     worksheetId: "worksheet-1",
     title: "Worksheet",
-    totalScore: 0,
-    maxScore: questions.length,
     correctCount: 0,
     answeredCount: 0,
     questionCount: questions.length,
@@ -117,7 +114,6 @@ function makeAnsweredQuestion(
       selectedOptionIds: ["option-a"],
       answers: [],
       isCorrect: true,
-      scoreAwarded: 1,
       correctOptionIds: ["option-a"],
       expectedAnswers: [],
     },
@@ -140,8 +136,6 @@ function makeReviewedWorksheet(
   questions: ProgressQuestion[],
 ): WorksheetProgress {
   return makeWorksheet(questions, {
-    totalScore: questions.length,
-    maxScore: questions.length,
     correctCount: questions.length,
     answeredCount: questions.length,
   });
@@ -188,7 +182,6 @@ describe("Worksheet detail", () => {
             selectedOptionIds: ["option-a"],
             answers: [],
             isCorrect: true,
-            scoreAwarded: 1,
             correctOptionIds: ["option-a"],
             expectedAnswers: [],
           },
@@ -285,7 +278,6 @@ describe("Worksheet detail", () => {
         selectedOptionIds: ["option-a", "option-b"],
         answers: [],
         isCorrect: false,
-        scoreAwarded: 1,
         correctOptionIds: ["option-a", "option-c"],
         expectedAnswers: [],
       },
@@ -392,7 +384,6 @@ describe("Worksheet detail", () => {
           { slotId: "slot-2", answerText: "Wrong", isSlotCorrect: false },
         ],
         isCorrect: false,
-        scoreAwarded: 1,
         correctOptionIds: [],
         expectedAnswers: [
           { slotId: "slot-1", expectedAnswer: "Nile" },
@@ -449,7 +440,6 @@ describe("Worksheet detail", () => {
         selectedOptionIds: ["option-a"],
         answers: [],
         isCorrect: true,
-        scoreAwarded: 1,
         correctOptionIds: ["option-a"],
         expectedAnswers: [],
       },
@@ -463,15 +453,12 @@ describe("Worksheet detail", () => {
           { slotId: "slot-1", answerText: "Because", isSlotCorrect: true },
         ],
         isCorrect: true,
-        scoreAwarded: 1,
         correctOptionIds: [],
         expectedAnswers: [{ slotId: "slot-1", expectedAnswer: "Because" }],
       },
     });
     mockWorksheet(
       makeWorksheet([singleChoiceQuestion, textQuestion], {
-        totalScore: 2,
-        maxScore: 2,
         correctCount: 2,
         answeredCount: 2,
       }),
@@ -513,7 +500,6 @@ describe("Worksheet detail", () => {
           selectedOptionIds: [],
           answers: [{ slotId: "slot-1", answerText, isSlotCorrect }],
           isCorrect: isSlotCorrect,
-          scoreAwarded: isSlotCorrect === null ? null : 1,
           correctOptionIds: [],
           expectedAnswers: [
             { slotId: "slot-1", expectedAnswer: "Expected" },
@@ -660,8 +646,6 @@ describe("Worksheet detail", () => {
     mockWorksheet(
       makeWorksheet([answered, added], {
         status: "in_progress",
-        totalScore: 1,
-        maxScore: 2,
         correctCount: 1,
         answeredCount: 1,
         questionCount: 2,

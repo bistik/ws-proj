@@ -129,7 +129,7 @@ async function insertTwoSlotShortText(worksheetId: string) {
   const questionId = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO question (id, worksheet_id, position, question_type, " +
-      "prompt_text, points) VALUES (?, ?, 1, 'short_text', 'Legacy', 1)",
+      "prompt_text) VALUES (?, ?, 1, 'short_text', 'Legacy')",
   )
     .bind(questionId, worksheetId)
     .run();
@@ -165,7 +165,6 @@ describe("short_text answer slots", () => {
       position: 1,
       questionType: "short_text",
       promptText: "What is 2 + 2?",
-      points: 1,
       answerSlots: [],
     });
 
@@ -183,7 +182,6 @@ describe("short_text answer slots", () => {
       position: 1,
       questionType: "short_text",
       promptText: "What is 2 + 2?",
-      points: 1,
       answerSlots: [
         { slotIndex: 1, slotLabel: "First", expectedAnswer: "4" },
         { slotIndex: 2, slotLabel: "Second", expectedAnswer: "four" },
@@ -204,7 +202,6 @@ describe("short_text answer slots", () => {
       position: 1,
       questionType: "short_text",
       promptText: "What is 2 + 2?",
-      points: 1,
       answerSlots: [{ slotIndex: 1, slotLabel: "Answer", expectedAnswer: "4" }],
     });
 
@@ -223,7 +220,6 @@ describe("short_text answer slots", () => {
       position: 1,
       questionType: "multi_text",
       promptText: "Fill the gaps",
-      points: 2,
       answerSlots: [
         { slotIndex: 1, slotLabel: "First", expectedAnswer: "A" },
         { slotIndex: 2, slotLabel: "Second", expectedAnswer: "B" },
@@ -255,7 +251,6 @@ describe("short_text answer slots", () => {
       position: 1,
       questionType: "short_text",
       promptText: "What is 2 + 2?",
-      points: 1,
       answerSlots: [{ slotIndex: 1, slotLabel: "Answer", expectedAnswer: "4" }],
     });
     expect(createRes.status).toBe(201);
@@ -278,7 +273,6 @@ describe("short_text answer slots", () => {
       position: 1,
       questionType: "multi_text",
       promptText: "Fill the gaps",
-      points: 2,
       answerSlots: [
         { slotIndex: 1, slotLabel: "First", expectedAnswer: "A" },
         { slotIndex: 2, slotLabel: "Second", expectedAnswer: "B" },

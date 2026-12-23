@@ -41,7 +41,6 @@ async function createQuestion(
         position,
         questionType: 'short_text',
         promptText: 'E2E submissions question',
-        points: 1,
         answerSlots: [{ slotIndex: 1, expectedAnswer: 'E2E answer' }],
       },
     },

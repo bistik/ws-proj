@@ -32,7 +32,6 @@ async function createQuestion(
         position,
         questionType: 'short_text',
         promptText,
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       },
     },

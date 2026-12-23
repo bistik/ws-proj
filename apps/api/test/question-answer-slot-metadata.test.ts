@@ -31,7 +31,6 @@ type Question = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: unknown[];
   answerSlots: AnswerSlot[];
 };
@@ -123,7 +122,6 @@ async function createQuestion(
         position: 1,
         questionType: "multi_text",
         promptText: "Fill the gaps",
-        points: 2,
         answerSlots,
       },
     ),
@@ -470,7 +468,6 @@ describe("answer slot metadata", () => {
           user.token,
           {
             questionType: "short_text",
-            points: 1,
             answerSlots: [slot],
           },
         ),
