@@ -142,6 +142,10 @@ export const badgeEarning = sqliteTable(
     index("badge_earning_user_id_badge_id_idx").on(table.userId, table.badgeId),
     // The history list reads by user and earn time.
     index("badge_earning_user_id_earned_at_idx").on(table.userId, table.earnedAt),
+    // At most one earn per submission. Null submission ids stay allowed.
+    uniqueIndex("badge_earning_worksheet_submission_id_unique")
+      .on(table.worksheetSubmissionId)
+      .where(sql`${table.worksheetSubmissionId} is not null`),
   ],
 );
 

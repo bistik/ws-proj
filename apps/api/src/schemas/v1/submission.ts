@@ -197,6 +197,10 @@ export const AnswerResponseSchema = z
     question: ProgressQuestionSchema,
     progress: ProgressTallySchema,
     earnedBadges: z.array(ProgressBadgeSchema),
+    // The award this answer created. Null on earlier answers.
+    award: ProgressBadgeSchema.nullable().openapi({
+      description: "The badge award created by this answer request.",
+    }),
   })
   .openapi("AnswerResponse");
 

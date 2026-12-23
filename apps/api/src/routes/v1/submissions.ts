@@ -731,15 +731,16 @@ submissions.openapi(answerRoute, async (c) => {
     );
   }
 
+  let awardId: string | null;
   try {
-    await answerQuestion(db, {
+    ({ awardId } = await answerQuestion(db, {
       worksheetId,
       userId,
       questionId,
       optionIds: isChoice ? optionIds : [],
       answers: gradedAnswers,
       isCorrect: grade.isCorrect,
-    });
+    }));
   } catch (error) {
     if (isDuplicateAnswer(error)) {
       throw questionAlreadyAnswered();
@@ -758,6 +759,10 @@ submissions.openapi(answerRoute, async (c) => {
     throw new Error("The answered question vanished from the progress view");
   }
 
+  const award = awardId
+    ? (view.earnedBadges.find((badge) => badge.id === awardId) ?? null)
+    : null;
+
   return c.json(
     {
       question,
@@ -767,6 +772,7 @@ submissions.openapi(answerRoute, async (c) => {
         questionCount: view.questionCount,
       },
       earnedBadges: view.earnedBadges,
+      award,
     },
     201,
   );

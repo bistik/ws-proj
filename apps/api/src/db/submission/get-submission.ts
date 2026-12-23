@@ -4,7 +4,8 @@
  * may read a row.
  */
 
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import type { SQLWrapper } from "drizzle-orm";
 import type { Db } from "../db";
 import {
   badge,
@@ -22,6 +23,12 @@ import type { QuestionRow } from "../question/get-question";
 
 // One row of the worksheet_submission table.
 export type WorksheetSubmissionRow = typeof worksheetSubmission.$inferSelect;
+
+// Match one column against one list of ids. One JSON parameter avoids
+// the 100 bound parameter limit of D1 for long lists.
+function inJsonList(column: SQLWrapper, ids: string[]) {
+  return sql`${column} in (select value from json_each(${JSON.stringify(ids)}))`;
+}
 
 // One row of the question_submission table.
 export type QuestionSubmissionRow =
@@ -217,7 +224,7 @@ export async function listSubmissionOptionRows(
       eq(questionSubmissionOption.questionOptionId, questionOption.id),
     )
     .where(
-      inArray(questionSubmissionOption.questionSubmissionId, submissionIds),
+      inJsonList(questionSubmissionOption.questionSubmissionId, submissionIds),
     )
     .orderBy(asc(questionOption.position), sql`question_option.rowid asc`);
 }
@@ -247,7 +254,7 @@ export async function listSubmissionAnswerRows(
       ),
     )
     .where(
-      inArray(questionSubmissionAnswer.questionSubmissionId, submissionIds),
+      inJsonList(questionSubmissionAnswer.questionSubmissionId, submissionIds),
     )
     .orderBy(
       asc(questionAnswerSlot.slotIndex),
@@ -269,7 +276,7 @@ export async function listViewQuestions(
       ? and(scope, isNull(question.deletedAt))
       : and(
           scope,
-          or(isNull(question.deletedAt), inArray(question.id, questionIds)),
+          or(isNull(question.deletedAt), inJsonList(question.id, questionIds)),
         );
   return db
     .select()
@@ -296,7 +303,7 @@ export async function listProgressOptions(
       isCorrect: questionOption.isCorrect,
     })
     .from(questionOption)
-    .where(inArray(questionOption.questionId, questionIds))
+    .where(inJsonList(questionOption.questionId, questionIds))
     .orderBy(asc(questionOption.position), sql`question_option.rowid asc`);
 }
 
@@ -320,7 +327,7 @@ export async function listProgressSlots(
       fieldSize: questionAnswerSlot.fieldSize,
     })
     .from(questionAnswerSlot)
-    .where(inArray(questionAnswerSlot.questionId, questionIds))
+    .where(inJsonList(questionAnswerSlot.questionId, questionIds))
     .orderBy(
       asc(questionAnswerSlot.slotIndex),
       sql`question_answer_slot.rowid asc`,
