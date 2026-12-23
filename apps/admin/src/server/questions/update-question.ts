@@ -22,6 +22,8 @@ export type UpdateQuestionSlotInput = {
   slotIndex: number
   slotLabel: string | null
   expectedAnswer: string | null
+  answerFormat: 'text' | 'number'
+  fieldSize: 'small' | 'medium' | 'large'
 }
 
 // One option the edit form sends. The id keys the row to the option

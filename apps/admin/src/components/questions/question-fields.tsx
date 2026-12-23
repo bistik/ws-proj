@@ -30,6 +30,12 @@ export const optionLabelSchema = z
   .trim()
   .min(1, 'Enter an option label.')
 
+export const answerFormatOptions = ['text', 'number'] as const
+export type AnswerFormat = (typeof answerFormatOptions)[number]
+
+export const fieldSizeOptions = ['small', 'medium', 'large'] as const
+export type FieldSize = (typeof fieldSizeOptions)[number]
+
 // Exactly one option of a single choice question must be correct. The
 // API also rejects other counts, but the form checks before the
 // request goes out. The check runs per radio field, so a radio write
@@ -147,6 +153,60 @@ export function renderPositionField(field: AnyFieldApi) {
         }}
         onChange={(event) => field.handleChange(event.target.valueAsNumber)}
       />
+      <FieldError field={field} />
+    </div>
+  )
+}
+
+// The answer format select body of the text question forms.
+export function renderAnswerFormatField(field: AnyFieldApi, id: string) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>Answer format</Label>
+      <select
+        id={id}
+        name={id}
+        className="border-input bg-background h-9 rounded-md border px-3"
+        value={field.state.value}
+        onBlur={(event) => {
+          field.handleChange(event.target.value)
+          field.handleBlur()
+        }}
+        onChange={(event) => field.handleChange(event.target.value)}
+      >
+        {answerFormatOptions.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      <FieldError field={field} />
+    </div>
+  )
+}
+
+// The field size select body of the text question forms.
+export function renderFieldSizeField(field: AnyFieldApi, id: string) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>Field size</Label>
+      <select
+        id={id}
+        name={id}
+        className="border-input bg-background h-9 rounded-md border px-3"
+        value={field.state.value}
+        onBlur={(event) => {
+          field.handleChange(event.target.value)
+          field.handleBlur()
+        }}
+        onChange={(event) => field.handleChange(event.target.value)}
+      >
+        {fieldSizeOptions.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
       <FieldError field={field} />
     </div>
   )

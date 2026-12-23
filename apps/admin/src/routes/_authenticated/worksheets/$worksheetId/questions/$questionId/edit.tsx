@@ -10,9 +10,15 @@ import {
   pointsSchema,
   positionSchema,
   promptSchema,
+  renderAnswerFormatField,
+  renderFieldSizeField,
   renderPointsField,
   renderPositionField,
   renderPromptField,
+} from '@/components/questions/question-fields'
+import type {
+  AnswerFormat,
+  FieldSize,
 } from '@/components/questions/question-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -166,6 +172,8 @@ function QuestionEditForm({
             slotIndex: slot.slotIndex,
             slotLabel: slot.slotLabel ?? '',
             expectedAnswer: slot.expectedAnswer ?? '',
+            answerFormat: slot.answerFormat,
+            fieldSize: slot.fieldSize,
           }))
         : [],
       options: hasOptions
@@ -193,6 +201,8 @@ function QuestionEditForm({
                     slotIndex: slot.slotIndex,
                     slotLabel: slot.slotLabel.trim() || null,
                     expectedAnswer: slot.expectedAnswer.trim() || null,
+                    answerFormat: slot.answerFormat as AnswerFormat,
+                    fieldSize: slot.fieldSize as FieldSize,
                   })),
                 }
               : {}),
@@ -307,6 +317,19 @@ function QuestionEditForm({
                         />
                       </div>
                     )}
+                  </form.Field>
+                  <form.Field name={`slots[${index}].answerFormat`}>
+                    {(field) =>
+                      renderAnswerFormatField(
+                        field,
+                        `slot-${index}-answer-format`,
+                      )
+                    }
+                  </form.Field>
+                  <form.Field name={`slots[${index}].fieldSize`}>
+                    {(field) =>
+                      renderFieldSizeField(field, `slot-${index}-field-size`)
+                    }
                   </form.Field>
                 </div>
               ))}
