@@ -8,6 +8,8 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
+  badgeEarning,
+  badgeSetting,
   question,
   questionSubmissionAnswer,
   questionSubmissionOption,
@@ -134,13 +136,59 @@ export function buildCompletionUpdate(
     .where(and(...conditions));
 }
 
+// Build the INSERT that awards one badge for a graded submission. The
+// SELECT reads the completion update of the same batch. No row is
+// written when the setting is missing or the status is not graded.
+function buildAwardInsert(
+  db: Db,
+  input: { submissionId: string; awardId: string; at: number },
+) {
+  const total = sql<number>`(
+    select count(*) from ${questionSubmission}
+    where ${questionSubmission.worksheetSubmissionId} = ${worksheetSubmission.id}
+  )`;
+  const correct = sql<number>`(
+    select count(*) from ${questionSubmission}
+    where ${questionSubmission.worksheetSubmissionId} = ${worksheetSubmission.id}
+      and ${questionSubmission.isCorrect} = 1
+  )`;
+  const wrong = sql<number>`(${total} - ${correct})`;
+  const rounded = sql<number>`((${correct} * 200 + ${total}) / (2 * ${total}))`;
+  const badgeId = sql<string>`case
+    when ${rounded} >= 90 or (${total} >= 5 and ${wrong} <= 1)
+      then ${badgeSetting.goldBadgeId}
+    when ${rounded} >= 80
+      then ${badgeSetting.silverBadgeId}
+    else ${badgeSetting.completionBadgeId}
+  end`;
+  return db
+    .insert(badgeEarning)
+    .select(
+      sql`
+        select
+          ${input.awardId},
+          ${worksheetSubmission.userId},
+          ${badgeId},
+          ${worksheetSubmission.id},
+          ${input.at}
+        from ${worksheetSubmission}
+        inner join ${badgeSetting}
+          on ${badgeSetting.id} = 'default'
+          and ${badgeSetting.worksheetId} is null
+        where ${worksheetSubmission.id} = ${input.submissionId}
+          and ${worksheetSubmission.status} = 'graded'
+      `,
+    )
+    .returning({ id: badgeEarning.id });
+}
+
 // Store one graded answer in one D1 batch. Create the header on the
-// first answer. The completion update runs in the same batch and reads
-// the rows after the insert.
+// first answer. The completion update and the award insert read the
+// rows after the answer inserts.
 export async function answerQuestion(
   db: Db,
   input: AnswerQuestionInput,
-): Promise<void> {
+): Promise<{ awardId: string | null }> {
   const header =
     (await findSubmissionByPair(db, input.worksheetId, input.userId)) ??
     (
@@ -189,6 +237,7 @@ export async function answerQuestion(
     );
   }
 
+  const awardId = crypto.randomUUID();
   statements.push(
     buildCompletionUpdate(db, {
       worksheetId: input.worksheetId,
@@ -196,7 +245,16 @@ export async function answerQuestion(
       now,
     }),
   );
+  statements.push(
+    buildAwardInsert(db, {
+      submissionId: header.id,
+      awardId,
+      at: Math.floor(now.getTime() / 1000),
+    }),
+  );
 
   const [first, ...rest] = statements;
-  await db.batch([first, ...rest]);
+  const results = await db.batch([first, ...rest]);
+  const rows = results[results.length - 1] as Array<{ id: string }>;
+  return { awardId: rows[0]?.id ?? null };
 }
