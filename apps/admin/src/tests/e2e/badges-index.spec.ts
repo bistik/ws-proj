@@ -268,22 +268,22 @@ test('shows the empty state when the user has no badges', async ({
   ).toBeVisible()
 })
 
-test('shows only the badges of the signed-in user', async ({
+test('shows the shared badges of another user', async ({
   browser,
   page,
 }) => {
   // The page belongs to the test context. The second user lives in a
   // separate context, so the two sessions never share cookies.
   const otherContext = await browser.newContext()
-  await signUp(page.context(), 'Badge Owner User')
-  await createBadge(page.context(), 'Owned Badge')
-  await signUp(otherContext, 'Badge Other User')
-  await createBadge(otherContext, 'Foreign Badge')
+  await signUp(page.context(), 'Badge Shared Viewer')
+  await createBadge(page.context(), 'Viewer Badge')
+  await signUp(otherContext, 'Badge Shared Creator')
+  await createBadge(otherContext, 'Shared Badge')
   await otherContext.close()
 
   await page.goto('/badges')
 
   const table = page.getByRole('table')
-  await expect(table.getByRole('cell', { name: 'Owned Badge' })).toBeVisible()
-  await expect(table.getByRole('cell', { name: 'Foreign Badge' })).toBeHidden()
+  await expect(table.getByRole('cell', { name: 'Viewer Badge' })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'Shared Badge' })).toBeVisible()
 })

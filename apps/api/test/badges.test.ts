@@ -22,7 +22,7 @@ type Badge = {
   id: string;
   title: string;
   url: string;
-  userId: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -158,7 +158,7 @@ describe("badges", () => {
     expect(body.title).toBe("Gold star");
     expect(body.url.startsWith(PUBLIC_BADGE_PREFIX)).toBe(true);
     expect(body.url).toBe(`${PUBLIC_BADGE_PREFIX}${body.id}.png`);
-    expect(body.userId).toBe(user.userId);
+    expect(body.createdBy).toBe(user.userId);
     // deleted_at is an internal column. The API must not expose it.
     expect(body).not.toHaveProperty("deletedAt");
   });
@@ -258,12 +258,12 @@ describe("badges", () => {
     expect(body.url.startsWith(PUBLIC_BADGE_PREFIX)).toBe(true);
   });
 
-  test("lists only the badges of the user in the requested order", async () => {
+  test("lists all shared badges in the requested order", async () => {
     const alice = await signUp();
     const bob = await signUp();
-    await createBadge(alice.token, "First");
-    await createBadge(alice.token, "Second");
-    await createBadge(bob.token, "Bob badge");
+    const first = await createBadge(alice.token, "First");
+    const second = await createBadge(alice.token, "Second");
+    const bobBadge = await createBadge(bob.token, "Bob badge");
 
     const asc = await app.request(
       authRequest("/api/v1/badges?order=asc", "GET", alice.token),
@@ -272,10 +272,18 @@ describe("badges", () => {
     );
     expect(asc.status).toBe(200);
     const ascBody = await asc.json<ListResponse>();
-    expect(ascBody.badges.map((badge) => badge.title)).toEqual(["First", "Second"]);
-    expect(
-      ascBody.badges.every((badge) => badge.userId === alice.userId),
-    ).toBe(true);
+    expect(ascBody.badges.map((badge) => badge.title)).toEqual([
+      "First",
+      "Second",
+      "Bob badge",
+    ]);
+    expect(ascBody.badges.map((badge) => badge.id)).toEqual([
+      first.id,
+      second.id,
+      bobBadge.id,
+    ]);
+    expect(ascBody.badges[0].createdBy).toBe(alice.userId);
+    expect(ascBody.badges[2].createdBy).toBe(bob.userId);
 
     const desc = await app.request(
       authRequest("/api/v1/badges?order=desc", "GET", alice.token),
@@ -284,7 +292,11 @@ describe("badges", () => {
     );
     expect(desc.status).toBe(200);
     const descBody = await desc.json<ListResponse>();
-    expect(descBody.badges.map((badge) => badge.title)).toEqual(["Second", "First"]);
+    expect(descBody.badges.map((badge) => badge.title)).toEqual([
+      "Bob badge",
+      "Second",
+      "First",
+    ]);
   });
 
   test("paginates the list with a default limit of 10", async () => {
@@ -349,10 +361,10 @@ describe("badges", () => {
     expect(body.id).toBe(badge.id);
     expect(body.title).toBe("Gold star");
     expect(body.url).toBe(badge.url);
-    expect(body.userId).toBe(user.userId);
+    expect(body.createdBy).toBe(user.userId);
   });
 
-  test("hides a badge of a different user with 404", async () => {
+  test("returns a badge created by another user", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const badge = await createBadge(alice.token, "Alice badge");
@@ -363,8 +375,10 @@ describe("badges", () => {
       env,
     );
 
-    expect(res.status).toBe(404);
-    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(res.status).toBe(200);
+    const body = await res.json<Badge>();
+    expect(body.id).toBe(badge.id);
+    expect(body.createdBy).toBe(alice.userId);
   });
 
   test("updates the title of an owned badge", async () => {
@@ -461,7 +475,7 @@ describe("badges", () => {
     }
   });
 
-  test("hides a patch of a badge of a different user with 404", async () => {
+  test("updates a badge created by another user", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const badge = await createBadge(alice.token, "Alice badge");
@@ -479,7 +493,10 @@ describe("badges", () => {
       env,
     );
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    const body = await res.json<Badge>();
+    expect(body.title).toBe("Bob title");
+    expect(body.createdBy).toBe(alice.userId);
   });
 
   test("deletes an owned badge and the list no longer shows it", async () => {
@@ -546,7 +563,7 @@ describe("badges", () => {
     expect(res.status).toBe(404);
   });
 
-  test("hides a delete of a badge of a different user with 404", async () => {
+  test("deletes a badge created by another user", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const badge = await createBadge(alice.token, "Alice badge");
@@ -557,7 +574,14 @@ describe("badges", () => {
       env,
     );
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(204);
+
+    const getRes = await app.request(
+      authRequest(`/api/v1/badges/${badge.id}`, "GET", alice.token),
+      undefined,
+      env,
+    );
+    expect(getRes.status).toBe(404);
   });
 
   test("shows the badge paths in the OpenAPI document", async () => {
