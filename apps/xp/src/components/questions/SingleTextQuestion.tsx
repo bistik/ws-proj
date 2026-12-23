@@ -2,7 +2,7 @@ import { ProgressQuestion } from "@/types/api";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
 import { View } from "react-native";
-import { questionStyles } from "./questionStyles";
+import { getFieldWidth, questionStyles } from "./questionStyles";
 import { useState } from "react";
 import { AppButton } from "../AppButton";
 
@@ -64,7 +64,10 @@ export function SingleTextQuestion({
 
         <AppTextField
           label={slot?.slotLabel ?? undefined}
-          containerStyle={questionStyles.fieldContainer}
+          containerStyle={[
+            questionStyles.fieldContainer,
+            { width: getFieldWidth(slot?.fieldSize) },
+          ]}
           style={[
             questionStyles.input,
             correct && questionStyles.correct,
@@ -73,6 +76,7 @@ export function SingleTextQuestion({
           value={shownAnswer}
           onChangeText={setAnswerText}
           editable={!locked}
+          keyboardType={slot?.answerFormat === "number" ? "numeric" : "default"}
         />
 
         {gradeMark ? (

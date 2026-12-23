@@ -1,5 +1,17 @@
 import { StyleSheet } from "react-native";
 
+type FieldSize = "small" | "medium" | "large";
+
+export function getFieldWidth(fieldSize: FieldSize = "medium") {
+  if (fieldSize === "small") {
+    return "25%";
+  }
+  if (fieldSize === "large") {
+    return "80%";
+  }
+  return "50%";
+}
+
 export const questionStyles = StyleSheet.create({
   screen: {
     flex: 1,
