@@ -14,7 +14,6 @@ type Question = {
   questionType: string
   position: number
   promptText: string | null
-  points: number
 }
 
 // The outcome of one copy attempt. On failure, message holds the
@@ -78,7 +77,6 @@ export const copyQuestion = createServerFn({ method: 'POST' })
             promptText:
               source.promptText == null ? null : `Copy of ${source.promptText}`,
             promptImageUrl: source.promptImageUrl,
-            points: source.points,
             ...(source.options.length > 0
               ? {
                   options: source.options.map((option) => ({

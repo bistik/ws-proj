@@ -12,7 +12,6 @@ export type Question = {
   questionType: string
   position: number
   promptText: string | null
-  points: number
 }
 
 // One answer slot of a short text question. The form sends exactly
@@ -20,7 +19,6 @@ export type Question = {
 export type ShortTextQuestionInput = {
   worksheetId: string
   promptText: string
-  points: number
   slotLabel: string | null
   expectedAnswer: string | null
   answerFormat: 'text' | 'number'
@@ -58,7 +56,6 @@ export const createShortTextQuestion = createServerFn({ method: 'POST' })
           body: JSON.stringify({
             questionType: 'short_text',
             promptText: data.promptText,
-            points: data.points,
             answerSlots: [
               {
                 slotIndex: 1,

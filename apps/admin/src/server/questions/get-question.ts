@@ -33,7 +33,6 @@ export type QuestionDetail = {
   questionType: string
   promptText: string | null
   promptImageUrl: string | null
-  points: number
   options: QuestionOption[]
   answerSlots: QuestionAnswerSlot[]
 }

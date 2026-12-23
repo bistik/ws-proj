@@ -68,7 +68,6 @@ export type ProgressAnswer = {
   selectedOptionIds: string[];
   answers: ProgressAnswerRow[];
   isCorrect: boolean | null;
-  scoreAwarded: number | null;
   correctOptionIds: string[];
   expectedAnswers: ProgressExpectedAnswer[];
 };
@@ -79,7 +78,6 @@ export type ProgressQuestion = {
   questionType: QuestionType;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: ProgressOption[];
   answerSlots: ProgressAnswerSlot[];
   answer: ProgressAnswer | null;
@@ -94,8 +92,6 @@ export type ProgressBadge = {
 };
 
 export type ProgressTally = {
-  totalScore: number;
-  maxScore: number;
   correctCount: number;
   answeredCount: number;
   questionCount: number;
@@ -108,8 +104,6 @@ export type WorksheetProgress = {
   title: string;
   // Null when the learner holds no submission yet.
   status?: SubmissionStatus | null;
-  totalScore: number;
-  maxScore: number;
   correctCount: number;
   answeredCount: number;
   questionCount: number;

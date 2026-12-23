@@ -76,7 +76,6 @@ export const CreateQuestionInputSchema = z
       .optional()
       .openapi({ example: "What is 2 + 2?" }),
     promptImageUrl: z.string().nullable().optional(),
-    points: z.number().int().min(0).openapi({ example: 1 }),
     // max 20: one bulk INSERT binds 5 parameters per row, and D1 allows
     // at most 100 bound parameters per statement.
     options: z.array(QuestionOptionInputSchema).max(20).optional(),
@@ -169,7 +168,6 @@ export const UpdateQuestionInputSchema = z
     position: z.number().int().min(1).optional().openapi({ example: 2 }),
     promptText: z.string().nullable().optional(),
     promptImageUrl: z.string().nullable().optional(),
-    points: z.number().int().min(0).optional().openapi({ example: 5 }),
     // max 20: the cap mirrors the create endpoint. short_text requires
     // exactly one slot, multi_text requires at least one. Each slot
     // UPDATE binds 4 parameters, so D1 does not constrain the length.
@@ -248,7 +246,6 @@ export const QuestionSchema = z
     questionType: QuestionTypeSchema.openapi({ example: "short_text" }),
     promptText: z.string().nullable().openapi({ example: "What is 2 + 2?" }),
     promptImageUrl: z.string().nullable().openapi({ example: null }),
-    points: z.number().int().min(0).openapi({ example: 1 }),
     createdAt: z.string().openapi({ format: "date-time" }),
     updatedAt: z.string().openapi({ format: "date-time" }),
     options: z.array(QuestionOptionSchema),

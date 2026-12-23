@@ -352,18 +352,3 @@ export async function listSubmissionEarnedBadges(
     )
     .orderBy(asc(badgeEarning.earnedAt), asc(badgeEarning.id));
 }
-
-// Sum the awarded scores of one header. SQLite skips null rows, so
-// the sum skips the not-graded questions. Null when no grade exists.
-export async function sumScoreAwarded(
-  db: Db,
-  submissionId: string,
-): Promise<number | null> {
-  const [row] = await db
-    .select({
-      total: sql<number | null>`sum(${questionSubmission.scoreAwarded})`,
-    })
-    .from(questionSubmission)
-    .where(eq(questionSubmission.worksheetSubmissionId, submissionId));
-  return row?.total ?? null;
-}

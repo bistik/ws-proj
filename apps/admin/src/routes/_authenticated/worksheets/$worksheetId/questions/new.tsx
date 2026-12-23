@@ -9,11 +9,9 @@ import {
   hasCorrectOptionValidator,
   isCorrectValidator,
   optionLabelSchema,
-  pointsSchema,
   promptSchema,
   renderAnswerFormatField,
   renderFieldSizeField,
-  renderPointsField,
   renderPromptField,
 } from '@/components/questions/question-fields'
 import type {
@@ -86,7 +84,6 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
   const form = useForm({
     defaultValues: {
       promptText: '',
-      points: 1,
       slotLabel: '',
       expectedAnswer: '',
       answerFormat: 'text',
@@ -98,7 +95,6 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
-            points: value.points,
             slotLabel: value.slotLabel.trim() || null,
             expectedAnswer: value.expectedAnswer.trim() || null,
             answerFormat: value.answerFormat as AnswerFormat,
@@ -141,9 +137,6 @@ function ShortTextForm({ worksheetId }: { worksheetId: string }) {
     >
       <form.Field name="promptText" validators={{ onChange: promptSchema }}>
         {renderPromptField}
-      </form.Field>
-      <form.Field name="points" validators={{ onChange: pointsSchema }}>
-        {renderPointsField}
       </form.Field>
       <form.Field name="slotLabel">
         {(field) => (
@@ -217,7 +210,6 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
   const form = useForm({
     defaultValues: {
       promptText: '',
-      points: 1,
       slots: [{ ...INITIAL_SLOT }],
     },
     onSubmit: async ({ value }) => {
@@ -226,7 +218,6 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
-            points: value.points,
             // The id is only a React key for the rows. The submit
             // mapping strips it from the request.
             answerSlots: value.slots.map((slot) => ({
@@ -273,9 +264,6 @@ function MultiTextForm({ worksheetId }: { worksheetId: string }) {
     >
       <form.Field name="promptText" validators={{ onChange: promptSchema }}>
         {renderPromptField}
-      </form.Field>
-      <form.Field name="points" validators={{ onChange: pointsSchema }}>
-        {renderPointsField}
       </form.Field>
       <form.Field name="slots" mode="array">
         {(slotsField) => {
@@ -415,7 +403,6 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
   const form = useForm({
     defaultValues: {
       promptText: '',
-      points: 1,
       options: INITIAL_OPTIONS.map((option) => ({ ...option })),
     },
     onSubmit: async ({ value }) => {
@@ -424,7 +411,6 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
-            points: value.points,
             // The id is only a React key for the rows. The submit
             // mapping strips it from the request.
             options: value.options.map((option) => ({
@@ -469,9 +455,6 @@ function SingleChoiceForm({ worksheetId }: { worksheetId: string }) {
     >
       <form.Field name="promptText" validators={{ onChange: promptSchema }}>
         {renderPromptField}
-      </form.Field>
-      <form.Field name="points" validators={{ onChange: pointsSchema }}>
-        {renderPointsField}
       </form.Field>
       <form.Field name="options" mode="array">
         {(optionsField) => {
@@ -630,7 +613,6 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
   const form = useForm({
     defaultValues: {
       promptText: '',
-      points: 1,
       options: INITIAL_OPTIONS.map((option) => ({ ...option })),
     },
     onSubmit: async ({ value }) => {
@@ -639,7 +621,6 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
           data: {
             worksheetId,
             promptText: value.promptText.trim(),
-            points: value.points,
             // The id is only a React key for the rows. The submit
             // mapping strips it from the request.
             options: value.options.map((option) => ({
@@ -684,9 +665,6 @@ function MultipleChoiceForm({ worksheetId }: { worksheetId: string }) {
     >
       <form.Field name="promptText" validators={{ onChange: promptSchema }}>
         {renderPromptField}
-      </form.Field>
-      <form.Field name="points" validators={{ onChange: pointsSchema }}>
-        {renderPointsField}
       </form.Field>
       <form.Field name="options" mode="array">
         {(optionsField) => {

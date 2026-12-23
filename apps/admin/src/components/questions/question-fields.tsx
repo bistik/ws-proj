@@ -10,13 +10,6 @@ import { Label } from '@/components/ui/label'
 // first, then at least 1 character.
 export const promptSchema = z.string().trim().min(1, 'Enter a prompt.')
 
-// Same rules as the API points: a whole number, 0 or more. The type
-// message covers a cleared field, which sends NaN.
-export const pointsSchema = z
-  .number({ message: 'Enter a number.' })
-  .int('Points must be a whole number.')
-  .min(0, 'Points must be 0 or more.')
-
 // Same rules as the API position: a whole number, 1 or more.
 export const positionSchema = z
   .number({ message: 'Enter a number.' })
@@ -99,34 +92,6 @@ export function renderPromptField(field: AnyFieldApi) {
           field.handleBlur()
         }}
         onChange={(event) => field.handleChange(event.target.value)}
-      />
-      <FieldError field={field} />
-    </div>
-  )
-}
-
-// The points field body of the question forms.
-export function renderPointsField(field: AnyFieldApi) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor="points">Points</Label>
-      <Input
-        id="points"
-        name="points"
-        type="number"
-        min={0}
-        step={1}
-        // A cleared field keeps NaN in the form state for the
-        // zod type check. Render an empty string instead, so
-        // React does not write NaN into the DOM.
-        defaultValue={Number.isNaN(field.state.value) ? '' : field.state.value}
-        onBlur={(event) => {
-          // A change before hydration never reaches the form
-          // state. The blur syncs the input value as a catch.
-          field.handleChange(event.target.valueAsNumber)
-          field.handleBlur()
-        }}
-        onChange={(event) => field.handleChange(event.target.valueAsNumber)}
       />
       <FieldError field={field} />
     </div>

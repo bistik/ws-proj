@@ -34,7 +34,6 @@ import {
 } from "../../db/worksheet/get-worksheet";
 import {
   countActiveQuestions,
-  countQuestionSubmissions,
   findActiveQuestion,
   findMaxActivePosition,
   listActiveQuestions,
@@ -109,7 +108,6 @@ function toQuestionJson(
     questionType: row.questionType as QuestionType,
     promptText: row.promptText,
     promptImageUrl: row.promptImageUrl,
-    points: row.points,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     options: options.map((option) => ({
@@ -152,11 +150,6 @@ const tooManyQuestions = () =>
     400,
     `A worksheet can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} questions`,
   );
-
-// Throw 400. Used when the body changes the points of a question that
-// already has submissions.
-const pointsLocked = () =>
-  httpError(400, "Points are read-only after the first submission");
 
 // Throw 400. Used when the body sets a position that an active question
 // of the worksheet already uses.
@@ -389,7 +382,6 @@ questions.openapi(createQuestionRoute, async (c) => {
     questionType: input.questionType,
     promptText: input.promptText ?? null,
     promptImageUrl: input.promptImageUrl ?? null,
-    points: input.points,
     options: (input.options ?? []).map((option) => ({
       id: crypto.randomUUID(),
       ...option,
@@ -493,10 +485,7 @@ const patchQuestionRoute = createRoute({
     "regrade: already submitted answers keep their recorded result " +
     "in question_submission_answer and " +
     "question_submission_option, also after a correct mark change. " +
-    "The points become read-only after the first submission: a " +
-    "changed points value answers 400 when the question has " +
-    "submissions. The same points value stays allowed. The response " +
-    "is the owner view with the answers.",
+    "The response is the owner view with the answers.",
   security,
   request: {
     params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
@@ -512,8 +501,8 @@ const patchQuestionRoute = createRoute({
     },
     400: {
       description:
-        "The body fails validation: a negative position, a negative " +
-        "points value, an invalid field type, a short_text answerSlots " +
+        "The body fails validation: a negative position, an invalid " +
+        "field type, a short_text answerSlots " +
         "body without exactly one slot, an answerSlots body that does " +
         "not list every active slot of a text question exactly " +
         "once, an unknown slot_index, answerSlots on a choice " +
@@ -522,8 +511,7 @@ const patchQuestionRoute = createRoute({
         "duplicate option id, an empty option label, a correct-mark " +
         "count that does not match the question type, options on a " +
         "text question, a position that an active question already " +
-        "uses, or a changed points value of a question that already " +
-        "has submissions, or the worksheet is published.",
+        "uses, or the worksheet is published.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -564,16 +552,6 @@ questions.openapi(patchQuestionRoute, async (c) => {
   const row = await findActiveQuestion(db, worksheetId, id);
   if (!row) {
     throw questionNotFound();
-  }
-
-  // The points become read-only after the first submission of the
-  // question. Only a changed value is rejected. The same value and
-  // the other fields stay editable.
-  if (input.points !== undefined && input.points !== row.points) {
-    const submissions = await countQuestionSubmissions(db, id);
-    if (submissions > 0) {
-      throw pointsLocked();
-    }
   }
 
   // The answer slots are replaceable as a whole. The body must list

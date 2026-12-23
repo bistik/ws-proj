@@ -78,7 +78,6 @@ type AnswerQuestionInput = {
     answerText: string;
     isSlotCorrect: boolean | null;
   }>;
-  scoreAwarded: number | null;
   isCorrect: boolean | null;
 };
 
@@ -95,10 +94,10 @@ export function buildCompletionUpdate(
   },
 ) {
   const at = Math.floor(input.now.getTime() / 1000);
-  const allScoresPresent = sql<boolean>`not exists (
+  const allGradesPresent = sql<boolean>`not exists (
     select 1 from ${questionSubmission}
     where ${questionSubmission.worksheetSubmissionId} = ${worksheetSubmission.id}
-      and ${questionSubmission.scoreAwarded} is null
+      and ${questionSubmission.isCorrect} is null
   )`;
   const conditions: SQL[] = [
     eq(worksheetSubmission.worksheetId, input.worksheetId),
@@ -127,9 +126,9 @@ export function buildCompletionUpdate(
   return db
     .update(worksheetSubmission)
     .set({
-      status: sql<string>`case when ${allScoresPresent} then 'graded' else 'submitted' end`,
+      status: sql<string>`case when ${allGradesPresent} then 'graded' else 'submitted' end`,
       submittedAt: input.now,
-      gradedAt: sql<Date | null>`case when ${allScoresPresent} then ${at} else null end`,
+      gradedAt: sql<Date | null>`case when ${allGradesPresent} then ${at} else null end`,
       updatedAt: input.now,
     })
     .where(and(...conditions));
@@ -158,7 +157,6 @@ export async function answerQuestion(
       id: questionSubmissionId,
       worksheetSubmissionId: header.id,
       questionId: input.questionId,
-      scoreAwarded: input.scoreAwarded,
       isCorrect: input.isCorrect,
       createdAt: now,
       updatedAt: now,

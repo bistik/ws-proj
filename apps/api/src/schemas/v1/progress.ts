@@ -63,7 +63,6 @@ export const ProgressAnswerSchema = z
       .openapi({ example: ["0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0"] }),
     answers: z.array(ProgressAnswerRowSchema),
     isCorrect: z.boolean().nullable().openapi({ example: true }),
-    scoreAwarded: z.number().nullable().openapi({ example: 1 }),
     correctOptionIds: z
       .array(z.string())
       .openapi({ example: ["0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0"] }),
@@ -81,7 +80,6 @@ export const ProgressQuestionSchema = z
     questionType: QuestionTypeSchema.openapi({ example: "single_choice" }),
     promptText: z.string().nullable().openapi({ example: "What is 2 + 2?" }),
     promptImageUrl: z.string().nullable().openapi({ example: null }),
-    points: z.number().int().min(0).openapi({ example: 1 }),
     options: z.array(ProgressOptionSchema),
     answerSlots: z.array(ProgressAnswerSlotSchema),
     answer: ProgressAnswerSchema.nullable(),
@@ -108,8 +106,6 @@ export const ProgressBadgeSchema = z
 // The running tally of one learner on one worksheet.
 export const ProgressTallySchema = z
   .object({
-    totalScore: z.number().openapi({ example: 2 }),
-    maxScore: z.number().openapi({ example: 5 }),
     correctCount: z.number().int().min(0).openapi({ example: 1 }),
     answeredCount: z.number().int().min(0).openapi({ example: 2 }),
     questionCount: z.number().int().min(0).openapi({ example: 3 }),
@@ -128,8 +124,6 @@ export const ProgressSchema = z
       .enum(["in_progress", "submitted", "graded"])
       .nullable()
       .openapi({ example: "in_progress" }),
-    totalScore: z.number().openapi({ example: 2 }),
-    maxScore: z.number().openapi({ example: 5 }),
     correctCount: z.number().int().min(0).openapi({ example: 1 }),
     answeredCount: z.number().int().min(0).openapi({ example: 2 }),
     questionCount: z.number().int().min(0).openapi({ example: 3 }),

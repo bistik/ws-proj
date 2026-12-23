@@ -180,7 +180,6 @@ function QuestionView() {
         title={title}
       />
       <h1 className="text-4xl font-bold">{title}</h1>
-      <p className="mt-2 text-sm text-neutral-500">{current.points} points</p>
       {/* The API rejects question changes while the worksheet is
       published, so the link shows only for a draft. */}
       {!worksheet.worksheet.isPublished ? (

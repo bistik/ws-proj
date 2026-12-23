@@ -12,7 +12,6 @@ export type Question = {
   questionType: string
   position: number
   promptText: string | null
-  points: number
 }
 
 // One option of a multiple choice question. The form sends the list
@@ -26,7 +25,6 @@ export type MultipleChoiceOptionInput = {
 export type MultipleChoiceQuestionInput = {
   worksheetId: string
   promptText: string
-  points: number
   options: MultipleChoiceOptionInput[]
 }
 
@@ -61,7 +59,6 @@ export const createMultipleChoiceQuestion = createServerFn({ method: 'POST' })
           body: JSON.stringify({
             questionType: 'multiple_choice',
             promptText: data.promptText,
-            points: data.points,
             options: data.options.map((option, index) => ({
               label: option.label,
               position: index + 1,
