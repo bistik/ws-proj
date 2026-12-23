@@ -172,6 +172,11 @@ const answerSlotsNotAllowed = () =>
 const optionsNotAllowed = () =>
   httpError(400, "Text questions have no options");
 
+// Throw 400. Used when a short_text question does not have exactly
+// one answer slot.
+const shortTextSlotCount = () =>
+  httpError(400, "short_text questions require exactly one answer slot.");
+
 // Throw 400. Used when the body does not list the active options of
 // the question exactly once. The labels and correct marks are updated
 // in place, so the body must match the option rows by id.
@@ -303,7 +308,8 @@ const createQuestionRoute = createRoute({
   summary: "Create one question in an owned worksheet",
   description:
     "Only the worksheet owner may create questions. Choice questions " +
-    "require options. Text questions require answer slots. A worksheet " +
+    "require options. short_text requires exactly one answer slot. " +
+    "multi_text requires at least one answer slot. A worksheet " +
     `can hold at most ${MAX_QUESTIONS_PER_WORKSHEET} active questions. ` +
     "The position is optional. When the body omits it, the API assigns " +
     "the largest active position of the worksheet plus 1. An explicit " +
@@ -327,7 +333,8 @@ const createQuestionRoute = createRoute({
     400: {
       description:
         "The body fails validation: a missing field, an invalid question " +
-        "type, a choice question without options, a text question without " +
+        "type, a choice question without options, a short_text question " +
+        "without exactly one answer slot, a multi_text question without " +
         "answer slots, more than 20 options, more than 20 answer slots, a " +
         "position that an active question already uses, the worksheet " +
         "already holds 50 questions, or the worksheet is published.",
@@ -465,8 +472,9 @@ const patchQuestionRoute = createRoute({
   description:
     "Only the worksheet owner may update questions. The scalar fields " +
     "change. A text question (short_text, multi_text) also accepts " +
-    "answerSlots: the body must list every active slot of the " +
-    "question, keyed by slot_index. The update writes the slot label, " +
+    "answerSlots: short_text requires exactly one slot, and multi_text " +
+    "requires at least one. The body must list every active slot of " +
+    "the question, keyed by slot_index. The update writes the slot label, " +
     "the expected answer, answerFormat, and fieldSize of the matched " +
     "slot rows. slot_index, " +
     "question_id, and created_at stay unchanged. A choice question " +
@@ -505,8 +513,9 @@ const patchQuestionRoute = createRoute({
     400: {
       description:
         "The body fails validation: a negative position, a negative " +
-        "points value, an invalid field type, an answerSlots body that " +
-        "does not list every active slot of a text question exactly " +
+        "points value, an invalid field type, a short_text answerSlots " +
+        "body without exactly one slot, an answerSlots body that does " +
+        "not list every active slot of a text question exactly " +
         "once, an unknown slot_index, answerSlots on a choice " +
         "question, an options body that does not list every active " +
         "option of a choice question exactly once, an unknown or " +
@@ -578,6 +587,9 @@ questions.openapi(patchQuestionRoute, async (c) => {
       row.questionType === "multiple_choice"
     ) {
       throw answerSlotsNotAllowed();
+    }
+    if (row.questionType === "short_text" && answerSlots.length !== 1) {
+      throw shortTextSlotCount();
     }
     activeSlots = await listQuestionAnswerSlots(db, id);
     const activeIndexes = new Set(activeSlots.map((slot) => slot.slotIndex));
