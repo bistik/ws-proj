@@ -8,7 +8,7 @@ export type Badge = {
   id: string
   title: string
   url: string
-  userId: string
+  createdBy: string | null
   createdAt: string
   updatedAt: string
 }
@@ -27,8 +27,8 @@ export type ListBadgesResult = {
 }
 
 // Server only. Forwards the incoming cookie header to the API. The
-// API filters by owner and hides soft-deleted badges. Null on an API
-// error, so the page can show an empty table.
+// API returns the shared active badges and hides soft-deleted badges.
+// Null on an API error, so the page can show an empty table.
 export const listBadges = createServerFn({ method: 'GET' })
   .validator((input: ListBadgesInput) => input)
   .handler(async ({ data }) => {

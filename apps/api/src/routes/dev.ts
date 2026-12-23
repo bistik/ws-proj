@@ -11,6 +11,19 @@ import { httpError } from "../http-error";
 
 const devRoutes = new Hono<{ Bindings: Bindings }>();
 
+devRoutes.post("/api/dev/reset-badges", async (c) => {
+  if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+    throw httpError(404, "Not Found");
+  }
+  // Child tables first, so the foreign keys stay valid.
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM badge_setting"),
+    c.env.DB.prepare("DELETE FROM badge_earning"),
+    c.env.DB.prepare("DELETE FROM badge"),
+  ]);
+  return c.body(null, 204);
+});
+
 devRoutes.get("/api/dev/static/*", async (c) => {
   if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
     throw httpError(404, "Not Found");

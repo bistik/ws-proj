@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../badge-fixture'
 import type { BrowserContext, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
@@ -81,7 +81,9 @@ test('navigates to /badges from the navbar link', async ({ context, page }) => {
   await page.getByRole('banner').getByRole('link', { name: 'Badges' }).click()
 
   await expect(page).toHaveURL(/\/badges$/)
-  await expect(page.getByRole('heading', { name: 'Badges' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Badges', exact: true }),
+  ).toBeVisible()
 })
 
 test('lists the badges of the user with title, URL, and created date', async ({

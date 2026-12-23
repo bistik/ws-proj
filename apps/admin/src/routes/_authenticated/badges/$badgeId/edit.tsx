@@ -83,9 +83,7 @@ function BadgeEditForm({ badgeId, badge }: { badgeId: string; badge: Badge }) {
         }
         const result = await updateBadge({ data: formData })
         if (result.status === 'not-found') {
-          toast.error(
-            'Badge not found. It was deleted or belongs to another user.',
-          )
+          toast.error('Badge not found. It was deleted.')
           await navigate({ to: '/badges' })
           return
         }
@@ -215,7 +213,7 @@ function EditBadge() {
     return (
       <StatusPage
         title="Badge not found"
-        description="The badge does not exist, was deleted, or belongs to another user."
+        description="The badge does not exist or was deleted."
         status="not-found"
       />
     )

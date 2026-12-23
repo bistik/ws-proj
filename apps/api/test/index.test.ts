@@ -203,6 +203,7 @@ describe("documentation", () => {
         "/api/v1/tracks/{id}/assignments/{assignmentId}",
         "/api/v1/badges",
         "/api/v1/badges/{id}",
+        "/api/v1/badge-settings",
         "/api/v1/worksheets/{worksheetId}/questions",
         "/api/v1/worksheets/{worksheetId}/questions/{id}",
         "/api/v1/worksheets/{worksheetId}/progress",

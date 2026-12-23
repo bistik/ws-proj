@@ -90,8 +90,9 @@ export const account = sqliteTable(
   ],
 );
 
-// A badge is an award that a learner can earn. A null deleted_at means
-// the row is active.
+// A badge is a shared award that a learner can earn. created_by records
+// the creator and does not control access. A null deleted_at means the
+// row is active.
 export const badge = sqliteTable(
   "badge",
   {
@@ -99,9 +100,9 @@ export const badge = sqliteTable(
     title: text("title").notNull(),
     // Public image URL of the badge. The API generates it from the R2 key.
     url: text("url").notNull(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -110,7 +111,7 @@ export const badge = sqliteTable(
       .default(sql`(unixepoch())`),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
   },
-  (table) => [index("badge_user_id_created_at_idx").on(table.userId, table.createdAt)],
+  (table) => [index("badge_created_at_idx").on(table.createdAt)],
 );
 
 // One earned badge instance of one learner. One row is one earn event.
@@ -276,6 +277,59 @@ export const worksheet = sqliteTable(
   (table) => [
     index("worksheet_user_id_created_at_idx").on(table.userId, table.createdAt),
     index("worksheet_unit_id_idx").on(table.unitId),
+  ],
+);
+
+// The shared worksheet reward badge setting. NULL `worksheet_id` is the
+// global setting. A value is a worksheet override. The global row has
+// id 'default'. The three badge ids must be pairwise different.
+export const badgeSetting = sqliteTable(
+  "badge_setting",
+  {
+    id: text("id").primaryKey(),
+    worksheetId: text("worksheet_id").references(() => worksheet.id, {
+      onDelete: "cascade",
+    }),
+    completionBadgeId: text("completion_badge_id")
+      .notNull()
+      .references(() => badge.id),
+    silverBadgeId: text("silver_badge_id")
+      .notNull()
+      .references(() => badge.id),
+    goldBadgeId: text("gold_badge_id")
+      .notNull()
+      .references(() => badge.id),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    // One override per worksheet. SQLite unique indexes allow many
+    // NULL values, so this index does not limit the global rows.
+    uniqueIndex("badge_setting_worksheet_id_unique").on(table.worksheetId),
+    // At most one global row.
+    uniqueIndex("badge_setting_global_unique")
+      .on(sql`(1)`)
+      .where(sql`${table.worksheetId} is null`),
+    // The global row uses id 'default'. An override uses another id.
+    check(
+      "badge_setting_id_worksheet_check",
+      sql`(${table.id} = 'default') = (${table.worksheetId} is null)`,
+    ),
+    // A worksheet cannot pick the same badge for two roles.
+    check(
+      "badge_setting_badge_ids_check",
+      sql`${table.completionBadgeId} <> ${table.silverBadgeId} and ${table.completionBadgeId} <> ${table.goldBadgeId} and ${table.silverBadgeId} <> ${table.goldBadgeId}`,
+    ),
   ],
 );
 

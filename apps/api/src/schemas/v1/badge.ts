@@ -79,7 +79,10 @@ export const BadgeSchema = z
     id: z.string().openapi({ example: "c4d0e1f2-9d22-8b3c-af50-2b3c4d5e6f70" }),
     title: z.string().openapi({ example: "Gold star" }),
     url: z.string().openapi({ example: "https://example.com/badge.png" }),
-    userId: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    createdBy: z.string().nullable().openapi({
+      example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d",
+      description: "Id of the admin who created the badge. Null after the creator is deleted.",
+    }),
     createdAt: z.string().openapi({ format: "date-time" }),
     updatedAt: z.string().openapi({ format: "date-time" }),
   })

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../badge-fixture'
 import type { Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'

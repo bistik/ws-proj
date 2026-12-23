@@ -1,10 +1,9 @@
 /**
- * INSERT and UPDATE queries for the badge table.
+ * INSERT and UPDATE queries for the shared badge table.
  *
- * The UPDATE queries filter by owner and by deleted_at inside the SQL
- * statement. So no other request can change a row between the check
- * and the update. They return undefined when the row is missing,
- * soft-deleted, or owned by another user.
+ * The UPDATE queries filter by deleted_at inside the SQL statement. So
+ * no other request can change a row between the check and the update.
+ * They return undefined when the row is missing or soft-deleted.
  */
 
 import { and, eq, isNull } from "drizzle-orm";
@@ -16,7 +15,7 @@ export type InsertBadgeInput = {
   id: string;
   title: string;
   url: string;
-  userId: string;
+  createdBy: string;
 };
 
 // Insert one badge. Return the stored row.
@@ -30,13 +29,12 @@ export async function insertBadge(
 
 export type UpdateBadgeInput = {
   id: string;
-  userId: string;
   title?: string;
   url?: string;
 };
 
-// Update the title and the url of one active badge of one owner. Each
-// field is optional. An absent field stays unchanged.
+// Update the title and the url of one active badge. Each field is
+// optional. An absent field stays unchanged.
 export async function updateBadge(
   db: Db,
   input: UpdateBadgeInput,
@@ -54,24 +52,17 @@ export async function updateBadge(
   const [row] = await db
     .update(badge)
     .set(changes)
-    .where(
-      and(
-        eq(badge.id, input.id),
-        eq(badge.userId, input.userId),
-        isNull(badge.deletedAt),
-      ),
-    )
+    .where(and(eq(badge.id, input.id), isNull(badge.deletedAt)))
     .returning();
   return row;
 }
 
 export type SoftDeleteBadgeInput = {
   id: string;
-  userId: string;
 };
 
-// Soft delete one active badge of one owner. The row stays in the
-// database, so a future restore stays possible.
+// Soft delete one active badge. The row stays in the database, so a
+// future restore stays possible.
 export async function softDeleteBadge(
   db: Db,
   input: SoftDeleteBadgeInput,
@@ -79,13 +70,7 @@ export async function softDeleteBadge(
   const [row] = await db
     .update(badge)
     .set({ deletedAt: new Date() })
-    .where(
-      and(
-        eq(badge.id, input.id),
-        eq(badge.userId, input.userId),
-        isNull(badge.deletedAt),
-      ),
-    )
+    .where(and(eq(badge.id, input.id), isNull(badge.deletedAt)))
     .returning();
   return row;
 }

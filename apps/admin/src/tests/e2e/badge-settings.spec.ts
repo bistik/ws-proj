@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../badge-fixture'
 import type { BrowserContext, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
@@ -280,7 +280,7 @@ test('shows the delete error for a badge used in the setting', async ({
   await waitForHydration(page, deleteItem)
   await deleteItem.click()
 
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('alertdialog')
   await expect(dialog).toBeVisible()
   const confirm = dialog.getByRole('button', { name: /delete/i })
   await waitForHydration(page, confirm)

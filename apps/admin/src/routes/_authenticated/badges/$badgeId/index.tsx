@@ -18,7 +18,7 @@ function BadgeDetail() {
     return (
       <StatusPage
         title="Badge not found"
-        description="The badge does not exist, was deleted, or belongs to another user."
+        description="The badge does not exist or was deleted."
         status="not-found"
       />
     )
