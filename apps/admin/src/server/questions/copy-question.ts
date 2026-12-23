@@ -94,6 +94,8 @@ export const copyQuestion = createServerFn({ method: 'POST' })
                     slotIndex: slot.slotIndex,
                     slotLabel: slot.slotLabel,
                     expectedAnswer: slot.expectedAnswer ?? null,
+                    answerFormat: slot.answerFormat,
+                    fieldSize: slot.fieldSize,
                   })),
                 }
               : {}),
