@@ -11,7 +11,6 @@ function makeMultiTextQuestion(
     questionType: "multi_text",
     promptText: "Name the river and the lake",
     promptImageUrl: null,
-    points: 2,
     options: [],
     answerSlots: [
       { id: "slot-1", slotIndex: 1, slotLabel: "River" },
@@ -103,7 +102,6 @@ describe("<MultiTextQuestion />", () => {
           { slotId: "slot-2", answerText: "Balkhash", isSlotCorrect: false },
         ],
         isCorrect: false,
-        scoreAwarded: 1,
         correctOptionIds: [],
         expectedAnswers: [
           { slotId: "slot-1", expectedAnswer: "Nile" },
@@ -136,7 +134,6 @@ describe("<MultiTextQuestion />", () => {
           { slotId: "slot-1", answerText: "Nile", isSlotCorrect: true },
         ],
         isCorrect: false,
-        scoreAwarded: 0,
         correctOptionIds: [],
         expectedAnswers: [
           { slotId: "slot-1", expectedAnswer: "Nile" },
@@ -165,7 +162,6 @@ describe("<MultiTextQuestion />", () => {
           { slotId: "slot-2", answerText: "Other text", isSlotCorrect: null },
         ],
         isCorrect: null,
-        scoreAwarded: null,
         correctOptionIds: [],
         expectedAnswers: [
           { slotId: "slot-1", expectedAnswer: "Expected" },

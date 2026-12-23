@@ -3,7 +3,6 @@ import {
   check,
   index,
   integer,
-  real,
   sqliteTable,
   text,
   unique,
@@ -294,7 +293,6 @@ export const question = sqliteTable(
     questionType: text("question_type").notNull(),
     promptText: text("prompt_text"),
     promptImageUrl: text("prompt_image_url"),
-    points: integer("points").notNull(),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -361,7 +359,7 @@ export const questionAnswerSlot = sqliteTable(
 
 // A worksheet submission header. One row per learner per worksheet.
 // status is one of: in_progress, submitted, graded. There is no
-// total_score column: the total is SUM(score_awarded) at read time.
+// stored total: the views count correct answers at read time.
 export const worksheetSubmission = sqliteTable(
   "worksheet_submission",
   {
@@ -420,11 +418,8 @@ export const questionSubmission = sqliteTable(
     questionId: text("question_id")
       .notNull()
       .references(() => question.id, { onDelete: "cascade" }),
-    // Null until graded. The total of a worksheet is the sum of this
-    // column at read time.
-    scoreAwarded: real("score_awarded"),
     // Null until graded. For multiple_choice: the selected set equals
-    // the correct set. Partial credit lives in score_awarded only.
+    // the correct set. All-or-nothing for every question type.
     isCorrect: integer("is_correct", { mode: "boolean" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
@@ -441,7 +436,7 @@ export const questionSubmission = sqliteTable(
       table.worksheetSubmissionId,
       table.questionId,
     ),
-    // The points lock reads this table by question_id.
+    // The completion query reads this table by question_id.
     index("question_submissions_question_id_idx").on(table.questionId),
   ],
 );

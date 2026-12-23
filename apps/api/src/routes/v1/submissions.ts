@@ -19,7 +19,6 @@ import {
   listSubmissionOptionRows,
   listSubmissionsByWorksheet,
   listViewQuestions,
-  sumScoreAwarded,
   type SubmissionAnswerRow,
   type SubmissionOptionRow,
   type WorksheetSubmissionRow,
@@ -127,7 +126,7 @@ async function loadResultView(
   const questionSubmissions = await listQuestionSubmissions(db, row.id);
   const submissionIds = questionSubmissions.map((submission) => submission.id);
 
-  const [optionRows, answerRows, questionRows, totalScore] = await Promise.all([
+  const [optionRows, answerRows, questionRows] = await Promise.all([
     listSubmissionOptionRows(db, submissionIds),
     listSubmissionAnswerRows(db, submissionIds),
     listViewQuestions(
@@ -135,7 +134,6 @@ async function loadResultView(
       worksheetId,
       questionSubmissions.map((submission) => submission.questionId),
     ),
-    sumScoreAwarded(db, row.id),
   ]);
 
   const optionsBySubmission = groupBy(
@@ -167,19 +165,24 @@ async function loadResultView(
       questionType: question.questionType as ViewQuestionJson["questionType"],
       promptText: question.promptText,
       promptImageUrl: question.promptImageUrl,
-      points: question.points,
       selectedOptionIds: options.map((option) => option.questionOptionId),
       answers: answers.map((answer) => ({
         slotId: answer.questionAnswerSlotId,
         answerText: answer.answerText,
         isSlotCorrect: answer.isSlotCorrect,
       })),
-      scoreAwarded: submission?.scoreAwarded ?? null,
       isCorrect: submission?.isCorrect ?? null,
     };
   });
 
-  return { ...toHeaderJson(row), totalScore, questions };
+  return {
+    ...toHeaderJson(row),
+    correctCount: questionSubmissions.filter(
+      (submission) => submission.isCorrect === true,
+    ).length,
+    questionCount: questionRows.length,
+    questions,
+  };
 }
 
 // Build the learner progress view of one worksheet for one user.
@@ -196,9 +199,8 @@ async function loadProgressView(
   const submissionIds = questionSubmissions.map((row) => row.id);
 
   const answeredQuestionIds = questionSubmissions.map((row) => row.questionId);
-  const [questionRows, totalScore, badgeRows] = await Promise.all([
+  const [questionRows, badgeRows] = await Promise.all([
     listViewQuestions(db, worksheetId, answeredQuestionIds),
-    submission ? sumScoreAwarded(db, submission.id) : Promise.resolve(null),
     submission
       ? listSubmissionEarnedBadges(db, userId, submission.id)
       : Promise.resolve([]),
@@ -249,7 +251,6 @@ async function loadProgressView(
                 isSlotCorrect: answer.isSlotCorrect,
               })),
           isCorrect: answerRow.isCorrect,
-          scoreAwarded: answerRow.scoreAwarded,
           correctOptionIds: choice
             ? options.filter((option) => option.isCorrect).map((o) => o.id)
             : [],
@@ -269,7 +270,6 @@ async function loadProgressView(
         row.questionType as ProgressJson["questions"][number]["questionType"],
       promptText: row.promptText,
       promptImageUrl: row.promptImageUrl,
-      points: row.points,
       options: options.map((option) => ({
         id: option.id,
         label: option.label,
@@ -292,8 +292,6 @@ async function loadProgressView(
     worksheetId,
     title,
     status: (submission?.status ?? null) as ProgressJson["status"],
-    totalScore: totalScore ?? 0,
-    maxScore: questionRows.reduce((sum, row) => sum + row.points, 0),
     correctCount: questionRows.filter(
       (row) => submissionByQuestion.get(row.id)?.isCorrect === true,
     ).length,
@@ -550,7 +548,8 @@ const getSubmissionRoute = createRoute({
   summary: "Return the result view of one submission",
   description:
     "Readers are the learner and the worksheet owner. Every other " +
-    "user gets 404. The view holds the header, the total score, and " +
+    "user gets 404. The view holds the header, the correct and " +
+    "question counts, and " +
     "one row per visible question. The expected answers stay in the " +
     "questions endpoints.",
   security,
@@ -701,7 +700,6 @@ submissions.openapi(answerRoute, async (c) => {
     );
     grade = gradeQuestion({
       questionType: questionRow.questionType,
-      points: questionRow.points,
       correctOptionIds: options
         .filter((option) => option.isCorrect)
         .map((option) => option.id),
@@ -714,7 +712,6 @@ submissions.openapi(answerRoute, async (c) => {
     validateTextAnswer(requestAnswers, new Set(slots.map((slot) => slot.id)));
     grade = gradeQuestion({
       questionType: questionRow.questionType,
-      points: questionRow.points,
       correctOptionIds: [],
       selectedOptionIds: [],
       slots: slots.map((slot) => ({
@@ -741,7 +738,6 @@ submissions.openapi(answerRoute, async (c) => {
       questionId,
       optionIds: isChoice ? optionIds : [],
       answers: gradedAnswers,
-      scoreAwarded: grade.scoreAwarded,
       isCorrect: grade.isCorrect,
     });
   } catch (error) {
@@ -766,8 +762,6 @@ submissions.openapi(answerRoute, async (c) => {
     {
       question,
       progress: {
-        totalScore: view.totalScore,
-        maxScore: view.maxScore,
         correctCount: view.correctCount,
         answeredCount: view.answeredCount,
         questionCount: view.questionCount,

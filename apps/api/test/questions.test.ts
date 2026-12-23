@@ -47,7 +47,6 @@ type Question = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   createdAt: string;
   updatedAt: string;
   options: QuestionOption[];
@@ -113,7 +112,6 @@ async function createQuestion(token: string, worksheetId: string, position: numb
       position,
       questionType: "short_text",
       promptText: `Prompt ${position}`,
-      points: 1,
       answerSlots: [
         {
           slotIndex: 1,
@@ -149,8 +147,7 @@ async function insertWorksheetSubmission(
   return id;
 }
 
-// Insert one question submission directly into the database. One row
-// makes the points of the question read-only.
+// Insert one question submission directly into the database.
 async function insertQuestionSubmission(
   worksheetSubmissionId: string,
   questionId: string,
@@ -165,8 +162,8 @@ async function insertQuestionSubmission(
   return id;
 }
 
-// Create the fixture of the points lock tests: one worksheet with one
-// question and one submission of a second user.
+// Create one worksheet with one question and one submission of a
+// second user.
 async function createQuestionWithSubmission() {
   const owner = await signUp();
   const learner = await signUp();
@@ -188,9 +185,9 @@ describe("questions", () => {
       [
         "POST",
         "/api/v1/worksheets/some-id/questions",
-        { position: 1, questionType: "short_text", points: 1 },
+        { position: 1, questionType: "short_text" },
       ],
-      ["PATCH", "/api/v1/worksheets/some-id/questions/some-id", { points: 2 }],
+      ["PATCH", "/api/v1/worksheets/some-id/questions/some-id", { position: 2 }],
       ["DELETE", "/api/v1/worksheets/some-id/questions/some-id", undefined],
     ];
 
@@ -244,7 +241,6 @@ describe("questions", () => {
         position: 1,
         questionType: "short_text",
         promptText: "Name the capital of France",
-        points: 5,
         answerSlots: [
           {
             slotIndex: 1,
@@ -264,7 +260,7 @@ describe("questions", () => {
     expect(body.position).toBe(1);
     expect(body.questionType).toBe("short_text");
     expect(body.promptText).toBe("Name the capital of France");
-    expect(body.points).toBe(5);
+    expect(body).not.toHaveProperty("points");
     expect(body.answerSlots).toHaveLength(1);
     expect(body.answerSlots[0].slotIndex).toBe(1);
     expect(body.answerSlots[0].slotLabel).toBe("Answer");
@@ -283,7 +279,6 @@ describe("questions", () => {
         position: 2,
         questionType: "single_choice",
         promptText: "Pick the even number",
-        points: 3,
         options: [
           { label: "1", position: 1, isCorrect: false },
           { label: "2", position: 2, isCorrect: true },
@@ -308,12 +303,12 @@ describe("questions", () => {
     const worksheet = await createWorksheet(user.token, "My worksheet");
 
     const cases = [
-      { points: 1, answerSlots: [{ slotIndex: 1 }] },
-      { position: 1, points: 1, answerSlots: [{ slotIndex: 1 }] },
+      { answerSlots: [{ slotIndex: 1 }] },
+      { position: 1, answerSlots: [{ slotIndex: 1 }] },
       {
         position: 1,
         questionType: "short_text",
-        answerSlots: [{ slotIndex: 1 }],
+        answerSlots: [],
       },
     ];
 
@@ -335,7 +330,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "essay",
-        points: 1,
       }),
       undefined,
       env,
@@ -355,7 +349,6 @@ describe("questions", () => {
         authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
           position: 1,
           questionType,
-          points: 1,
         }),
         undefined,
         env,
@@ -375,7 +368,6 @@ describe("questions", () => {
         authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
           position: 1,
           questionType,
-          points: 1,
         }),
         undefined,
         env,
@@ -392,7 +384,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "single_choice",
-        points: 1,
         options: [
           { label: "1", position: 1, isCorrect: false },
           { label: "2", position: 2, isCorrect: false },
@@ -421,7 +412,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "multiple_choice",
-        points: 1,
         options,
       }),
       undefined,
@@ -447,7 +437,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "multiple_choice",
-        points: 1,
         options,
       }),
       undefined,
@@ -473,7 +462,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "multi_text",
-        points: 1,
         answerSlots,
       }),
       undefined,
@@ -499,7 +487,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "multi_text",
-        points: 1,
         answerSlots,
       }),
       undefined,
@@ -516,7 +503,6 @@ describe("questions", () => {
       authRequest("/api/v1/worksheets/no-such-worksheet/questions", "POST", user.token, {
         position: 1,
         questionType: "short_text",
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       }),
       undefined,
@@ -538,7 +524,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", bob.token, {
         position: 1,
         questionType: "short_text",
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       }),
       undefined,
@@ -563,7 +548,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 1,
         questionType: "short_text",
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       }),
       undefined,
@@ -582,7 +566,6 @@ describe("questions", () => {
         authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
           position,
           questionType: "short_text",
-          points: 1,
           answerSlots: [{ slotIndex: 1 }],
         }),
         undefined,
@@ -595,7 +578,6 @@ describe("questions", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         position: 51,
         questionType: "short_text",
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       }),
       undefined,
@@ -742,7 +724,6 @@ describe("questions", () => {
         position: 1,
         questionType: "multiple_choice",
         promptText: "Pick the prime numbers",
-        points: 2,
         options: [
           { label: "2", position: 1, isCorrect: true },
           { label: "4", position: 2, isCorrect: false },
@@ -784,7 +765,7 @@ describe("questions", () => {
         `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
         "PATCH",
         user.token,
-        { promptText: "New prompt", points: 10 },
+        { promptText: "New prompt" },
       ),
       undefined,
       env,
@@ -794,7 +775,7 @@ describe("questions", () => {
     const body = await res.json<Question>();
     expect(body.id).toBe(question.id);
     expect(body.promptText).toBe("New prompt");
-    expect(body.points).toBe(10);
+    expect(body).not.toHaveProperty("points");
   });
 
   test("rejects an update from a user who does not own the worksheet", async () => {
@@ -808,7 +789,7 @@ describe("questions", () => {
         `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
         "PATCH",
         bob.token,
-        { points: 10 },
+        { promptText: "New prompt" },
       ),
       undefined,
       env,
@@ -934,7 +915,7 @@ describe("questions", () => {
         `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
         "PATCH",
         user.token,
-        { points: 10 },
+        { promptText: "New prompt" },
       ),
       undefined,
       env,
@@ -966,14 +947,13 @@ describe("questions", () => {
 });
 
 /**
- * Points lock tests of issue #12.
+ * Question edit tests after a submission.
  *
- * The points of a question become read-only after the first submission.
- * No submission endpoint exists yet, so the fixture inserts the
- * submission rows directly through the D1 binding.
+ * There is no points lock anymore. A question update does not fail
+ * when a submission row exists.
  */
-describe("question points lock", () => {
-  test("rejects a changed points value after a submission", async () => {
+describe("question edits after a submission", () => {
+  test("accepts an update that includes a points value after a submission", async () => {
     const { owner, worksheet, question } = await createQuestionWithSubmission();
 
     const res = await app.request(
@@ -981,34 +961,16 @@ describe("question points lock", () => {
         `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
         "PATCH",
         owner.token,
-        { points: 2 },
+        { promptText: "New prompt", points: 2 },
       ),
       undefined,
       env,
     );
 
-    // The question has one submission, so the points are read-only.
-    expect(res.status).toBe(400);
-  });
-
-  test("accepts the same points value after a submission", async () => {
-    const { owner, worksheet, question } = await createQuestionWithSubmission();
-
-    const res = await app.request(
-      authRequest(
-        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
-        "PATCH",
-        owner.token,
-        { points: 1 },
-      ),
-      undefined,
-      env,
-    );
-
-    // Only a changed value is rejected. The same value stays allowed.
     expect(res.status).toBe(200);
     const body = await res.json<Question>();
-    expect(body.points).toBe(1);
+    expect(body.promptText).toBe("New prompt");
+    expect(body).not.toHaveProperty("points");
   });
 
   test("accepts an update of another field after a submission", async () => {
@@ -1025,11 +987,10 @@ describe("question points lock", () => {
       env,
     );
 
-    // The lock covers the points only. Other fields stay editable.
     expect(res.status).toBe(200);
     const body = await res.json<Question>();
     expect(body.promptText).toBe("New prompt");
-    expect(body.points).toBe(1);
+    expect(body).not.toHaveProperty("points");
   });
 });
 
@@ -1049,7 +1010,6 @@ describe("server-assigned create position", () => {
       authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
         questionType: "short_text",
         promptText: "Server position",
-        points: 1,
         answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
       }),
       undefined,
@@ -1116,7 +1076,6 @@ describe("server-assigned create position", () => {
         position: 7,
         questionType: "short_text",
         promptText: "Explicit position",
-        points: 1,
         answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
       }),
       undefined,
@@ -1138,7 +1097,6 @@ describe("server-assigned create position", () => {
           position,
           questionType: "short_text",
           promptText: "Invalid position",
-          points: 1,
           answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
         }),
         undefined,
@@ -1168,7 +1126,6 @@ describe("unique active position", () => {
         position: 1,
         questionType: "short_text",
         promptText: "Duplicate position",
-        points: 1,
         answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
       }),
       undefined,
@@ -1220,7 +1177,6 @@ describe("unique active position", () => {
       authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
         questionType: "short_text",
         promptText: "Reused position",
-        points: 1,
         answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
       }),
       undefined,
@@ -1243,7 +1199,6 @@ describe("unique active position", () => {
         authRequest(`/api/v1/worksheets/${worksheet.id}/questions`, "POST", user.token, {
           questionType: "short_text",
           promptText: "Concurrent create",
-          points: 1,
           answerSlots: [{ slotIndex: 1, slotLabel: "Answer" }],
         }),
         undefined,
@@ -1286,7 +1241,6 @@ describe("answer slot updates", () => {
         position: 1,
         questionType: "multi_text",
         promptText: "Fill the gaps",
-        points: 1,
         answerSlots: [
           { slotIndex: 1, slotLabel: "Label 1", expectedAnswer: "Expected 1" },
           { slotIndex: 2, slotLabel: "Label 2", expectedAnswer: "Expected 2" },
@@ -1441,7 +1395,6 @@ describe("answer slot updates", () => {
         position: 1,
         questionType: "single_choice",
         promptText: "Pick one",
-        points: 1,
         options: [
           { label: "1", position: 1, isCorrect: false },
           { label: "2", position: 2, isCorrect: true },
@@ -1519,7 +1472,6 @@ describe("option updates", () => {
       authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "POST", token, {
         questionType,
         promptText: "Pick the right option",
-        points: 1,
         options: [
           { label: "Option 1", position: 1, isCorrect: true },
           { label: "Option 2", position: 2, isCorrect: false },

@@ -11,7 +11,6 @@ function makeMultiChoiceQuestion(
     questionType: "multiple_choice",
     promptText: "Choose all correct options",
     promptImageUrl: null,
-    points: 2,
     options: [
       { id: "option-a", label: "A", position: 1 },
       { id: "option-b", label: "B", position: 2 },
@@ -100,7 +99,6 @@ describe("<MultiChoiceQuestion />", () => {
         selectedOptionIds: ["option-a", "option-b"],
         answers: [],
         isCorrect: false,
-        scoreAwarded: 1,
         correctOptionIds: ["option-a", "option-c"],
         expectedAnswers: [],
       },

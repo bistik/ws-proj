@@ -44,7 +44,6 @@ async function createQuestion(
         position,
         questionType: 'short_text',
         promptText,
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       },
     },
@@ -70,7 +69,6 @@ async function createChoiceQuestion(
         questionType: 'multiple_choice',
         promptText,
         promptImageUrl: 'https://example.com/prompt.png',
-        points: 3,
         options: options.map((option, index) => ({
           label: option.label,
           position: index + 1,
@@ -104,7 +102,6 @@ async function createTextQuestion(
       data: {
         questionType: 'multi_text',
         promptText,
-        points: 2,
         answerSlots: answerSlots.map((slot, index) => ({
           slotIndex: index + 1,
           slotLabel: slot.slotLabel,
@@ -126,7 +123,6 @@ type QuestionDetail = {
   questionType: string
   promptText: string | null
   promptImageUrl: string | null
-  points: number
   options: {
     label: string
     position: number
@@ -234,7 +230,7 @@ test('lists the questions in position order with the required columns', async ({
   await expect(table.getByRole('columnheader', { name: /type/i })).toBeVisible()
   await expect(
     table.getByRole('columnheader', { name: /points/i }),
-  ).toBeVisible()
+  ).toHaveCount(0)
   await expect(table.locator('tbody tr')).toHaveCount(3)
   await expect(table.locator('tbody tr').nth(0)).toContainText(
     'Detail Prompt One',
@@ -362,7 +358,7 @@ test('shows a not-found state for an unknown worksheet', async ({
   await expect(page.getByText(/not found/i)).toBeVisible()
 })
 
-test('shows the action column header after points', async ({
+test('shows the action column header after type', async ({
   context,
   page,
 }) => {
@@ -377,7 +373,6 @@ test('shows the action column header after points', async ({
     'Position',
     'Prompt',
     'Type',
-    'Points',
     'Action',
   ])
 })
@@ -887,7 +882,7 @@ test('keeps the options and correct marks in a copy of a choice question', async
   }
   expect(copy.id).not.toBe(source.id)
   expect(copy.questionType).toBe('multiple_choice')
-  expect(copy.points).toBe(3)
+  expect(copy).not.toHaveProperty('points')
   expect(copy.promptImageUrl).toBe('https://example.com/prompt.png')
   expect(
     copy.options.map((option) => ({
@@ -942,7 +937,7 @@ test('keeps the answer slots, expected answers, answer format, and field size in
   }
   expect(copy.id).not.toBe(source.id)
   expect(copy.questionType).toBe('multi_text')
-  expect(copy.points).toBe(2)
+  expect(copy).not.toHaveProperty('points')
   expect(
     copy.answerSlots.map((slot) => ({
       slotIndex: slot.slotIndex,

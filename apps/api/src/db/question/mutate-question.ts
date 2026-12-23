@@ -49,7 +49,6 @@ export type InsertQuestionInput = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: InsertOptionInput[];
   answerSlots: InsertAnswerSlotInput[];
 };
@@ -71,7 +70,6 @@ export async function insertQuestion(
       questionType: input.questionType,
       promptText: input.promptText,
       promptImageUrl: input.promptImageUrl,
-      points: input.points,
     })
     .returning();
 
@@ -148,7 +146,6 @@ export type UpdateQuestionInput = {
   position?: number;
   promptText?: string | null;
   promptImageUrl?: string | null;
-  points?: number;
 };
 
 export type UpdateAnswerSlotInput = {
@@ -241,9 +238,6 @@ function buildQuestionUpdate(db: Db, input: UpdateQuestionInput) {
   }
   if (input.promptImageUrl !== undefined) {
     patch.promptImageUrl = input.promptImageUrl;
-  }
-  if (input.points !== undefined) {
-    patch.points = input.points;
   }
 
   return db

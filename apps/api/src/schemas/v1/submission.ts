@@ -119,12 +119,10 @@ export const ViewQuestionSchema = z
       .nullable()
       .openapi({ example: "Pick the even number" }),
     promptImageUrl: z.string().nullable().openapi({ example: null }),
-    points: z.number().int().min(0).openapi({ example: 2 }),
     selectedOptionIds: z
       .array(z.string())
       .openapi({ example: ["0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0"] }),
     answers: z.array(ViewAnswerSchema),
-    scoreAwarded: z.number().nullable().openapi({ example: 2 }),
     isCorrect: z.boolean().nullable().openapi({ example: true }),
   })
   .openapi("ViewQuestion");
@@ -147,8 +145,9 @@ export const ResultViewSchema = z
     updatedAt: z.string().openapi({ format: "date-time" }),
     submittedAt: z.string().nullable().openapi({ format: "date-time" }),
     gradedAt: z.string().nullable().openapi({ format: "date-time" }),
-    // SUM(score_awarded) at read time. Null until the first grade.
-    totalScore: z.number().nullable().openapi({ example: 4 }),
+    // Counts at read time from the stored question rows.
+    correctCount: z.number().int().min(0).openapi({ example: 4 }),
+    questionCount: z.number().int().min(0).openapi({ example: 5 }),
     questions: z.array(ViewQuestionSchema),
   })
   .openapi("ResultView");

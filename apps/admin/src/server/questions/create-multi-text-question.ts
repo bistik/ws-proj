@@ -12,7 +12,6 @@ export type Question = {
   questionType: string
   position: number
   promptText: string | null
-  points: number
 }
 
 // One answer slot of a multi text question. The form sends the list
@@ -28,7 +27,6 @@ export type MultiTextSlotInput = {
 export type MultiTextQuestionInput = {
   worksheetId: string
   promptText: string
-  points: number
   answerSlots: MultiTextSlotInput[]
 }
 
@@ -63,7 +61,6 @@ export const createMultiTextQuestion = createServerFn({ method: 'POST' })
           body: JSON.stringify({
             questionType: 'multi_text',
             promptText: data.promptText,
-            points: data.points,
             answerSlots: data.answerSlots.map((slot, index) => ({
               slotIndex: index + 1,
               slotLabel: slot.slotLabel,

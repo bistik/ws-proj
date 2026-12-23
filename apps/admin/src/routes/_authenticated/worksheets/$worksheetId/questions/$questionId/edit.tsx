@@ -7,12 +7,10 @@ import {
   hasCorrectOptionValidator,
   isCorrectValidator,
   optionLabelSchema,
-  pointsSchema,
   positionSchema,
   promptSchema,
   renderAnswerFormatField,
   renderFieldSizeField,
-  renderPointsField,
   renderPositionField,
   renderPromptField,
 } from '@/components/questions/question-fields'
@@ -165,7 +163,6 @@ function QuestionEditForm({
   const form = useForm({
     defaultValues: {
       promptText: question.promptText ?? '',
-      points: question.points,
       position: question.position,
       slots: hasSlots
         ? sortedAnswerSlots(question.answerSlots).map((slot) => ({
@@ -191,7 +188,6 @@ function QuestionEditForm({
             worksheetId,
             questionId,
             promptText: value.promptText.trim(),
-            points: value.points,
             position: value.position,
             // The submit mapping sends the slotIndex the API keys the row on.
             // A choice question sends no answerSlots key at all.
@@ -254,9 +250,6 @@ function QuestionEditForm({
     >
       <form.Field name="promptText" validators={{ onChange: promptSchema }}>
         {renderPromptField}
-      </form.Field>
-      <form.Field name="points" validators={{ onChange: pointsSchema }}>
-        {renderPointsField}
       </form.Field>
       <form.Field name="position" validators={{ onChange: positionSchema }}>
         {renderPositionField}

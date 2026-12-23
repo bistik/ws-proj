@@ -145,7 +145,6 @@ function QuestionRow({
         </Link>
       </td>
       <td className="px-4 py-2">{questionTypeLabel(question)}</td>
-      <td className="px-4 py-2">{question.points}</td>
       <td className="px-4 py-2">
         {/* The actions menu is a shadcn dropdown like the worksheets
         table, so it opens only after hydration. */}
@@ -280,7 +279,6 @@ function Worksheet() {
             <th className="border-b px-4 py-2">Position</th>
             <th className="border-b px-4 py-2">Prompt</th>
             <th className="border-b px-4 py-2">Type</th>
-            <th className="border-b px-4 py-2">Points</th>
             <th className="border-b px-4 py-2">Action</th>
           </tr>
         </thead>

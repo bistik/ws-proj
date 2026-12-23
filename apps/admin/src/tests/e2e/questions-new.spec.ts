@@ -67,7 +67,6 @@ async function createQuestion(
         position,
         questionType: 'short_text',
         promptText: `API prompt ${position}`,
-        points: 1,
         answerSlots: [{ slotIndex: 1 }],
       },
     },
@@ -207,7 +206,6 @@ test('creates a short text question, confirms with a toast, and redirects to the
   expect(body.questions[0]).toMatchObject({
     questionType: 'short_text',
     promptText: 'E2E Short Text Prompt',
-    points: 1,
     position: 1,
   })
   expect(body.questions[0].answerSlots).toHaveLength(1)
@@ -260,23 +258,21 @@ test('shows a generic error and keeps the form values when the request fails', a
   await expect(page).toHaveURL(questionsUrl(worksheet.id))
 })
 
-test('shows a clear message when the points field is cleared, without a request', async ({
+test('shows no points field on any question create form', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Question Cleared Points')
-  const worksheet = await createWorksheet(context, 'Cleared Points Worksheet')
-  const posts = await trackPosts(page)
+  await signUp(context, 'Question No Points')
+  const worksheet = await createWorksheet(context, 'No Points Worksheet')
 
   await page.goto(questionsUrl(worksheet.id))
   await waitForHydration(page)
-  await promptField(page).fill('E2E Cleared Points Prompt')
-  await page.getByLabel(/points/i).fill('')
-  await submitButton(page).click()
 
-  await expect(page.getByText('Enter a number.')).toBeVisible()
-  await page.waitForTimeout(300)
-  expect(posts.count).toBe(0)
+  const tabs = ['short text', 'multi text', 'single choice', 'multiple choice']
+  for (const tab of tabs) {
+    await page.getByRole('tab', { name: new RegExp(tab, 'i') }).click()
+    await expect(page.getByLabel(/points/i), tab).toHaveCount(0)
+  }
 })
 
 test('appends after the last position when a delete left a gap', async ({
@@ -444,7 +440,6 @@ test('creates a multi text question with three slots, confirms with a toast, and
   expect(body.questions[0]).toMatchObject({
     questionType: 'multi_text',
     promptText: 'E2E Multi Text Prompt',
-    points: 1,
     position: 1,
   })
   expect(body.questions[0].answerSlots).toMatchObject([
@@ -716,7 +711,6 @@ test('creates a single choice question with three options, confirms with a toast
   expect(body.questions[0]).toMatchObject({
     questionType: 'single_choice',
     promptText: 'E2E Single Choice Prompt',
-    points: 1,
     position: 1,
   })
   expect(body.questions[0].options).toHaveLength(3)
@@ -958,7 +952,6 @@ test('creates a multiple choice question with three options, confirms with a toa
   expect(body.questions[0]).toMatchObject({
     questionType: 'multiple_choice',
     promptText: 'E2E Multiple Choice Prompt',
-    points: 1,
     position: 1,
   })
   expect(body.questions[0].options).toHaveLength(3)

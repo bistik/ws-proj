@@ -19,7 +19,6 @@ export type GradeAnswer = {
 // The answer data of one question submission.
 export type GradeQuestionInput = {
   questionType: string;
-  points: number;
   // Choice questions: the ids of the correct options.
   correctOptionIds: string[];
   // Choice questions: the ids of the selected options.
@@ -38,7 +37,6 @@ export type SlotGrade = {
 
 // The grade of one question submission.
 export type QuestionGrade = {
-  scoreAwarded: number | null;
   isCorrect: boolean | null;
   slotGrades: SlotGrade[];
 };
@@ -50,14 +48,13 @@ function isTextCorrect(answer: string, expected: string): boolean {
 }
 
 // Grade one choice question: the selected set must equal the correct
-// set. All-or-nothing, so the score is points or 0.
+// set. All-or-nothing.
 function gradeChoice(input: GradeQuestionInput): QuestionGrade {
   const correct = new Set(input.correctOptionIds);
   const isCorrect =
     input.selectedOptionIds.length === correct.size &&
     input.selectedOptionIds.every((id) => correct.has(id));
   return {
-    scoreAwarded: isCorrect ? input.points : 0,
     isCorrect,
     slotGrades: [],
   };
@@ -89,18 +86,16 @@ function gradeText(input: GradeQuestionInput): QuestionGrade {
 
   // One not auto-gradable slot blocks the grade of the question.
   if (slotGrades.some((grade) => grade.isSlotCorrect === null)) {
-    return { scoreAwarded: null, isCorrect: null, slotGrades };
+    return { isCorrect: null, slotGrades };
   }
   const isCorrect = slotGrades.every((grade) => grade.isSlotCorrect === true);
   return {
-    scoreAwarded: isCorrect ? input.points : 0,
     isCorrect,
     slotGrades,
   };
 }
 
-// Grade one question submission. All-or-nothing: the score is the
-// points or 0.
+// Grade one question submission. All-or-nothing for every question type.
 export function gradeQuestion(input: GradeQuestionInput): QuestionGrade {
   if (
     input.questionType === "single_choice" ||

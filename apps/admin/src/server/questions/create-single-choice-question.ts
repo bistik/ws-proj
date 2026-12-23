@@ -12,7 +12,6 @@ export type Question = {
   questionType: string
   position: number
   promptText: string | null
-  points: number
 }
 
 // One option of a single choice question. The form sends the list
@@ -26,7 +25,6 @@ export type SingleChoiceOptionInput = {
 export type SingleChoiceQuestionInput = {
   worksheetId: string
   promptText: string
-  points: number
   options: SingleChoiceOptionInput[]
 }
 
@@ -61,7 +59,6 @@ export const createSingleChoiceQuestion = createServerFn({ method: 'POST' })
           body: JSON.stringify({
             questionType: 'single_choice',
             promptText: data.promptText,
-            points: data.points,
             options: data.options.map((option, index) => ({
               label: option.label,
               position: index + 1,

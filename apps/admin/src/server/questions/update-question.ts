@@ -12,7 +12,6 @@ export type Question = {
   questionType: string
   position: number
   promptText: string | null
-  points: number
 }
 
 // One answer slot the edit form sends. slotIndex keys the row to
@@ -44,7 +43,6 @@ export type UpdateQuestionInput = {
   questionId: string
   position: number
   promptText: string
-  points: number
   answerSlots?: UpdateQuestionSlotInput[]
   options?: UpdateQuestionOptionInput[]
 }
@@ -76,7 +74,6 @@ export const updateQuestion = createServerFn({ method: 'POST' })
           body: JSON.stringify({
             position: data.position,
             promptText: data.promptText,
-            points: data.points,
             ...(data.answerSlots ? { answerSlots: data.answerSlots } : {}),
             ...(data.options ? { options: data.options } : {}),
           }),
@@ -92,7 +89,7 @@ export const updateQuestion = createServerFn({ method: 'POST' })
       )
       // The API answers every error with the ErrorSchema body
       // { "error": "<message>" }. A 400 carries the actionable
-      // causes: a duplicate position or locked points.
+      // causes, like a duplicate position.
       const body = await parseJsonBody<{ error?: unknown }>(
         res,
         'update question',

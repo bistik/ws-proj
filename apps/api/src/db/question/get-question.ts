@@ -12,7 +12,6 @@ import {
   question,
   questionAnswerSlot,
   questionOption,
-  questionSubmission,
 } from "../schema";
 
 // One row of the question table.
@@ -51,20 +50,6 @@ export async function findMaxActivePosition(
       and(eq(question.worksheetId, worksheetId), isNull(question.deletedAt)),
     );
   return Number(row?.max ?? 0);
-}
-
-// Count the submissions of one question. The points lock uses the
-// count: the points of a question with at least one submission are
-// read-only.
-export async function countQuestionSubmissions(
-  db: Db,
-  questionId: string,
-): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(questionSubmission)
-    .where(eq(questionSubmission.questionId, questionId));
-  return Number(row?.count ?? 0);
 }
 
 // Load one active question by id inside one worksheet. Return undefined

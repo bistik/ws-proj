@@ -19,7 +19,6 @@ function makeSingleTextQuestion(
     questionType: "short_text",
     promptText: "Explain your answer",
     promptImageUrl: null,
-    points: 1,
     options: [],
     answerSlots: [
       { id: "slot-1", slotIndex: 1, slotLabel: "Answer", ...slotFormat },
@@ -35,7 +34,6 @@ function makeMultiTextQuestion(answerSlots: TestAnswerSlot[]): ProgressQuestion 
     questionType: "multi_text",
     promptText: "Name the places",
     promptImageUrl: null,
-    points: 4,
     options: [],
     answerSlots,
     answer: null,

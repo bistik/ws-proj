@@ -31,7 +31,6 @@ type Question = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: QuestionOption[];
   answerSlots: AnswerSlot[];
 };
@@ -53,7 +52,6 @@ type AnswerDetail = {
   selectedOptionIds: string[];
   answers: AnswerRow[];
   isCorrect: boolean | null;
-  scoreAwarded: number | null;
   correctOptionIds: string[];
   expectedAnswers: Array<{
     slotId: string;
@@ -67,15 +65,12 @@ type AnswerQuestion = {
   questionType: string;
   promptText: string | null;
   promptImageUrl: string | null;
-  points: number;
   options: QuestionOption[];
   answerSlots: AnswerSlot[];
   answer: AnswerDetail;
 };
 
 type ProgressTally = {
-  totalScore: number;
-  maxScore: number;
   correctCount: number;
   answeredCount: number;
   questionCount: number;
@@ -112,7 +107,6 @@ type HeaderRow = {
 
 type QuestionSubmissionRow = {
   id: string;
-  scoreAwarded: number | null;
   isCorrect: number | null;
 };
 
@@ -221,7 +215,6 @@ async function createSingleChoice(
   token: string,
   worksheetId: string,
   position: number,
-  points: number,
   labels: string[],
   correctLabel: string,
 ) {
@@ -230,7 +223,6 @@ async function createSingleChoice(
     questionType: "single_choice",
     promptText: `Prompt ${position}`,
     promptImageUrl: null,
-    points,
     options: labels.map((label, index) => ({
       label,
       position: index + 1,
@@ -244,14 +236,12 @@ async function createMultipleChoice(
   token: string,
   worksheetId: string,
   position: number,
-  points: number,
 ) {
   return createQuestion(token, worksheetId, {
     position,
     questionType: "multiple_choice",
     promptText: "Pick the prime numbers",
     promptImageUrl: null,
-    points,
     options: [
       { label: "2", position: 1, isCorrect: true },
       { label: "4", position: 2, isCorrect: false },
@@ -266,14 +256,12 @@ async function createShortText(
   worksheetId: string,
   position: number,
   expectedAnswer: string,
-  points: number,
 ) {
   return createQuestion(token, worksheetId, {
     position,
     questionType: "short_text",
     promptText: `Prompt ${position}`,
     promptImageUrl: null,
-    points,
     answerSlots: [{ slotIndex: 1, slotLabel: "Answer", expectedAnswer }],
   });
 }
@@ -415,8 +403,7 @@ async function findQuestionSubmission(
   questionId: string,
 ) {
   return env.DB.prepare(
-    "SELECT id, score_awarded as scoreAwarded, " +
-      "is_correct as isCorrect FROM question_submission " +
+    "SELECT id, is_correct as isCorrect FROM question_submission " +
       "WHERE worksheet_submission_id = ? AND question_id = ?",
   )
     .bind(submissionId, questionId)
@@ -512,8 +499,8 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Auth worksheet");
-    const first = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
-    const second = await createShortText(owner.token, worksheet.id, 2, "Rome", 1);
+    const first = await createShortText(owner.token, worksheet.id, 1, "Paris");
+    const second = await createShortText(owner.token, worksheet.id, 2, "Rome");
 
     const authed = await postAnswer(learner.token, worksheet.id, first.id, {
       answers: [{ slotId: slotId(first, 1), answerText: "Paris" }],
@@ -541,7 +528,6 @@ describe("learner answer", () => {
       worksheet.id,
       1,
       "Paris",
-      1,
     );
     const body = {
       answers: [{ slotId: slotId(question, 1), answerText: "Paris" }],
@@ -577,13 +563,12 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Question worksheet");
-    const active = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
+    const active = await createShortText(owner.token, worksheet.id, 1, "Paris");
     const deleted = await createShortText(
       owner.token,
       worksheet.id,
       2,
       "Rome",
-      1,
     );
     const otherWorksheet = await createWorksheet(owner.token, "Other worksheet");
     const foreign = await createShortText(
@@ -591,7 +576,6 @@ describe("learner answer", () => {
       otherWorksheet.id,
       1,
       "Berlin",
-      1,
     );
     await deleteQuestion(owner.token, worksheet.id, deleted.id);
 
@@ -624,7 +608,6 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       1,
-      1,
       ["3", "4"],
       "4",
     );
@@ -632,17 +615,15 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       2,
-      1,
       ["5", "6"],
       "5",
     );
-    const text = await createShortText(owner.token, worksheet.id, 3, "Paris", 1);
+    const text = await createShortText(owner.token, worksheet.id, 3, "Paris");
     const otherText = await createShortText(
       owner.token,
       worksheet.id,
       4,
       "Rome",
-      1,
     );
     const textSlot = slotId(text, 1);
 
@@ -724,12 +705,11 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4"],
       "4",
     );
-    const multiple = await createMultipleChoice(owner.token, worksheet.id, 2, 3);
-    await createShortText(owner.token, worksheet.id, 3, "Berlin", 4);
+    const multiple = await createMultipleChoice(owner.token, worksheet.id, 2);
+    await createShortText(owner.token, worksheet.id, 3, "Berlin");
 
     const singleRes = await postAnswer(learner.token, worksheet.id, single.id, {
       optionIds: [optionId(single, "4")],
@@ -741,7 +721,6 @@ describe("learner answer", () => {
       selectedOptionIds: [optionId(single, "4")],
       answers: [],
       isCorrect: true,
-      scoreAwarded: 2,
       correctOptionIds: [optionId(single, "4")],
       expectedAnswers: [],
     });
@@ -753,7 +732,6 @@ describe("learner answer", () => {
     expect(header?.gradedAt).toBeNull();
 
     const stored = await findQuestionSubmission(header!.id, single.id);
-    expect(stored?.scoreAwarded).toBe(2);
     expect(stored?.isCorrect).toBe(1);
     const optionRows = await env.DB.prepare(
       "SELECT question_option_id as optionId FROM question_submission_option " +
@@ -780,7 +758,7 @@ describe("learner answer", () => {
       optionId(multiple, "5"),
     ]);
     expect(multipleBody.question.answer.isCorrect).toBe(true);
-    expect(multipleBody.question.answer.scoreAwarded).toBe(3);
+    expect(multipleBody.question.answer).not.toHaveProperty("scoreAwarded");
 
     const headers = await listHeaders(worksheet.id);
     expect(headers).toHaveLength(1);
@@ -795,7 +773,6 @@ describe("learner answer", () => {
       questionType: "multi_text",
       promptText: "Name the river and the lake",
       promptImageUrl: null,
-      points: 2,
       answerSlots: [
         { slotIndex: 1, slotLabel: "River", expectedAnswer: "Nile" },
         { slotIndex: 2, slotLabel: "Lake", expectedAnswer: "   " },
@@ -813,7 +790,7 @@ describe("learner answer", () => {
     expect(res.status).toBe(201);
     const body = await res.json<AnswerResponse>();
     expect(body.question.answer.isCorrect).toBeNull();
-    expect(body.question.answer.scoreAwarded).toBeNull();
+    expect(body.question.answer).not.toHaveProperty("scoreAwarded");
 
     const bySlot = new Map(
       body.question.answer.answers.map((row) => [row.slotId, row]),
@@ -835,7 +812,6 @@ describe("learner answer", () => {
 
     const header = await findHeader(worksheet.id, learner.userId);
     const stored = await findQuestionSubmission(header!.id, question.id);
-    expect(stored?.scoreAwarded).toBeNull();
     expect(stored?.isCorrect).toBeNull();
 
     const answerRows = await env.DB.prepare(
@@ -865,7 +841,6 @@ describe("learner answer", () => {
       questionType: "multi_text",
       promptText: "Name two rivers",
       promptImageUrl: null,
-      points: 2,
       answerSlots: [
         { slotIndex: 1, slotLabel: "River 1", expectedAnswer: "Nile" },
         { slotIndex: 2, slotLabel: "River 2", expectedAnswer: "Amazon" },
@@ -879,7 +854,7 @@ describe("learner answer", () => {
     expect(res.status).toBe(201);
     const body = await res.json<AnswerResponse>();
     expect(body.question.answer.isCorrect).toBe(false);
-    expect(body.question.answer.scoreAwarded).toBe(0);
+    expect(body.question.answer).not.toHaveProperty("scoreAwarded");
     expect(body.question.answer.answers).toEqual([
       { slotId: firstSlot, answerText: "Nile", isSlotCorrect: true },
     ]);
@@ -894,11 +869,10 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4"],
       "4",
     );
-    await createShortText(owner.token, worksheet.id, 2, "Paris", 1);
+    await createShortText(owner.token, worksheet.id, 2, "Paris");
 
     const first = await postAnswer(learner.token, worksheet.id, question.id, {
       optionIds: [optionId(question, "3")],
@@ -906,7 +880,7 @@ describe("learner answer", () => {
     expect(first.status).toBe(201);
     const firstBody = await first.json<AnswerResponse>();
     expect(firstBody.question.answer.isCorrect).toBe(false);
-    expect(firstBody.question.answer.scoreAwarded).toBe(0);
+    expect(firstBody.question.answer).not.toHaveProperty("scoreAwarded");
 
     const second = await postAnswer(learner.token, worksheet.id, question.id, {
       optionIds: [optionId(question, "4")],
@@ -919,7 +893,6 @@ describe("learner answer", () => {
 
     const header = await findHeader(worksheet.id, learner.userId);
     const stored = await findQuestionSubmission(header!.id, question.id);
-    expect(stored?.scoreAwarded).toBe(0);
     expect(stored?.isCorrect).toBe(0);
     const optionRows = await env.DB.prepare(
       "SELECT question_option_id as optionId FROM question_submission_option " +
@@ -936,8 +909,8 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Race worksheet");
-    const question = await createShortText(owner.token, worksheet.id, 1, "Paris", 2);
-    await createShortText(owner.token, worksheet.id, 2, "Rome", 2);
+    const question = await createShortText(owner.token, worksheet.id, 1, "Paris");
+    await createShortText(owner.token, worksheet.id, 2, "Rome");
     const body = {
       answers: [{ slotId: slotId(question, 1), answerText: "Paris" }],
     };
@@ -977,8 +950,8 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Parallel worksheet");
-    const first = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
-    const second = await createShortText(owner.token, worksheet.id, 2, "Rome", 1);
+    const first = await createShortText(owner.token, worksheet.id, 1, "Paris");
+    const second = await createShortText(owner.token, worksheet.id, 2, "Rome");
 
     const [firstRes, secondRes] = await Promise.all([
       postAnswer(learner.token, worksheet.id, first.id, {
@@ -1014,14 +987,12 @@ describe("learner answer", () => {
       worksheet.id,
       1,
       "Paris",
-      1,
     );
     const removed = await createShortText(
       owner.token,
       worksheet.id,
       2,
       "Rome",
-      1,
     );
 
     const answerRes = await postAnswer(
@@ -1047,9 +1018,9 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Delete partial sheet");
-    const first = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
-    const second = await createShortText(owner.token, worksheet.id, 2, "Rome", 1);
-    const removed = await createShortText(owner.token, worksheet.id, 3, "Berlin", 1);
+    const first = await createShortText(owner.token, worksheet.id, 1, "Paris");
+    const second = await createShortText(owner.token, worksheet.id, 2, "Rome");
+    const removed = await createShortText(owner.token, worksheet.id, 3, "Berlin");
 
     const firstRes = await postAnswer(learner.token, worksheet.id, first.id, {
       answers: [{ slotId: slotId(first, 1), answerText: "Paris" }],
@@ -1077,19 +1048,16 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4"],
       "4",
     );
-    const text = await createShortText(owner.token, worksheet.id, 2, "Paris", 3);
+    const text = await createShortText(owner.token, worksheet.id, 2, "Paris");
 
     const a1 = await postAnswer(learnerA.token, worksheet.id, choice.id, {
       optionIds: [optionId(choice, "4")],
     });
     expect(a1.status).toBe(201);
     expect((await a1.json<AnswerResponse>()).progress).toEqual({
-      totalScore: 2,
-      maxScore: 5,
       correctCount: 1,
       answeredCount: 1,
       questionCount: 2,
@@ -1100,8 +1068,6 @@ describe("learner answer", () => {
     });
     expect(b1.status).toBe(201);
     expect((await b1.json<AnswerResponse>()).progress).toEqual({
-      totalScore: 0,
-      maxScore: 5,
       correctCount: 0,
       answeredCount: 1,
       questionCount: 2,
@@ -1112,8 +1078,6 @@ describe("learner answer", () => {
     });
     expect(b2.status).toBe(201);
     expect((await b2.json<AnswerResponse>()).progress).toEqual({
-      totalScore: 3,
-      maxScore: 5,
       correctCount: 1,
       answeredCount: 2,
       questionCount: 2,
@@ -1135,8 +1099,8 @@ describe("learner answer", () => {
 
     const aRow = await findQuestionSubmission(headerA!.id, choice.id);
     const bRow = await findQuestionSubmission(headerB!.id, choice.id);
-    expect(aRow?.scoreAwarded).toBe(2);
-    expect(bRow?.scoreAwarded).toBe(0);
+    expect(aRow?.isCorrect).toBe(1);
+    expect(bRow?.isCorrect).toBe(0);
 
     const aOptions = await env.DB.prepare(
       "SELECT question_option_id as optionId FROM question_submission_option " +
@@ -1166,21 +1130,18 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4"],
       "4",
     );
-    const multiple = await createMultipleChoice(owner.token, worksheet.id, 2, 3);
-    const text = await createShortText(owner.token, worksheet.id, 3, "Paris", 4);
-    await createShortText(owner.token, worksheet.id, 4, "Berlin", 1);
+    const multiple = await createMultipleChoice(owner.token, worksheet.id, 2);
+    const text = await createShortText(owner.token, worksheet.id, 3, "Paris");
+    await createShortText(owner.token, worksheet.id, 4, "Berlin");
 
     const first = await postAnswer(learner.token, worksheet.id, single.id, {
       optionIds: [optionId(single, "4")],
     });
     expect(first.status).toBe(201);
     expect((await first.json<AnswerResponse>()).progress).toEqual({
-      totalScore: 2,
-      maxScore: 10,
       correctCount: 1,
       answeredCount: 1,
       questionCount: 4,
@@ -1191,11 +1152,9 @@ describe("learner answer", () => {
     });
     expect(second.status).toBe(201);
     const secondBody = await second.json<AnswerResponse>();
-    expect(secondBody.question.answer.scoreAwarded).toBe(0);
+    expect(secondBody.question.answer).not.toHaveProperty("scoreAwarded");
     expect(secondBody.question.answer.isCorrect).toBe(false);
     expect(secondBody.progress).toEqual({
-      totalScore: 2,
-      maxScore: 10,
       correctCount: 1,
       answeredCount: 2,
       questionCount: 4,
@@ -1206,8 +1165,6 @@ describe("learner answer", () => {
     });
     expect(third.status).toBe(201);
     expect((await third.json<AnswerResponse>()).progress).toEqual({
-      totalScore: 6,
-      maxScore: 10,
       correctCount: 2,
       answeredCount: 3,
       questionCount: 4,
@@ -1218,9 +1175,9 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Completion sheet");
-    const first = await createShortText(owner.token, worksheet.id, 1, "A", 1);
-    const second = await createShortText(owner.token, worksheet.id, 2, "B", 1);
-    const deleted = await createShortText(owner.token, worksheet.id, 3, "C", 1);
+    const first = await createShortText(owner.token, worksheet.id, 1, "A");
+    const second = await createShortText(owner.token, worksheet.id, 2, "B");
+    const deleted = await createShortText(owner.token, worksheet.id, 3, "C");
     await deleteQuestion(owner.token, worksheet.id, deleted.id);
 
     const firstRes = await postAnswer(learner.token, worksheet.id, first.id, {
@@ -1242,7 +1199,7 @@ describe("learner answer", () => {
     expect(afterSecond?.gradedAt).not.toBeNull();
   });
 
-  test("sets submitted with a null graded_at when a score stays null", async () => {
+  test("sets submitted with a null graded_at when a grade stays null", async () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Manual sheet");
@@ -1251,14 +1208,12 @@ describe("learner answer", () => {
       worksheet.id,
       1,
       "Paris",
-      1,
     );
     const manual = await createQuestion(owner.token, worksheet.id, {
       position: 2,
       questionType: "short_text",
       promptText: "Manual question",
       promptImageUrl: null,
-      points: 2,
       answerSlots: [
         { slotIndex: 1, slotLabel: "Answer", expectedAnswer: null },
       ],
@@ -1281,7 +1236,7 @@ describe("learner answer", () => {
     });
     expect(secondRes.status).toBe(201);
     const secondBody = await secondRes.json<AnswerResponse>();
-    expect(secondBody.question.answer.scoreAwarded).toBeNull();
+    expect(secondBody.question.answer).not.toHaveProperty("scoreAwarded");
     expect(secondBody.question.answer.isCorrect).toBeNull();
 
     const afterSecond = await findHeader(worksheet.id, learner.userId);
@@ -1294,7 +1249,7 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Extended sheet");
-    const first = await createShortText(owner.token, worksheet.id, 1, "A", 1);
+    const first = await createShortText(owner.token, worksheet.id, 1, "A");
 
     const firstRes = await postAnswer(learner.token, worksheet.id, first.id, {
       answers: [{ slotId: slotId(first, 1), answerText: "A" }],
@@ -1305,7 +1260,7 @@ describe("learner answer", () => {
     expect(closed?.submittedAt).not.toBeNull();
     expect(closed?.gradedAt).not.toBeNull();
 
-    const added = await createShortText(owner.token, worksheet.id, 2, "B", 1);
+    const added = await createShortText(owner.token, worksheet.id, 2, "B");
     const reopened = await findHeader(worksheet.id, learner.userId);
     expect(reopened?.status).toBe("in_progress");
     expect(reopened?.submittedAt).toBeNull();
@@ -1325,8 +1280,8 @@ describe("learner answer", () => {
     const owner = await signUp();
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Closed worksheet");
-    const first = await createShortText(owner.token, worksheet.id, 1, "Paris", 1);
-    const second = await createShortText(owner.token, worksheet.id, 2, "Rome", 1);
+    const first = await createShortText(owner.token, worksheet.id, 1, "Paris");
+    const second = await createShortText(owner.token, worksheet.id, 2, "Rome");
     const submission = await startSubmission(learner.token, worksheet.id);
 
     const statuses = ["submitted", "graded"];
@@ -1364,12 +1319,11 @@ describe("learner answer", () => {
       owner.token,
       worksheet.id,
       1,
-      2,
       ["3", "4"],
       "4",
     );
-    const text = await createShortText(owner.token, worksheet.id, 2, "Paris", 3);
-    await createShortText(owner.token, worksheet.id, 3, "Berlin", 4);
+    const text = await createShortText(owner.token, worksheet.id, 2, "Paris");
+    await createShortText(owner.token, worksheet.id, 3, "Berlin");
     const submission = await startSubmission(learner.token, worksheet.id);
     const badge = await createBadge(owner.token, "Quiz badge");
     const earnedAt = 1_700_000_100;
@@ -1400,7 +1354,6 @@ describe("learner answer", () => {
       questionType: "single_choice",
       promptText: "Prompt 1",
       promptImageUrl: null,
-      points: 2,
       options: [
         { id: optionId(choice, "3"), label: "3", position: 1 },
         { id: optionId(choice, "4"), label: "4", position: 2 },
@@ -1410,14 +1363,11 @@ describe("learner answer", () => {
         selectedOptionIds: [optionId(choice, "3")],
         answers: [],
         isCorrect: false,
-        scoreAwarded: 0,
         correctOptionIds: [optionId(choice, "4")],
         expectedAnswers: [],
       },
     });
     expect(wrongBody.progress).toEqual({
-      totalScore: 0,
-      maxScore: 9,
       correctCount: 0,
       answeredCount: 1,
       questionCount: 3,
@@ -1439,15 +1389,12 @@ describe("learner answer", () => {
         },
       ],
       isCorrect: true,
-      scoreAwarded: 3,
       correctOptionIds: [],
       expectedAnswers: [
         { slotId: slotId(text, 1), expectedAnswer: "Paris" },
       ],
     });
     expect(correctBody.progress).toEqual({
-      totalScore: 3,
-      maxScore: 9,
       correctCount: 1,
       answeredCount: 2,
       questionCount: 3,
@@ -1537,13 +1484,13 @@ describe("learner answer", () => {
       "questionType",
       "promptText",
       "promptImageUrl",
-      "points",
       "options",
       "answerSlots",
       "answer",
     ]) {
       expect(questionSchema?.properties ?? {}).toHaveProperty(key);
     }
+    expect(questionSchema?.properties ?? {}).not.toHaveProperty("points");
 
     const answerSchema = schemaWithProperty(
       spec,
@@ -1555,12 +1502,12 @@ describe("learner answer", () => {
       "selectedOptionIds",
       "answers",
       "isCorrect",
-      "scoreAwarded",
       "correctOptionIds",
       "expectedAnswers",
     ]) {
       expect(answerSchema?.properties ?? {}).toHaveProperty(key);
     }
+    expect(answerSchema?.properties ?? {}).not.toHaveProperty("scoreAwarded");
 
     const progressSchema = schemaWithProperty(
       spec,
@@ -1569,13 +1516,14 @@ describe("learner answer", () => {
     );
     expect(progressSchema, "the progress schema must exist").toBeDefined();
     for (const key of [
-      "totalScore",
-      "maxScore",
       "correctCount",
       "answeredCount",
       "questionCount",
     ]) {
       expect(progressSchema?.properties ?? {}).toHaveProperty(key);
+    }
+    for (const key of ["totalScore", "maxScore"]) {
+      expect(progressSchema?.properties ?? {}).not.toHaveProperty(key);
     }
 
     const badgeSchema = schemaWithProperty(
@@ -1598,7 +1546,6 @@ describe("learner answer", () => {
       worksheet.id,
       1,
       "Paris",
-      1,
     );
     const submission = await startSubmission(learner.token, worksheet.id);
 
