@@ -2,10 +2,10 @@ import { ProgressQuestion } from "@/types/api";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
 import { View } from "react-native";
-import { questionStyles } from "./questionStyles";
-import { getWidthStyle } from "./utils";
+import { questionStyles } from "@/components/questions/questionStyles";
+import { getWidthStyle } from "@/components/questions/utils";
 import { useState } from "react";
-import { AppButton } from "../AppButton";
+import { AppButton } from "@/components/AppButton";
 
 export type SingleTextAnswer = {
   slotId: string;

@@ -6,7 +6,7 @@ import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
 import { useState } from "react";
 import type { SingleTextAnswer } from "@/components/questions/SingleTextQuestion";
-import { AppButton } from "../AppButton";
+import { AppButton } from "@/components/AppButton";
 
 type MultiTextAnswer = {
   answers: SingleTextAnswer[];
