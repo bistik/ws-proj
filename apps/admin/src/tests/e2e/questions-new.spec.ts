@@ -1026,3 +1026,136 @@ test('shows a generic error and keeps the multiple choice values when the reques
   ).toHaveValue('Offline Option 1')
   await expect(page).toHaveURL(questionsUrl(worksheet.id))
 })
+
+test('shows the answer format and field size options with the default values on the add page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Text Slot Defaults')
+  const worksheet = await createWorksheet(context, 'Text Slot Defaults Worksheet')
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+
+  const answerFormat = page.getByRole('combobox', {
+    name: /answer format/i,
+  })
+  const fieldSize = page.getByRole('combobox', { name: /field size/i })
+  await expect(answerFormat).toHaveValue('text')
+  await expect(answerFormat.locator('option')).toHaveText([
+    /text/i,
+    /number/i,
+  ])
+  await expect(fieldSize).toHaveValue('medium')
+  await expect(fieldSize.locator('option')).toHaveText([
+    /small/i,
+    /medium/i,
+    /large/i,
+  ])
+
+  await openMultiTextTab(page)
+  const rows = slotRows(page)
+  const firstRow = rows.nth(0)
+  await expect(
+    firstRow.getByRole('combobox', { name: /answer format/i }),
+  ).toHaveValue('text')
+  await expect(
+    firstRow.getByRole('combobox', { name: /field size/i }),
+  ).toHaveValue('medium')
+
+  await addSlotButton(page).click()
+  await expect(rows).toHaveCount(2)
+  const secondRow = rows.nth(1)
+  await expect(
+    secondRow.getByRole('combobox', { name: /answer format/i }),
+  ).toHaveValue('text')
+  await expect(
+    secondRow.getByRole('combobox', { name: /field size/i }),
+  ).toHaveValue('medium')
+})
+
+test('creates a short text question with the selected answer format and field size', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Short Slot Metadata')
+  const worksheet = await createWorksheet(
+    context,
+    'Short Slot Metadata Worksheet',
+  )
+
+  await page.goto(questionsUrl(worksheet.id))
+  await waitForHydration(page)
+  await promptField(page).fill('E2E Short Metadata Prompt')
+  await page
+    .getByRole('combobox', { name: /answer format/i })
+    .selectOption('number')
+  await page
+    .getByRole('combobox', { name: /field size/i })
+    .selectOption('large')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.questions).toHaveLength(1)
+  expect(body.questions[0].answerSlots).toMatchObject([
+    { slotIndex: 1, answerFormat: 'number', fieldSize: 'large' },
+  ])
+})
+
+test('creates a multi text question with the selected answer format and field size for each slot', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Multi Slot Metadata')
+  const worksheet = await createWorksheet(
+    context,
+    'Multi Slot Metadata Worksheet',
+  )
+
+  await page.goto(questionsUrl(worksheet.id))
+  await openMultiTextTab(page)
+  await promptField(page).fill('E2E Multi Metadata Prompt')
+
+  const rows = slotRows(page)
+  await rows
+    .nth(0)
+    .getByRole('combobox', { name: /answer format/i })
+    .selectOption('number')
+  await rows
+    .nth(0)
+    .getByRole('combobox', { name: /field size/i })
+    .selectOption('small')
+  await addSlotButton(page).click()
+  await rows
+    .nth(1)
+    .getByRole('combobox', { name: /answer format/i })
+    .selectOption('text')
+  await rows
+    .nth(1)
+    .getByRole('combobox', { name: /field size/i })
+    .selectOption('large')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/question.*created/i)).toBeVisible()
+  await expect(page).toHaveURL(`/worksheets/${worksheet.id}`)
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.questions).toHaveLength(1)
+  expect(body.questions[0].answerSlots).toMatchObject([
+    { slotIndex: 1, answerFormat: 'number', fieldSize: 'small' },
+    { slotIndex: 2, answerFormat: 'text', fieldSize: 'large' },
+  ])
+})
