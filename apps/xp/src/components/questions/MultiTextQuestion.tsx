@@ -1,8 +1,6 @@
 import { StyleSheet, View } from "react-native";
-import {
-  getFieldWidth,
-  questionStyles,
-} from "@/components/questions/questionStyles";
+import { questionStyles } from "@/components/questions/questionStyles";
+import { getWidthStyle } from "@/components/questions/utils";
 import { ProgressQuestion } from "@/types/api";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
@@ -115,7 +113,7 @@ export function MultiTextQuestion({
                   label={slot?.slotLabel ?? undefined}
                   containerStyle={[
                     questionStyles.fieldContainer,
-                    { width: getFieldWidth(slot.fieldSize) },
+                    getWidthStyle(slot.fieldSize),
                   ]}
                   style={[
                     questionStyles.input,

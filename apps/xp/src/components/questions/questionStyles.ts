@@ -1,17 +1,5 @@
 import { StyleSheet } from "react-native";
 
-type FieldSize = "small" | "medium" | "large";
-
-export function getFieldWidth(fieldSize: FieldSize = "medium") {
-  if (fieldSize === "small") {
-    return "25%";
-  }
-  if (fieldSize === "large") {
-    return "80%";
-  }
-  return "50%";
-}
-
 export const questionStyles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -49,6 +37,15 @@ export const questionStyles = StyleSheet.create({
   fieldContainer: {
     width: "50%",
     alignItems: "center",
+  },
+  smallWidth: {
+    width: "25%",
+  },
+  mediumWidth: {
+    width: "50%",
+  },
+  largeWidth: {
+    width: "80%",
   },
   gradeMark: {
     fontSize: 20,

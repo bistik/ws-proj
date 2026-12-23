@@ -2,7 +2,8 @@ import { ProgressQuestion } from "@/types/api";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
 import { View } from "react-native";
-import { getFieldWidth, questionStyles } from "./questionStyles";
+import { questionStyles } from "./questionStyles";
+import { getWidthStyle } from "./utils";
 import { useState } from "react";
 import { AppButton } from "../AppButton";
 
@@ -66,7 +67,7 @@ export function SingleTextQuestion({
           label={slot?.slotLabel ?? undefined}
           containerStyle={[
             questionStyles.fieldContainer,
-            { width: getFieldWidth(slot?.fieldSize) },
+            getWidthStyle(slot?.fieldSize),
           ]}
           style={[
             questionStyles.input,
