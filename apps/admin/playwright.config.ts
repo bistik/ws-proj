@@ -4,6 +4,9 @@ import { ADMIN_URL, API_URL } from './src/tests/urls'
 
 export default defineConfig({
   testDir: './src/tests/e2e',
+  // Badge tests serialize on one shared badge catalog, so allow room for
+  // the wait in the reset fixture.
+  timeout: 180_000,
   use: {
     baseURL: ADMIN_URL,
   },

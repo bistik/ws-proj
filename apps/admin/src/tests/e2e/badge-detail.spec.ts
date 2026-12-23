@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../badge-fixture'
 import type { BrowserContext, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
@@ -53,11 +53,7 @@ async function expectBadgeNotFound(page: Page, badgeId: string) {
   await expect(
     page.getByRole('heading', { name: 'Badge not found' }),
   ).toBeVisible()
-  await expect(
-    page.getByText(
-      'The badge does not exist, was deleted, or belongs to another user.',
-    ),
-  ).toBeVisible()
+  await expect(page.getByText(/badge does not exist/i)).toBeVisible()
 }
 
 test('shows the badge title as the heading and the badge image', async ({
@@ -161,17 +157,19 @@ test('shows Badge not found for a soft-deleted badge', async ({
   await expectBadgeNotFound(page, badge.id)
 })
 
-test('shows Badge not found for a badge of another user', async ({
-  browser,
-  page,
-}) => {
+test('shows a badge of another user', async ({ browser, page }) => {
   const otherContext = await browser.newContext()
-  await signUp(page.context(), 'Badge Detail Owner')
-  await signUp(otherContext, 'Badge Detail Foreign')
-  const foreign = await createBadge(otherContext, 'Foreign Badge')
+  await signUp(page.context(), 'Badge Detail Viewer')
+  await signUp(otherContext, 'Badge Detail Shared')
+  const shared = await createBadge(otherContext, 'Shared Badge')
   await otherContext.close()
 
-  await page.goto(badgeUrl(foreign.id))
+  await page.goto(badgeUrl(shared.id))
 
-  await expectBadgeNotFound(page, foreign.id)
+  await expect(
+    page.getByRole('heading', { name: 'Shared Badge' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Edit badge' }),
+  ).toHaveAttribute('href', `/badges/${shared.id}/edit`)
 })

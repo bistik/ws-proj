@@ -5,8 +5,9 @@
  * The OpenAPI document shows the full path, with the mount prefixes.
  *
  * Every route requires a Better Auth session. Send the session cookie or
- * an Authorization bearer token. A badge of another user is hidden with
- * 404. A delete is a soft delete. The session middleware of
+ * an Authorization bearer token. Badges are shared between all admins.
+ * A 404 means only an unknown or soft-deleted badge. A delete is a soft
+ * delete. The session middleware of
  * src/routes/v1/session.ts authenticates the request before a handler
  * runs.
  *
@@ -16,6 +17,7 @@
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import { findActiveBadge, listActiveBadges, type BadgeRow } from "../../db/badge/get-badge";
+import { isBadgeUsedInBadgeSetting } from "../../db/badge-setting/get-badge-setting";
 import { httpError } from "../../http-error";
 import {
   insertBadge,
@@ -64,7 +66,7 @@ const security: Array<Record<string, string[]>> = [
   { cookieAuth: [] },
 ];
 
-// Throw 404. Used when a badge is missing, soft-deleted, or foreign.
+// Throw 404. Used when a badge is missing or soft-deleted.
 // The error body is JSON, like every error of this API.
 const notFound = () => httpError(404, "Badge not found");
 
@@ -75,7 +77,7 @@ function toBadgeJson(row: BadgeRow) {
     id: row.id,
     title: row.title,
     url: row.url,
-    userId: row.userId,
+    createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -85,7 +87,7 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   tags: ["badges"],
-  summary: "List the badges of the authenticated user",
+  summary: "List all active shared badges",
   security,
   request: { query: BadgeListQuerySchema },
   responses: {
@@ -107,7 +109,7 @@ const listRoute = createRoute({
 badges.openapi(listRoute, async (c) => {
   const { page, limit, order } = c.req.valid("query");
   const db = c.get("db");
-  const { rows, total } = await listActiveBadges(db, c.get("userId"), {
+  const { rows, total } = await listActiveBadges(db, {
     page,
     limit,
     order,
@@ -127,8 +129,8 @@ const createBadgeRoute = createRoute({
   method: "post",
   path: "/",
   tags: ["badges"],
-  summary: "Create a badge",
-  description: "The authenticated user becomes the owner.",
+  summary: "Create a shared badge",
+  description: "The authenticated user becomes the creator.",
   security,
   request: {
     body: {
@@ -181,7 +183,7 @@ badges.openapi(createBadgeRoute, async (c) => {
       id,
       title,
       url: publicBadgeImageUrl(c.env.PUBLIC_BADGE_IMAGE_BASE_URL, key),
-      userId: c.get("userId"),
+      createdBy: c.get("userId"),
     });
     return c.json(toBadgeJson(row), 201);
   } catch (err) {
@@ -208,7 +210,7 @@ const getRoute = createRoute({
     },
     404: {
       description:
-        "Badge not found. The id is unknown, soft-deleted, or owned by another user.",
+        "Badge not found. The id is unknown or soft-deleted.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
@@ -217,7 +219,7 @@ const getRoute = createRoute({
 badges.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await findActiveBadge(db, id, c.get("userId"));
+  const row = await findActiveBadge(db, id);
   if (!row) {
     throw notFound();
   }
@@ -256,7 +258,7 @@ const patchRoute = createRoute({
     },
     404: {
       description:
-        "Badge not found. The id is unknown, soft-deleted, or owned by another user.",
+        "Badge not found. The id is unknown or soft-deleted.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
@@ -266,9 +268,8 @@ badges.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title, image } = c.req.valid("form");
   const db = c.get("db");
-  const userId = c.get("userId");
 
-  const existing = await findActiveBadge(db, id, userId);
+  const existing = await findActiveBadge(db, id);
   if (!existing) {
     throw notFound();
   }
@@ -297,7 +298,6 @@ badges.openapi(patchRoute, async (c) => {
   try {
     row = await updateBadge(db, {
       id,
-      userId,
       title,
       url: newKey
         ? publicBadgeImageUrl(c.env.PUBLIC_BADGE_IMAGE_BASE_URL, newKey)
@@ -347,7 +347,12 @@ const deleteRoute = createRoute({
     },
     404: {
       description:
-        "Badge not found. The id is unknown, soft-deleted, or owned by another user.",
+        "Badge not found. The id is unknown or soft-deleted.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    409: {
+      description:
+        "The badge is used in a badge setting and cannot be deleted.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
@@ -356,7 +361,17 @@ const deleteRoute = createRoute({
 badges.openapi(deleteRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await softDeleteBadge(db, { id, userId: c.get("userId") });
+  const existing = await findActiveBadge(db, id);
+  if (!existing) {
+    throw notFound();
+  }
+  if (await isBadgeUsedInBadgeSetting(db, id)) {
+    throw httpError(
+      409,
+      "Badge is used in the worksheet reward badge setting and cannot be deleted.",
+    );
+  }
+  const row = await softDeleteBadge(db, { id });
   if (!row) {
     throw notFound();
   }

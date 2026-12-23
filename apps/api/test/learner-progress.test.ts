@@ -103,7 +103,7 @@ type Badge = {
   id: string;
   title: string;
   url: string;
-  userId: string;
+  createdBy: string | null;
 };
 
 // Small 1x1 PNG file for multipart badge create requests.

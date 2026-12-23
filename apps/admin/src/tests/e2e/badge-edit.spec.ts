@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../badge-fixture'
 import type { BrowserContext, Page } from '@playwright/test'
 
 import { signUp } from '../sign-up'
@@ -307,21 +307,23 @@ test('shows Badge not found for an unknown badge', async ({
   ).toBeVisible()
 })
 
-test('shows Badge not found for a badge of another user', async ({
+test('loads the edit form for a badge of another user', async ({
   browser,
   page,
 }) => {
   const otherContext = await browser.newContext()
-  await signUp(page.context(), 'Badge Edit Owner')
-  await signUp(otherContext, 'Badge Edit Foreign')
-  const foreign = await createBadge(otherContext, 'Foreign Badge')
+  await signUp(page.context(), 'Badge Edit Viewer')
+  await signUp(otherContext, 'Badge Edit Shared')
+  const shared = await createBadge(otherContext, 'Shared Badge')
   await otherContext.close()
 
-  await page.goto(editUrl(foreign.id))
+  await page.goto(editUrl(shared.id))
+  await waitForEditForm(page)
 
   await expect(
-    page.getByRole('heading', { name: 'Badge not found' }),
+    page.getByRole('heading', { name: 'Edit badge' }),
   ).toBeVisible()
+  await expect(titleField(page)).toHaveValue('Shared Badge')
 })
 
 test('shows an error toast and returns to the list when the badge is missing on save', async ({

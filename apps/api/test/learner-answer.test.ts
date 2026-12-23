@@ -94,7 +94,7 @@ type Badge = {
   id: string;
   title: string;
   url: string;
-  userId: string;
+  createdBy: string | null;
 };
 
 type HeaderRow = {

@@ -116,7 +116,7 @@ async function createBadge(token: string, title: string) {
     env,
   );
   expect(res.status, "POST /api/v1/badges must create the badge").toBe(201);
-  return res.json<BadgeSummary & { userId: string }>();
+  return res.json<BadgeSummary & { createdBy: string | null }>();
 }
 
 // Insert one badge earning directly into the database. See issue #125

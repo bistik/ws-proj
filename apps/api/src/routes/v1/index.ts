@@ -19,6 +19,7 @@
 
 import { OpenAPIHono } from "@hono/zod-openapi";
 import badgeEarningsRoutes from "./badge-earnings";
+import badgeSettingsRoutes from "./badge-settings";
 import badgesRoutes from "./badges";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
@@ -38,6 +39,7 @@ v1Routes.use("/worksheets/*", requireSession);
 v1Routes.use("/units/*", requireSession);
 v1Routes.use("/tracks/*", requireSession);
 v1Routes.use("/badges/*", requireSession);
+v1Routes.use("/badge-settings/*", requireSession);
 v1Routes.use("/badge-earnings/*", requireSession);
 v1Routes.use("/users/*", requireSession);
 
@@ -60,6 +62,10 @@ v1Routes.route("/tracks", tracksRoutes);
 // routes, so the OpenAPI document at /api/openapi.json shows them
 // beside the units paths.
 v1Routes.route("/badges", badgesRoutes);
+
+// Shared badge setting REST endpoints. Served at
+// /api/v1/badge-settings. They are zod-openapi routes too.
+v1Routes.route("/badge-settings", badgeSettingsRoutes);
 
 // Questions REST endpoints. Served at /api/v1/worksheets/{worksheetId}/
 // questions. They are zod-openapi routes, so the OpenAPI document at

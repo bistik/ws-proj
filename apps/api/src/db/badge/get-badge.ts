@@ -1,8 +1,8 @@
 /**
- * SELECT queries for the badge table.
+ * SELECT queries for the shared badge table.
  *
- * Every query filters by owner. A badge of another user is never
- * returned. Soft-deleted rows (deleted_at is set) are never returned.
+ * Badges are shared between all admins, so no query filters by a creator.
+ * Soft-deleted rows (deleted_at is set) are never returned.
  */
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
@@ -12,19 +12,16 @@ import type { Db } from "../db";
 // One row of the badge table.
 export type BadgeRow = typeof badge.$inferSelect;
 
-// Load one active badge by id for the given owner. Return undefined
-// when it does not exist, is soft-deleted, or belongs to another user.
+// Load one active badge by id. Return undefined when it does not exist
+// or is soft-deleted.
 export async function findActiveBadge(
   db: Db,
   id: string,
-  userId: string,
 ): Promise<BadgeRow | undefined> {
   const [row] = await db
     .select()
     .from(badge)
-    .where(
-      and(eq(badge.id, id), eq(badge.userId, userId), isNull(badge.deletedAt)),
-    )
+    .where(and(eq(badge.id, id), isNull(badge.deletedAt)))
     .limit(1);
   return row;
 }
@@ -35,14 +32,13 @@ export type ListOptions = {
   order: "asc" | "desc";
 };
 
-// List one page of active badges of one user. Also count the badges
-// that pass the same filter.
+// List one page of all active shared badges. Also count the badges that
+// pass the same filter.
 export async function listActiveBadges(
   db: Db,
-  userId: string,
   options: ListOptions,
 ): Promise<{ rows: BadgeRow[]; total: number }> {
-  const active = and(eq(badge.userId, userId), isNull(badge.deletedAt));
+  const active = isNull(badge.deletedAt);
 
   // created_at has second precision. Add rowid as a tiebreaker so rows
   // created in the same second keep their insertion order.
