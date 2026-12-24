@@ -1407,3 +1407,209 @@ test('loads and updates the answer format and field size of each multi text answ
     { slotIndex: 2, answerFormat: 'number', fieldSize: 'small' },
   ])
 })
+
+// The option rows of the edit form.
+function optionRows(page: Page) {
+  return page.getByTestId('option-row')
+}
+
+// The add option button of the edit form.
+function addOptionButton(page: Page) {
+  return page.getByRole('button', { name: /add option/i })
+}
+
+// The remove button of one option row.
+function removeOptionButton(page: Page, index: number) {
+  return optionRows(page).nth(index).getByRole('button', { name: /remove/i })
+}
+
+// Fills the label of one option row.
+async function fillOption(page: Page, index: number, label: string) {
+  await optionRows(page).nth(index).getByLabel(/option label/i).fill(label)
+}
+
+test('adds an option to a single choice question and saves it', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Add Option')
+  const worksheet = await createWorksheet(context, 'Edit Add Option Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E Add Option Prompt',
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await expect(optionRows(page)).toHaveCount(2)
+  await expect(addOptionButton(page)).toBeVisible()
+  await addOptionButton(page).click()
+  await expect(optionRows(page)).toHaveCount(3)
+  await fillOption(page, 2, 'Option C')
+  await submitButton(page).click()
+
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.options).toMatchObject([
+    { label: 'Option A', position: 1, isCorrect: true },
+    { label: 'Option B', position: 2, isCorrect: false },
+    { label: 'Option C', position: 3, isCorrect: false },
+  ])
+})
+
+test('removes an option from a multiple choice question and saves it', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Remove Option')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Remove Option Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'multiple_choice',
+    promptText: 'E2E Remove Option Prompt',
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+      { label: 'Option C', position: 3, isCorrect: true },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await expect(optionRows(page)).toHaveCount(3)
+  const remove = removeOptionButton(page, 2)
+  await expect(remove).toBeVisible()
+  await remove.click()
+  await expect(optionRows(page)).toHaveCount(2)
+  await submitButton(page).click()
+
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.options).toHaveLength(2)
+  expect(body.options).toMatchObject([
+    { label: 'Option A', position: 1, isCorrect: true },
+    { label: 'Option B', position: 2, isCorrect: false },
+  ])
+})
+
+test('keeps the minimum and maximum option limits on the edit form', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Option Limits')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Option Limits Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E Option Limits Prompt',
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await expect(optionRows(page)).toHaveCount(2)
+  const removeButtons = page.getByRole('button', { name: /remove/i })
+  await expect(removeButtons.first()).toBeVisible()
+  await expect(removeButtons.first()).toBeDisabled()
+
+  for (let count = 3; count <= 20; count++) {
+    await addOptionButton(page).click()
+    await expect(optionRows(page)).toHaveCount(count)
+  }
+  await expect(addOptionButton(page)).toBeDisabled()
+})
+
+test('rejects an empty option label on a newly added option', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit New Option Empty')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit New Option Empty Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E New Option Empty Prompt',
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await expect(addOptionButton(page)).toBeVisible()
+  await addOptionButton(page).click()
+  await expect(optionRows(page)).toHaveCount(3)
+  await fillOption(page, 2, '')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/enter an option label/i)).toBeVisible()
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})
+
+test('clears the correct mark and shows an error when removing the correct option', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Remove Correct')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Remove Correct Worksheet',
+  )
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'E2E Remove Correct Prompt',
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+      { label: 'Option C', position: 3, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await expect(optionRows(page)).toHaveCount(3)
+  const remove = removeOptionButton(page, 0)
+  await expect(remove).toBeVisible()
+  await remove.click()
+  await expect(optionRows(page)).toHaveCount(2)
+  await expect(optionRows(page).nth(0).getByLabel('Correct')).not.toBeChecked()
+  await submitButton(page).click()
+
+  await expect(
+    page.getByText(/mark exactly one option as correct|exactly one/i),
+  ).toBeVisible()
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+})

@@ -206,6 +206,8 @@ describe("documentation", () => {
         "/api/v1/badge-settings",
         "/api/v1/worksheets/{worksheetId}/questions",
         "/api/v1/worksheets/{worksheetId}/questions/{id}",
+        "/api/v1/worksheets/{worksheetId}/questions/{id}/options",
+        "/api/v1/worksheets/{worksheetId}/questions/{id}/options/{optionId}",
         "/api/v1/worksheets/{worksheetId}/progress",
         "/api/v1/worksheets/{worksheetId}/questions/{questionId}/answer",
         "/api/v1/worksheets/{worksheetId}/submissions",
@@ -244,6 +246,16 @@ describe("documentation", () => {
     expect(Object.keys(item)).toEqual(["get", "patch", "delete"]);
     expect(item.get.tags).toEqual(["questions"]);
     expect(item.get.description).toContain("student view");
+
+    const options =
+      spec.paths["/api/v1/worksheets/{worksheetId}/questions/{id}/options"];
+    expect(Object.keys(options)).toEqual(["post"]);
+
+    const option =
+      spec.paths[
+        "/api/v1/worksheets/{worksheetId}/questions/{id}/options/{optionId}"
+      ];
+    expect(Object.keys(option)).toEqual(["delete"]);
   });
 
   test("GET /api/docs serves the docs page outside production", async () => {
