@@ -388,6 +388,7 @@ export const questionOption = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
   },
   (table) => [index("question_options_question_id_idx").on(table.questionId)],
 );

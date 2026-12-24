@@ -285,15 +285,28 @@ export async function listViewQuestions(
     .orderBy(asc(question.position), sql`rowid asc`);
 }
 
-// List the options of many questions for the progress view, ordered
-// by position and rowid.
+// List the active options of many questions for the progress view,
+// plus a soft-deleted option when the learner selected it. Ordered by
+// position and rowid.
 export async function listProgressOptions(
   db: Db,
   questionIds: string[],
+  selectedOptionIds: string[] = [],
 ): Promise<ProgressOptionRow[]> {
   if (questionIds.length === 0) {
     return [];
   }
+  const scope = inJsonList(questionOption.questionId, questionIds);
+  const where =
+    selectedOptionIds.length === 0
+      ? and(scope, isNull(questionOption.deletedAt))
+      : and(
+          scope,
+          or(
+            isNull(questionOption.deletedAt),
+            inJsonList(questionOption.id, selectedOptionIds),
+          ),
+        );
   return db
     .select({
       questionId: questionOption.questionId,
@@ -303,7 +316,7 @@ export async function listProgressOptions(
       isCorrect: questionOption.isCorrect,
     })
     .from(questionOption)
-    .where(inJsonList(questionOption.questionId, questionIds))
+    .where(where)
     .orderBy(asc(questionOption.position), sql`question_option.rowid asc`);
 }
 

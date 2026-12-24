@@ -89,7 +89,7 @@ export async function listActiveQuestions(
     .orderBy(asc(question.position), sql`rowid asc`);
 }
 
-// List the options of one question, ordered by position.
+// List the active options of one question, ordered by position.
 export async function listQuestionOptions(
   db: Db,
   questionId: string,
@@ -97,8 +97,31 @@ export async function listQuestionOptions(
   return db
     .select()
     .from(questionOption)
-    .where(eq(questionOption.questionId, questionId))
+    .where(
+      and(
+        eq(questionOption.questionId, questionId),
+        isNull(questionOption.deletedAt),
+      ),
+    )
     .orderBy(asc(questionOption.position), sql`rowid asc`);
+}
+
+// Return the largest active option position of one question. A
+// question without active options returns 0.
+export async function findMaxActiveOptionPosition(
+  db: Db,
+  questionId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ max: sql<number>`coalesce(max(position), 0)` })
+    .from(questionOption)
+    .where(
+      and(
+        eq(questionOption.questionId, questionId),
+        isNull(questionOption.deletedAt),
+      ),
+    );
+  return Number(row?.max ?? 0);
 }
 
 // List the answer slots of one question, ordered by slot index.

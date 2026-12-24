@@ -1,0 +1,1 @@
+ALTER TABLE `question_option` ADD `deleted_at` integer;

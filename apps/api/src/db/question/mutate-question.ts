@@ -6,15 +6,15 @@
  * soft-deleted. The routes check the worksheet owner before they call
  * these functions.
  *
- * Options have no own endpoints. They are written at question
- * creation, and their label and correct mark are updated through the
- * question update endpoint. A question row keeps its id, so submitted
- * answers still reference it after an update. Every write that
- * touches a question, its answer slots, and its options runs in one
- * D1 batch, so the rows commit together or not at all.
+ * Options are written at question creation, through the option
+ * sub-resource endpoints, and through the question update endpoint.
+ * A question row keeps its id,
+ * so submitted answers still reference it after an update. Every
+ * write that touches a question, its answer slots, and its options
+ * runs in one D1 batch, so the rows commit together or not at all.
  */
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -24,7 +24,7 @@ import {
   worksheetSubmission,
 } from "../schema";
 import { buildCompletionUpdate } from "../submission/mutate-submission";
-import type { QuestionRow } from "./get-question";
+import type { QuestionOptionRow, QuestionRow } from "./get-question";
 
 type InsertOptionInput = {
   id: string;
@@ -162,17 +162,19 @@ export type UpdateOptionInput = {
   isCorrect: boolean;
 };
 
-// Update the scalar fields of one question, the labels and expected
-// answers of its answer slots, and the labels and correct marks of its
-// options in one D1 batch. The writes commit together or not at all.
-// Returns undefined when the question row is missing or soft-deleted.
+// Update one question, its answer slots, and its options in one D1
+// batch. Removed options soft-delete in the same commit. Returns
+// undefined when the question row is missing or soft-deleted.
 export async function updateQuestionWithRelations(
   db: Db,
   input: UpdateQuestionInput,
   slots: UpdateAnswerSlotInput[],
   options: UpdateOptionInput[] = [],
+  newOptions: InsertOptionInput[] = [],
+  removedOptionIds: string[] = [],
 ): Promise<QuestionRow | undefined> {
   const questionUpdate = buildQuestionUpdate(db, input);
+  const now = new Date();
   // Drizzle types a filtered UPDATE as an Omit of the builder, so the
   // cast to the batch tuple type is required.
   const statements = [
@@ -204,9 +206,34 @@ export async function updateQuestionWithRelations(
           and(
             eq(questionOption.questionId, input.id),
             eq(questionOption.id, option.id),
+            isNull(questionOption.deletedAt),
           ),
         ),
     ),
+    ...(newOptions.length > 0
+      ? [
+          db.insert(questionOption).values(
+            newOptions.map((option) => ({
+              questionId: input.id,
+              ...option,
+            })),
+          ),
+        ]
+      : []),
+    ...(removedOptionIds.length > 0
+      ? [
+          db
+            .update(questionOption)
+            .set({ deletedAt: now })
+            .where(
+              and(
+                eq(questionOption.questionId, input.id),
+                inArray(questionOption.id, removedOptionIds),
+                isNull(questionOption.deletedAt),
+              ),
+            ),
+        ]
+      : []),
   ] as unknown as [typeof questionUpdate, ...BatchItem<"sqlite">[]];
 
   const [questionRows] = await db.batch(statements);
@@ -251,6 +278,57 @@ function buildQuestionUpdate(db: Db, input: UpdateQuestionInput) {
       ),
     )
     .returning();
+}
+
+export type InsertQuestionOptionInput = {
+  id: string;
+  questionId: string;
+  label: string;
+  position: number;
+  isCorrect: boolean;
+};
+
+// Insert one active option of an existing question.
+export async function insertQuestionOption(
+  db: Db,
+  input: InsertQuestionOptionInput,
+): Promise<QuestionOptionRow> {
+  const [row] = await db
+    .insert(questionOption)
+    .values({
+      id: input.id,
+      questionId: input.questionId,
+      label: input.label,
+      position: input.position,
+      isCorrect: input.isCorrect,
+    })
+    .returning();
+  return row;
+}
+
+export type SoftDeleteQuestionOptionInput = {
+  id: string;
+  questionId: string;
+};
+
+// Soft delete one active option of one question. The row stays in the
+// database so submission rows keep their reference.
+export async function softDeleteQuestionOption(
+  db: Db,
+  input: SoftDeleteQuestionOptionInput,
+): Promise<QuestionOptionRow | undefined> {
+  const [row] = await db
+    .update(questionOption)
+    .set({ deletedAt: new Date() })
+    .where(
+      and(
+        eq(questionOption.id, input.id),
+        eq(questionOption.questionId, input.questionId),
+        isNull(questionOption.deletedAt),
+      ),
+    )
+    .returning();
+  return row;
 }
 
 export type SoftDeleteQuestionInput = {

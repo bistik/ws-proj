@@ -158,11 +158,22 @@ export const UpdateQuestionOptionInputSchema = z.object({
   isCorrect: z.boolean(),
 });
 
+// Request body of the add option endpoint. The position is assignable
+// by the server only.
+export const AddQuestionOptionInputSchema = z
+  .object({
+    label: z.string().min(1).openapi({ example: "Option C" }),
+    isCorrect: z.boolean().openapi({ example: false }),
+  })
+  .openapi("AddQuestionOptionInput");
+
 // Request body of the update endpoint. Every field is optional. The
 // answer slots of a text question are replaceable as a whole: the body
 // must list every active slot, keyed by slot_index. The options of a
-// choice question are updatable in place: the body must list every
-// active option, keyed by id.
+// choice question are updatable in place, and newOptions and
+// removedOptionIds change the active option set in the same atomic
+// update. When options is present, it must list every active option
+// that is not removed, keyed by id.
 export const UpdateQuestionInputSchema = z
   .object({
     position: z.number().int().min(1).optional().openapi({ example: 2 }),
@@ -176,6 +187,11 @@ export const UpdateQuestionInputSchema = z
     // is a separate statement that binds 4 parameters, so the D1
     // bound-parameter limit per statement does not constrain the length.
     options: z.array(UpdateQuestionOptionInputSchema).max(20).optional(),
+    // New options inserted in the same update batch, after the active
+    // option positions.
+    newOptions: z.array(AddQuestionOptionInputSchema).max(20).optional(),
+    // Active option ids soft-deleted in the same update batch.
+    removedOptionIds: z.array(z.string().min(1)).max(20).optional(),
   })
   .openapi("UpdateQuestionInput");
 
@@ -194,6 +210,13 @@ export const QuestionIdParamsSchema = z.object({
   id: z
     .string()
     .openapi({ example: "c4d5e6f7-8a9b-4c3d-2e1f-0a9b8c7d6e5f" }),
+});
+
+// Path parameter for one question option.
+export const OptionIdParamsSchema = z.object({
+  optionId: z
+    .string()
+    .openapi({ example: "0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0" }),
 });
 
 // One option in a JSON response. isCorrect appears in the owner view
