@@ -14,16 +14,10 @@ import {
   renderPositionField,
   renderPromptField,
 } from '@/components/questions/question-fields'
-import type {
-  AnswerFormat,
-  FieldSize,
-} from '@/components/questions/question-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { StatusPage } from '@/components/ui/status-page'
-import { addQuestionOption } from '@/server/questions/add-question-option'
-import { deleteQuestionOption } from '@/server/questions/delete-question-option'
 import { getQuestion } from '@/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
@@ -197,44 +191,13 @@ function QuestionEditForm({
         const removedOptions = hasOptions
           ? initialOptions.filter((option) => !currentIds.has(option.id))
           : []
+        const existingOptions = hasOptions
+          ? value.options.filter((option) => initialIds.has(option.id))
+          : []
 
-        // New rows go through the POST endpoint first, so the PATCH
-        // body can list every active option with its server id.
-        const addedIds = new Map<string, string>()
-        for (const option of newOptions) {
-          const added = await addQuestionOption({
-            data: {
-              worksheetId,
-              questionId,
-              label: option.label.trim(),
-              isCorrect: option.isCorrect,
-            },
-          })
-          if (added.status === 'error') {
-            toast.error(added.message ?? 'Save question failed. Try again.')
-            return
-          }
-          addedIds.set(option.id, added.option.id)
-        }
-
-        // Removed rows stay active until the PATCH, so the body lists
-        // them with the correct mark cleared. The DELETE then passes
-        // the correct-option check.
-        const optionInput = hasOptions
-          ? [
-              ...value.options.map((option) => ({
-                id: addedIds.get(option.id) ?? option.id,
-                label: option.label.trim(),
-                isCorrect: option.isCorrect,
-              })),
-              ...removedOptions.map((option) => ({
-                id: option.id,
-                label: option.label,
-                isCorrect: false,
-              })),
-            ]
-          : undefined
-
+        // All option edits go in the same atomic PATCH as the question
+        // fields, so a failed save leaves the database unchanged and
+        // a retry sends the same new option rows once.
         const result = await updateQuestion({
           data: {
             worksheetId,
@@ -249,13 +212,36 @@ function QuestionEditForm({
                     slotIndex: slot.slotIndex,
                     slotLabel: slot.slotLabel.trim() || null,
                     expectedAnswer: slot.expectedAnswer.trim() || null,
-                    answerFormat: slot.answerFormat as AnswerFormat,
-                    fieldSize: slot.fieldSize as FieldSize,
+                    answerFormat: slot.answerFormat,
+                    fieldSize: slot.fieldSize,
                   })),
                 }
               : {}),
-            // A text question sends no options key at all.
-            ...(optionInput ? { options: optionInput } : {}),
+            // A text question sends no option keys at all.
+            ...(hasOptions
+              ? {
+                  options: existingOptions.map((option) => ({
+                    id: option.id,
+                    label: option.label.trim(),
+                    isCorrect: option.isCorrect,
+                  })),
+                  ...(newOptions.length > 0
+                    ? {
+                        newOptions: newOptions.map((option) => ({
+                          label: option.label.trim(),
+                          isCorrect: option.isCorrect,
+                        })),
+                      }
+                    : {}),
+                  ...(removedOptions.length > 0
+                    ? {
+                        removedOptionIds: removedOptions.map(
+                          (option) => option.id,
+                        ),
+                      }
+                    : {}),
+                }
+              : {}),
           },
         })
         if (result.status === 'error') {
@@ -263,21 +249,6 @@ function QuestionEditForm({
           // like a duplicate position. Null shows the generic wording.
           toast.error(result.message ?? 'Save question failed. Try again.')
           return
-        }
-
-        // Removed rows are soft-deleted after the PATCH.
-        for (const option of removedOptions) {
-          const deleted = await deleteQuestionOption({
-            data: {
-              worksheetId,
-              questionId,
-              optionId: option.id,
-            },
-          })
-          if (deleted.status === 'error') {
-            toast.error(deleted.message ?? 'Save question failed. Try again.')
-            return
-          }
         }
 
         toast.success('Question saved')

@@ -513,12 +513,14 @@ const patchQuestionRoute = createRoute({
     "question_id, and created_at stay unchanged. A choice question " +
     "rejects answerSlots with 400. A choice question " +
     "(single_choice, multiple_choice) also accepts options: the body " +
-    "must list every active option of the question, keyed by id. The " +
-    "update writes the label and the correct mark of the matched " +
-    "option rows. The number of options and their order stay " +
-    "unchanged: adding, removing, and reordering options is not " +
-    "supported. id, position, question_id, and created_at stay " +
-    "unchanged. A text question rejects options with 400. The " +
+    "must list every active option of the question, keyed by id, " +
+    "except the ids in removedOptionIds. The update writes the label " +
+    "and the correct mark of the matched option rows. newOptions " +
+    "inserts new options at the next positions, and removedOptionIds " +
+    "soft-deletes options in the same atomic update. Reordering is " +
+    "not supported. id, position, question_id, and created_at stay " +
+    "unchanged. A text question rejects options, newOptions, and " +
+    "removedOptionIds with 400. The " +
     "correct-mark rules are the same as in the create endpoint: " +
     "exactly one correct option on a single_choice question, at " +
     "least one on a multiple_choice question. A published worksheet " +
@@ -549,10 +551,11 @@ const patchQuestionRoute = createRoute({
         "once, an unknown slot_index, answerSlots on a choice " +
         "question, an options body that does not list every active " +
         "option of a choice question exactly once, an unknown or " +
-        "duplicate option id, an empty option label, a correct-mark " +
-        "count that does not match the question type, options on a " +
-        "text question, a position that an active question already " +
-        "uses, or the worksheet is published.",
+        "duplicate option id, an empty option label, more than 20 " +
+        "final options, a single_choice question with fewer than 2 " +
+        "final options, a correct-mark count that does not match the " +
+        "question type, options on a text question, a position that " +
+        "an active question already uses, or the worksheet is published.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -598,7 +601,13 @@ questions.openapi(patchQuestionRoute, async (c) => {
   // The answer slots are replaceable as a whole. The body must list
   // every active slot of the question exactly once, keyed by
   // slot_index. A choice question rejects answerSlots with 400.
-  const { answerSlots, options, ...scalarInput } = input;
+  const {
+    answerSlots,
+    options,
+    newOptions,
+    removedOptionIds,
+    ...scalarInput
+  } = input;
   let activeSlots: QuestionAnswerSlotRow[] = [];
   if (answerSlots !== undefined) {
     if (
@@ -627,10 +636,19 @@ questions.openapi(patchQuestionRoute, async (c) => {
     }
   }
 
-  // The options are updated in place. The body must list every active
-  // option of the question exactly once, keyed by id. A text question
-  // rejects options with 400.
-  if (options !== undefined) {
+  // Options update in place and add or remove in the same batch. The
+  // body must list every active option outside removedOptionIds once.
+  const hasOptionMutation =
+    options !== undefined ||
+    newOptions !== undefined ||
+    removedOptionIds !== undefined;
+  let optionInput:
+    | Array<{ id: string; label: string; isCorrect: boolean }>
+    | undefined;
+  let newOptionInput:
+    | Array<{ id: string; label: string; position: number; isCorrect: boolean }>
+    | undefined;
+  if (hasOptionMutation) {
     if (
       row.questionType === "short_text" ||
       row.questionType === "multi_text"
@@ -639,23 +657,62 @@ questions.openapi(patchQuestionRoute, async (c) => {
     }
     const activeOptions = await listQuestionOptions(db, id);
     const activeIds = new Set(activeOptions.map((option) => option.id));
-    const bodyIds = new Set<string>();
-    for (const option of options) {
-      if (!activeIds.has(option.id)) {
+    const removedIds = new Set<string>();
+    for (const removedId of removedOptionIds ?? []) {
+      if (!activeIds.has(removedId)) {
         throw invalidOptions("unknown option id");
       }
-      if (bodyIds.has(option.id)) {
+      if (removedIds.has(removedId)) {
         throw invalidOptions("duplicate option id");
       }
-      bodyIds.add(option.id);
+      removedIds.add(removedId);
     }
-    if (bodyIds.size !== activeIds.size) {
-      throw invalidOptions("the body must list every active option");
+    const remainingOptions = activeOptions.filter(
+      (option) => !removedIds.has(option.id),
+    );
+    let finalCorrectMarks: boolean[];
+    if (options !== undefined) {
+      const remainingIds = new Set(
+        remainingOptions.map((option) => option.id),
+      );
+      const bodyIds = new Set<string>();
+      for (const option of options) {
+        if (!remainingIds.has(option.id)) {
+          throw invalidOptions("unknown option id");
+        }
+        if (bodyIds.has(option.id)) {
+          throw invalidOptions("duplicate option id");
+        }
+        bodyIds.add(option.id);
+      }
+      if (bodyIds.size !== remainingIds.size) {
+        throw invalidOptions("the body must list every active option");
+      }
+      optionInput = options.map((option) => ({
+        id: option.id,
+        label: option.label,
+        isCorrect: option.isCorrect,
+      }));
+      finalCorrectMarks = options.map((option) => option.isCorrect);
+    } else {
+      finalCorrectMarks = remainingOptions.map((option) => option.isCorrect);
     }
-    // The same rules as the create endpoint: a single_choice question
-    // requires exactly one correct option, a multiple_choice question
-    // requires at least one.
-    const correctCount = options.filter((option) => option.isCorrect).length;
+    finalCorrectMarks.push(
+      ...(newOptions ?? []).map((option) => option.isCorrect),
+    );
+
+    const finalCount =
+      remainingOptions.length + (newOptions?.length ?? 0);
+    if (finalCount > MAX_OPTIONS_PER_QUESTION) {
+      throw tooManyOptions();
+    }
+    if (
+      row.questionType === "single_choice" &&
+      finalCount < MIN_SINGLE_CHOICE_OPTIONS
+    ) {
+      throw tooFewOptions();
+    }
+    const correctCount = finalCorrectMarks.filter(Boolean).length;
     if (row.questionType === "single_choice" && correctCount !== 1) {
       throw invalidCorrectOptions(
         "single_choice questions require exactly one correct option.",
@@ -665,6 +722,15 @@ questions.openapi(patchQuestionRoute, async (c) => {
       throw invalidCorrectOptions(
         "multiple_choice questions require at least one correct option.",
       );
+    }
+    if (newOptions && newOptions.length > 0) {
+      const maxPosition = await findMaxActiveOptionPosition(db, id);
+      newOptionInput = newOptions.map((option, index) => ({
+        id: crypto.randomUUID(),
+        label: option.label,
+        position: maxPosition + index + 1,
+        isCorrect: option.isCorrect,
+      }));
     }
   }
 
@@ -691,17 +757,9 @@ questions.openapi(patchQuestionRoute, async (c) => {
             activeSlotsByIndex.get(slot.slotIndex)?.fieldSize ??
             "medium",
         }));
-  const optionInput =
-    options === undefined
-      ? undefined
-      : options.map((option) => ({
-          id: option.id,
-          label: option.label,
-          isCorrect: option.isCorrect,
-        }));
   let updated: QuestionRow | undefined;
   try {
-    if (slotInput === undefined && optionInput === undefined) {
+    if (slotInput === undefined && !hasOptionMutation) {
       updated = await updateQuestion(db, { id, worksheetId, ...scalarInput });
     } else {
       updated = await updateQuestionWithRelations(
@@ -709,6 +767,8 @@ questions.openapi(patchQuestionRoute, async (c) => {
         { id, worksheetId, ...scalarInput },
         slotInput ?? [],
         optionInput ?? [],
+        newOptionInput ?? [],
+        removedOptionIds ?? [],
       );
     }
   } catch (error) {
@@ -794,7 +854,8 @@ const addQuestionOptionRoute = createRoute({
   description:
     "Only the worksheet owner may add options. The option gets the " +
     "next position, max(position) + 1. A question holds at most 20 " +
-    "active options. Text questions reject options with 400. A " +
+    "active options. A single_choice question keeps exactly one " +
+    "correct option. Text questions reject options with 400. A " +
     "published worksheet rejects the add with 400. The response is " +
     "the option in the owner view.",
   security,
@@ -815,7 +876,8 @@ const addQuestionOptionRoute = createRoute({
     400: {
       description:
         "The body fails validation: an empty label, a text question, " +
-        "more than 20 options, or the worksheet is published.",
+        "more than 20 options, a single_choice correct-mark count " +
+        "other than one, or the worksheet is published.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
@@ -868,6 +930,20 @@ questions.openapi(addQuestionOptionRoute, async (c) => {
   const options = await listQuestionOptions(db, id);
   if (options.length >= MAX_OPTIONS_PER_QUESTION) {
     throw tooManyOptions();
+  }
+
+  const correctCount =
+    options.filter((option) => option.isCorrect).length +
+    (input.isCorrect ? 1 : 0);
+  if (row.questionType === "single_choice" && correctCount !== 1) {
+    throw invalidCorrectOptions(
+      "single_choice questions require exactly one correct option.",
+    );
+  }
+  if (row.questionType === "multiple_choice" && correctCount < 1) {
+    throw invalidCorrectOptions(
+      "multiple_choice questions require at least one correct option.",
+    );
   }
 
   const position = (await findMaxActiveOptionPosition(db, id)) + 1;

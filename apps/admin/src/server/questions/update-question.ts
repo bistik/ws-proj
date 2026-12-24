@@ -26,18 +26,22 @@ export type UpdateQuestionSlotInput = {
 }
 
 // One option the edit form sends. The id keys the row to the option
-// the API updates in place. The label and the correct mark change,
-// the order and the count stay unchanged.
+// the API updates in place.
 export type UpdateQuestionOptionInput = {
   id: string
   label: string
   isCorrect: boolean
 }
 
+// One new option. The API assigns the id and the next position.
+export type NewQuestionOptionInput = {
+  label: string
+  isCorrect: boolean
+}
+
 // The fields the edit form sends: the scalar fields, plus the label
-// and the expected answer of every answer slot of a text question,
-// plus the label and the correct mark of every option of a choice
-// question.
+// and expected answer of every active slot, plus option updates,
+// additions, and removals for a choice question.
 export type UpdateQuestionInput = {
   worksheetId: string
   questionId: string
@@ -45,6 +49,8 @@ export type UpdateQuestionInput = {
   promptText: string
   answerSlots?: UpdateQuestionSlotInput[]
   options?: UpdateQuestionOptionInput[]
+  newOptions?: NewQuestionOptionInput[]
+  removedOptionIds?: string[]
 }
 
 // The outcome of one update attempt. On failure, message holds the
@@ -76,6 +82,10 @@ export const updateQuestion = createServerFn({ method: 'POST' })
             promptText: data.promptText,
             ...(data.answerSlots ? { answerSlots: data.answerSlots } : {}),
             ...(data.options ? { options: data.options } : {}),
+            ...(data.newOptions ? { newOptions: data.newOptions } : {}),
+            ...(data.removedOptionIds
+              ? { removedOptionIds: data.removedOptionIds }
+              : {}),
           }),
         },
       )

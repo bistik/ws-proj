@@ -1469,6 +1469,64 @@ test('adds an option to a single choice question and saves it', async ({
   ])
 })
 
+test('retries an option add after a position error without duplicate options', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Edit Add Option Retry')
+  const worksheet = await createWorksheet(
+    context,
+    'Edit Add Option Retry Worksheet',
+  )
+  await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'short_text',
+    promptText: 'E2E Retry Blocker',
+    answerSlots: [{ slotIndex: 1 }],
+  })
+  const question = await createQuestion(context, worksheet.id, {
+    position: 2,
+    questionType: 'single_choice',
+    promptText: 'E2E Add Option Retry Prompt',
+    options: [
+      { label: 'Option A', position: 1, isCorrect: true },
+      { label: 'Option B', position: 2, isCorrect: false },
+    ],
+  })
+
+  await page.goto(editUrl(worksheet.id, question.id))
+  await waitForHydration(page)
+  await addOptionButton(page).click()
+  await fillOption(page, 2, 'Option C')
+  await positionField(page).fill('1')
+  await submitButton(page).click()
+
+  await expect(page.getByText(/position already in use/i)).toBeVisible()
+  await expect(page).toHaveURL(editUrl(worksheet.id, question.id))
+
+  const questionUrlPath = `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}`
+  let res = await context.request.get(questionUrlPath, {
+    headers: { Origin: ADMIN_URL },
+  })
+  expect((await res.json()).options).toHaveLength(2)
+
+  await positionField(page).fill('2')
+  await submitButton(page).click()
+  await expect(toasterList(page).getByText(/saved|updated/i)).toBeVisible()
+  await expect(page).toHaveURL(questionUrl(worksheet.id, question.id))
+
+  res = await context.request.get(questionUrlPath, {
+    headers: { Origin: ADMIN_URL },
+  })
+  const body = await res.json()
+  expect(body.options).toHaveLength(3)
+  expect(body.options).toMatchObject([
+    { label: 'Option A', position: 1, isCorrect: true },
+    { label: 'Option B', position: 2, isCorrect: false },
+    { label: 'Option C', position: 3, isCorrect: false },
+  ])
+})
+
 test('removes an option from a multiple choice question and saves it', async ({
   context,
   page,

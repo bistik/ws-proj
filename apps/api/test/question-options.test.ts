@@ -521,6 +521,253 @@ describe("question option endpoints", () => {
     );
   });
 
+  test("rejects a second correct option on a single choice question", async () => {
+    const owner = await signUp();
+    const worksheet = await createWorksheet(
+      owner.token,
+      "Single correct worksheet",
+    );
+    const question = await createChoiceQuestion(
+      owner.token,
+      worksheet.id,
+      "single_choice",
+    );
+
+    const res = await addOption(owner.token, worksheet.id, question.id, {
+      label: "Option C",
+      isCorrect: true,
+    });
+
+    expect(res.status).toBe(400);
+    expect((await res.json<{ error: string }>()).error).toMatch(
+      /exactly one correct option/i,
+    );
+    const view = await getQuestion(owner.token, worksheet.id, question.id);
+    expect(view.options).toHaveLength(2);
+    expect(view.options.filter((option) => option.isCorrect)).toHaveLength(1);
+  });
+
+  test("adds and removes options in one atomic PATCH", async () => {
+    const owner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Atomic PATCH");
+    const question = await createChoiceQuestion(
+      owner.token,
+      worksheet.id,
+      "single_choice",
+    );
+    const [first, second] = question.options;
+
+    // A duplicate position fails the whole PATCH, so the new option
+    // must not exist after the failed request.
+    const blockerRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions`,
+        "POST",
+        owner.token,
+        {
+          position: 2,
+          questionType: "short_text",
+          promptText: "Blocker",
+          answerSlots: [{ slotIndex: 1 }],
+        },
+      ),
+      undefined,
+      env,
+    );
+    expect(blockerRes.status).toBe(201);
+
+    const failedRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        owner.token,
+        {
+          position: 2,
+          promptText: "Pick an option",
+          options: [
+            {
+              id: first.id,
+              label: first.label,
+              isCorrect: true,
+            },
+          ],
+          newOptions: [{ label: "Option C", isCorrect: false }],
+          removedOptionIds: [second.id],
+        },
+      ),
+      undefined,
+      env,
+    );
+    expect(failedRes.status).toBe(400);
+    expect((await failedRes.json<{ error: string }>()).error).toMatch(
+      /position already in use/i,
+    );
+
+    let view = await getQuestion(owner.token, worksheet.id, question.id);
+    expect(view.options.map((option) => option.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+
+    // The retry with a free position commits the add and remove together.
+    const retryRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}`,
+        "PATCH",
+        owner.token,
+        {
+          position: 3,
+          promptText: "Pick an option",
+          options: [
+            {
+              id: first.id,
+              label: first.label,
+              isCorrect: true,
+            },
+          ],
+          newOptions: [{ label: "Option C", isCorrect: false }],
+          removedOptionIds: [second.id],
+        },
+      ),
+      undefined,
+      env,
+    );
+    expect(retryRes.status).toBe(200);
+    view = await getQuestion(owner.token, worksheet.id, question.id);
+    expect(view.options).toMatchObject([
+      { id: first.id, label: first.label, isCorrect: true },
+      { label: "Option C", isCorrect: false },
+    ]);
+    const deletedRow = await env.DB.prepare(
+      "SELECT deleted_at FROM question_option WHERE id = ?",
+    )
+      .bind(second.id)
+      .first<{ deleted_at: number | null }>();
+    expect(deletedRow?.deleted_at).not.toBeNull();
+  });
+
+  test("hides a deleted option from the learner progress view", async () => {
+    const owner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "Progress delete");
+    const question = await createChoiceQuestion(
+      owner.token,
+      worksheet.id,
+      "multiple_choice",
+      [
+        { label: "Option A", position: 1, isCorrect: true },
+        { label: "Option B", position: 2, isCorrect: false },
+        { label: "Option C", position: 3, isCorrect: true },
+      ],
+    );
+    const removed = question.options[2];
+
+    const deleteRes = await deleteOption(
+      owner.token,
+      worksheet.id,
+      question.id,
+      removed.id,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const progressRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/progress`,
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(progressRes.status).toBe(200);
+    const progress = await progressRes.json<{
+      questions: Array<{
+        id: string;
+        options: Array<{ id: string; label: string }>;
+      }>;
+    }>();
+    const row = progress.questions.find((item) => item.id === question.id);
+    expect(row?.options.map((option) => option.id)).toEqual(
+      question.options.slice(0, 2).map((option) => option.id),
+    );
+  });
+
+  test("keeps a deleted option in the progress view only when selected", async () => {
+    const owner = await signUp();
+    const worksheet = await createWorksheet(
+      owner.token,
+      "Progress selected delete",
+    );
+    const question = await createChoiceQuestion(
+      owner.token,
+      worksheet.id,
+      "multiple_choice",
+      [
+        { label: "Option A", position: 1, isCorrect: true },
+        { label: "Option B", position: 2, isCorrect: false },
+        { label: "Option C", position: 3, isCorrect: true },
+      ],
+    );
+    const removed = question.options[2];
+
+    const startRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/submissions`,
+        "POST",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect([200, 201]).toContain(startRes.status);
+
+    const answerRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}/answer`,
+        "POST",
+        owner.token,
+        { optionIds: [removed.id] },
+      ),
+      undefined,
+      env,
+    );
+    expect(answerRes.status).toBe(201);
+
+    const deleteRes = await deleteOption(
+      owner.token,
+      worksheet.id,
+      question.id,
+      removed.id,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    // The owner is the learner, so the selected deleted option stays
+    // visible in the review view.
+    const progressRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/progress`,
+        "GET",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(progressRes.status).toBe(200);
+    const progress = await progressRes.json<{
+      questions: Array<{
+        id: string;
+        options: Array<{ id: string; label: string }>;
+        answer: { selectedOptionIds: string[] } | null;
+      }>;
+    }>();
+    const row = progress.questions.find((item) => item.id === question.id);
+    expect(row?.options.map((option) => option.id)).toEqual([
+      question.options[0].id,
+      question.options[1].id,
+      removed.id,
+    ]);
+    expect(row?.answer?.selectedOptionIds).toEqual([removed.id]);
+  });
+
   test("rejects option mutations from a user who does not own the worksheet", async () => {
     const alice = await signUp();
     const bob = await signUp();

@@ -6,15 +6,15 @@
  * soft-deleted. The routes check the worksheet owner before they call
  * these functions.
  *
- * Options are written at question creation, added and soft-deleted
- * through the option sub-resource endpoints, and updated in place
- * through the question update endpoint. A question row keeps its id,
+ * Options are written at question creation, through the option
+ * sub-resource endpoints, and through the question update endpoint.
+ * A question row keeps its id,
  * so submitted answers still reference it after an update. Every
  * write that touches a question, its answer slots, and its options
  * runs in one D1 batch, so the rows commit together or not at all.
  */
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -162,17 +162,19 @@ export type UpdateOptionInput = {
   isCorrect: boolean;
 };
 
-// Update the scalar fields of one question, the labels and expected
-// answers of its answer slots, and the labels and correct marks of its
-// options in one D1 batch. The writes commit together or not at all.
-// Returns undefined when the question row is missing or soft-deleted.
+// Update one question, its answer slots, and its options in one D1
+// batch. Removed options soft-delete in the same commit. Returns
+// undefined when the question row is missing or soft-deleted.
 export async function updateQuestionWithRelations(
   db: Db,
   input: UpdateQuestionInput,
   slots: UpdateAnswerSlotInput[],
   options: UpdateOptionInput[] = [],
+  newOptions: InsertOptionInput[] = [],
+  removedOptionIds: string[] = [],
 ): Promise<QuestionRow | undefined> {
   const questionUpdate = buildQuestionUpdate(db, input);
+  const now = new Date();
   // Drizzle types a filtered UPDATE as an Omit of the builder, so the
   // cast to the batch tuple type is required.
   const statements = [
@@ -208,6 +210,30 @@ export async function updateQuestionWithRelations(
           ),
         ),
     ),
+    ...(newOptions.length > 0
+      ? [
+          db.insert(questionOption).values(
+            newOptions.map((option) => ({
+              questionId: input.id,
+              ...option,
+            })),
+          ),
+        ]
+      : []),
+    ...(removedOptionIds.length > 0
+      ? [
+          db
+            .update(questionOption)
+            .set({ deletedAt: now })
+            .where(
+              and(
+                eq(questionOption.questionId, input.id),
+                inArray(questionOption.id, removedOptionIds),
+                isNull(questionOption.deletedAt),
+              ),
+            ),
+        ]
+      : []),
   ] as unknown as [typeof questionUpdate, ...BatchItem<"sqlite">[]];
 
   const [questionRows] = await db.batch(statements);

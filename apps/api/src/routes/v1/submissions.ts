@@ -208,13 +208,19 @@ async function loadProgressView(
 
   // The options and slots are read once for every returned question.
   const allQuestionIds = questionRows.map((row) => row.id);
-  const [allOptionRows, allSlotRows, selectedOptionRows, answerRows] =
-    await Promise.all([
-      listProgressOptions(db, allQuestionIds),
-      listProgressSlots(db, allQuestionIds),
-      listSubmissionOptionRows(db, submissionIds),
-      listSubmissionAnswerRows(db, submissionIds),
-    ]);
+  const [allSlotRows, selectedOptionRows, answerRows] = await Promise.all([
+    listProgressSlots(db, allQuestionIds),
+    listSubmissionOptionRows(db, submissionIds),
+    listSubmissionAnswerRows(db, submissionIds),
+  ]);
+  const selectedOptionIds = selectedOptionRows.map(
+    (row) => row.questionOptionId,
+  );
+  const allOptionRows = await listProgressOptions(
+    db,
+    allQuestionIds,
+    selectedOptionIds,
+  );
 
   const optionsByQuestion = groupBy(allOptionRows, (row) => row.questionId);
   const slotsByQuestion = groupBy(allSlotRows, (row) => row.questionId);

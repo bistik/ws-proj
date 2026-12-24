@@ -158,11 +158,22 @@ export const UpdateQuestionOptionInputSchema = z.object({
   isCorrect: z.boolean(),
 });
 
+// Request body of the add option endpoint. The position is assignable
+// by the server only.
+export const AddQuestionOptionInputSchema = z
+  .object({
+    label: z.string().min(1).openapi({ example: "Option C" }),
+    isCorrect: z.boolean().openapi({ example: false }),
+  })
+  .openapi("AddQuestionOptionInput");
+
 // Request body of the update endpoint. Every field is optional. The
 // answer slots of a text question are replaceable as a whole: the body
 // must list every active slot, keyed by slot_index. The options of a
-// choice question are updatable in place: the body must list every
-// active option, keyed by id.
+// choice question are updatable in place, and newOptions and
+// removedOptionIds change the active option set in the same atomic
+// update. When options is present, it must list every active option
+// that is not removed, keyed by id.
 export const UpdateQuestionInputSchema = z
   .object({
     position: z.number().int().min(1).optional().openapi({ example: 2 }),
@@ -176,20 +187,16 @@ export const UpdateQuestionInputSchema = z
     // is a separate statement that binds 4 parameters, so the D1
     // bound-parameter limit per statement does not constrain the length.
     options: z.array(UpdateQuestionOptionInputSchema).max(20).optional(),
+    // New options inserted in the same update batch, after the active
+    // option positions.
+    newOptions: z.array(AddQuestionOptionInputSchema).max(20).optional(),
+    // Active option ids soft-deleted in the same update batch.
+    removedOptionIds: z.array(z.string().min(1)).max(20).optional(),
   })
   .openapi("UpdateQuestionInput");
 
 // Type of one parsed update request body.
 export type UpdateQuestionInput = z.infer<typeof UpdateQuestionInputSchema>;
-
-// Request body of the add option endpoint. The position is assignable
-// by the server only.
-export const AddQuestionOptionInputSchema = z
-  .object({
-    label: z.string().min(1).openapi({ example: "Option C" }),
-    isCorrect: z.boolean().openapi({ example: false }),
-  })
-  .openapi("AddQuestionOptionInput");
 
 // Path parameter for the worksheet of a question.
 export const WorksheetIdParamsSchema = z.object({
