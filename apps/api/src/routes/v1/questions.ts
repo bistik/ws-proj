@@ -8,6 +8,8 @@
  *   GET    /worksheets/{worksheetId}/questions/{id}
  *   PATCH  /worksheets/{worksheetId}/questions/{id}
  *   DELETE /worksheets/{worksheetId}/questions/{id}
+ *   POST   /worksheets/{worksheetId}/questions/{id}/options
+ *   DELETE /worksheets/{worksheetId}/questions/{id}/options/{optionId}
  *
  * Every route requires a Better Auth session. Send the session cookie or
  * an Authorization bearer token. The session middleware of
@@ -35,6 +37,7 @@ import {
 import {
   countActiveQuestions,
   findActiveQuestion,
+  findMaxActiveOptionPosition,
   findMaxActivePosition,
   listActiveQuestions,
   listQuestionAnswerSlots,
@@ -46,15 +49,20 @@ import {
 import { httpError } from "../../http-error";
 import {
   insertQuestion,
+  insertQuestionOption,
   softDeleteQuestion,
+  softDeleteQuestionOption,
   updateQuestion,
   updateQuestionWithRelations,
   type InsertQuestionInput,
 } from "../../db/question/mutate-question";
 import {
+  AddQuestionOptionInputSchema,
   CreateQuestionInputSchema,
+  OptionIdParamsSchema,
   QuestionIdParamsSchema,
   QuestionListSchema,
+  QuestionOptionSchema,
   QuestionSchema,
   type QuestionJson,
   type QuestionType,
@@ -67,6 +75,10 @@ import type { Env } from "./session";
 // The maximum number of active questions per worksheet. The number may
 // change later.
 const MAX_QUESTIONS_PER_WORKSHEET = 50;
+
+// Same option limits as the create endpoint and the new question page.
+const MAX_OPTIONS_PER_QUESTION = 20;
+const MIN_SINGLE_CHOICE_OPTIONS = 2;
 
 const questions = new OpenAPIHono<Env>();
 
@@ -86,6 +98,35 @@ const worksheetNotFound = () => httpError(404, "Worksheet not found");
 // Throw 404. Used when a question is missing, soft-deleted, or outside
 // the given worksheet.
 const questionNotFound = () => httpError(404, "Question not found");
+
+// Throw 404. Used when an option is missing or soft-deleted on the
+// given question.
+const optionNotFound = () => httpError(404, "Option not found");
+
+// Throw 400. Used when an add request would exceed the option cap.
+const tooManyOptions = () =>
+  httpError(
+    400,
+    `A question can hold at most ${MAX_OPTIONS_PER_QUESTION} options`,
+  );
+
+// Throw 400. Used when a single choice question would hold fewer than
+// two active options.
+const tooFewOptions = () =>
+  httpError(
+    400,
+    `A single_choice question requires at least ${MIN_SINGLE_CHOICE_OPTIONS} options`,
+  );
+
+// Convert one option row to JSON for the owner view.
+function toOptionJson(option: QuestionOptionRow) {
+  return {
+    id: option.id,
+    label: option.label,
+    position: option.position,
+    isCorrect: option.isCorrect,
+  };
+}
 
 // Which fields a response contains. The owner view contains the
 // answers. The student view hides them.
@@ -740,6 +781,216 @@ questions.openapi(deleteQuestionRoute, async (c) => {
   const row = await softDeleteQuestion(db, { id, worksheetId });
   if (!row) {
     throw questionNotFound();
+  }
+
+  return c.body(null, 204);
+});
+
+const addQuestionOptionRoute = createRoute({
+  method: "post",
+  path: "/worksheets/{worksheetId}/questions/{id}/options",
+  tags: ["questions"],
+  summary: "Add one option to a choice question of an owned worksheet",
+  description:
+    "Only the worksheet owner may add options. The option gets the " +
+    "next position, max(position) + 1. A question holds at most 20 " +
+    "active options. Text questions reject options with 400. A " +
+    "published worksheet rejects the add with 400. The response is " +
+    "the option in the owner view.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: AddQuestionOptionInputSchema },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "The option was created.",
+      content: { "application/json": { schema: QuestionOptionSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation: an empty label, a text question, " +
+        "more than 20 options, or the worksheet is published.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(addQuestionOptionRoute, async (c) => {
+  const input = c.req.valid("json");
+  const { worksheetId, id } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  // Only the owner may add options. The worksheet must be active.
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    c.get("userId"),
+  );
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  // The publish flag locks the question set.
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
+  }
+
+  const row = await findActiveQuestion(db, worksheetId, id);
+  if (!row) {
+    throw questionNotFound();
+  }
+
+  if (
+    row.questionType === "short_text" ||
+    row.questionType === "multi_text"
+  ) {
+    throw optionsNotAllowed();
+  }
+
+  const options = await listQuestionOptions(db, id);
+  if (options.length >= MAX_OPTIONS_PER_QUESTION) {
+    throw tooManyOptions();
+  }
+
+  const position = (await findMaxActiveOptionPosition(db, id)) + 1;
+  const option = await insertQuestionOption(db, {
+    id: crypto.randomUUID(),
+    questionId: id,
+    label: input.label,
+    position,
+    isCorrect: input.isCorrect,
+  });
+
+  return c.json(toOptionJson(option), 201);
+});
+
+const deleteQuestionOptionRoute = createRoute({
+  method: "delete",
+  path: "/worksheets/{worksheetId}/questions/{id}/options/{optionId}",
+  tags: ["questions"],
+  summary: "Soft delete one option of a choice question of an owned worksheet",
+  description:
+    "Only the worksheet owner may delete options. Sets deleted_at and " +
+    "keeps the row, so past submissions keep their reference. The " +
+    "option disappears from the active option list and the question " +
+    "response. A single_choice question keeps at least 2 active " +
+    "options. The delete rejects with 400 when it would leave a " +
+    "choice question without a correct option. Text questions reject " +
+    "option deletes with 400. A published worksheet rejects the " +
+    "delete with 400.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape).extend(
+      OptionIdParamsSchema.shape,
+    ),
+  },
+  responses: {
+    204: { description: "The option was deleted. The body is empty." },
+    400: {
+      description:
+        "The option is the only correct option, the last option above " +
+        "the single_choice minimum, the question is a text question, " +
+        "or the worksheet is published.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet. Option " +
+        "not found. The option is unknown, soft-deleted, or outside the " +
+        "given question.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(deleteQuestionOptionRoute, async (c) => {
+  const { worksheetId, id, optionId } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  // Only the owner may delete options. The worksheet must be active.
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    c.get("userId"),
+  );
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  // The publish flag locks the question set.
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
+  }
+
+  const row = await findActiveQuestion(db, worksheetId, id);
+  if (!row) {
+    throw questionNotFound();
+  }
+
+  if (
+    row.questionType === "short_text" ||
+    row.questionType === "multi_text"
+  ) {
+    throw optionsNotAllowed();
+  }
+
+  const options = await listQuestionOptions(db, id);
+  const target = options.find((option) => option.id === optionId);
+  if (!target) {
+    throw optionNotFound();
+  }
+
+  if (
+    row.questionType === "single_choice" &&
+    options.length <= MIN_SINGLE_CHOICE_OPTIONS
+  ) {
+    throw tooFewOptions();
+  }
+
+  // The delete must keep the correct-option rule: exactly one correct
+  // option for single_choice, at least one for multiple_choice.
+  if (target.isCorrect) {
+    const correctCount = options.filter((option) => option.isCorrect).length;
+    if (correctCount <= 1) {
+      throw invalidCorrectOptions(
+        row.questionType === "single_choice"
+          ? "single_choice questions require exactly one correct option."
+          : "multiple_choice questions require at least one correct option.",
+      );
+    }
+  }
+
+  const deleted = await softDeleteQuestionOption(db, {
+    id: optionId,
+    questionId: id,
+  });
+  if (!deleted) {
+    throw optionNotFound();
   }
 
   return c.body(null, 204);

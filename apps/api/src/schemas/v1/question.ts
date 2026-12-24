@@ -182,6 +182,15 @@ export const UpdateQuestionInputSchema = z
 // Type of one parsed update request body.
 export type UpdateQuestionInput = z.infer<typeof UpdateQuestionInputSchema>;
 
+// Request body of the add option endpoint. The position is assignable
+// by the server only.
+export const AddQuestionOptionInputSchema = z
+  .object({
+    label: z.string().min(1).openapi({ example: "Option C" }),
+    isCorrect: z.boolean().openapi({ example: false }),
+  })
+  .openapi("AddQuestionOptionInput");
+
 // Path parameter for the worksheet of a question.
 export const WorksheetIdParamsSchema = z.object({
   worksheetId: z
@@ -194,6 +203,13 @@ export const QuestionIdParamsSchema = z.object({
   id: z
     .string()
     .openapi({ example: "c4d5e6f7-8a9b-4c3d-2e1f-0a9b8c7d6e5f" }),
+});
+
+// Path parameter for one question option.
+export const OptionIdParamsSchema = z.object({
+  optionId: z
+    .string()
+    .openapi({ example: "0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0" }),
 });
 
 // One option in a JSON response. isCorrect appears in the owner view

@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { StatusPage } from '@/components/ui/status-page'
+import { addQuestionOption } from '@/server/questions/add-question-option'
+import { deleteQuestionOption } from '@/server/questions/delete-question-option'
 import { getQuestion } from '@/server/questions/get-question'
 import type {
   QuestionAnswerSlot,
@@ -131,9 +133,13 @@ function sortedOptions(options: QuestionOption[]) {
   return [...options].sort((a, b) => a.position - b.position)
 }
 
-// The edit form of a question. The API updates the scalar fields,
-// the answer slots, and the options. The slot and option counts stay
-// unchanged, so the form renders the rows as fixed.
+// Same option limits as the new question page.
+const MIN_OPTIONS = 2
+const MAX_OPTIONS = 20
+
+// The edit form of a question. The API updates the scalar fields, the
+// answer slots, and the options. Choice options can be added and
+// removed through the option sub-resource endpoints.
 function QuestionEditForm({
   worksheetId,
   questionId,
@@ -151,14 +157,16 @@ function QuestionEditForm({
     question.questionType === 'short_text' ||
     question.questionType === 'multi_text'
 
-  // A choice question edits its options in place: the body must list
-  // every active option keyed by id. The count and the order stay
-  // unchanged, so the rows are fixed. A single choice question uses
-  // one radio group, a multiple choice question uses per-row
-  // checkboxes.
+  // A choice question edits its options in place. A single choice
+  // question uses one radio group, a multiple choice question uses
+  // per-row checkboxes.
   const hasOptions =
     question.questionType === 'single_choice' ||
     question.questionType === 'multiple_choice'
+
+  // The options loaded from the API. A new row has a temporary id
+  // until the POST endpoint assigns the server id.
+  const initialOptions = hasOptions ? sortedOptions(question.options) : []
 
   const form = useForm({
     defaultValues: {
@@ -173,16 +181,60 @@ function QuestionEditForm({
             fieldSize: slot.fieldSize,
           }))
         : [],
-      options: hasOptions
-        ? sortedOptions(question.options).map((option) => ({
-            id: option.id,
-            label: option.label,
-            isCorrect: option.isCorrect ?? false,
-          }))
-        : [],
+      options: initialOptions.map((option) => ({
+        id: option.id,
+        label: option.label,
+        isCorrect: option.isCorrect ?? false,
+      })),
     },
     onSubmit: async ({ value }) => {
       try {
+        const initialIds = new Set(initialOptions.map((option) => option.id))
+        const currentIds = new Set(value.options.map((option) => option.id))
+        const newOptions = hasOptions
+          ? value.options.filter((option) => !initialIds.has(option.id))
+          : []
+        const removedOptions = hasOptions
+          ? initialOptions.filter((option) => !currentIds.has(option.id))
+          : []
+
+        // New rows go through the POST endpoint first, so the PATCH
+        // body can list every active option with its server id.
+        const addedIds = new Map<string, string>()
+        for (const option of newOptions) {
+          const added = await addQuestionOption({
+            data: {
+              worksheetId,
+              questionId,
+              label: option.label.trim(),
+              isCorrect: option.isCorrect,
+            },
+          })
+          if (added.status === 'error') {
+            toast.error(added.message ?? 'Save question failed. Try again.')
+            return
+          }
+          addedIds.set(option.id, added.option.id)
+        }
+
+        // Removed rows stay active until the PATCH, so the body lists
+        // them with the correct mark cleared. The DELETE then passes
+        // the correct-option check.
+        const optionInput = hasOptions
+          ? [
+              ...value.options.map((option) => ({
+                id: addedIds.get(option.id) ?? option.id,
+                label: option.label.trim(),
+                isCorrect: option.isCorrect,
+              })),
+              ...removedOptions.map((option) => ({
+                id: option.id,
+                label: option.label,
+                isCorrect: false,
+              })),
+            ]
+          : undefined
+
         const result = await updateQuestion({
           data: {
             worksheetId,
@@ -202,17 +254,8 @@ function QuestionEditForm({
                   })),
                 }
               : {}),
-            // The submit mapping sends the option id the API keys the
-            // row on. A text question sends no options key at all.
-            ...(hasOptions
-              ? {
-                  options: value.options.map((option) => ({
-                    id: option.id,
-                    label: option.label.trim(),
-                    isCorrect: option.isCorrect,
-                  })),
-                }
-              : {}),
+            // A text question sends no options key at all.
+            ...(optionInput ? { options: optionInput } : {}),
           },
         })
         if (result.status === 'error') {
@@ -221,6 +264,22 @@ function QuestionEditForm({
           toast.error(result.message ?? 'Save question failed. Try again.')
           return
         }
+
+        // Removed rows are soft-deleted after the PATCH.
+        for (const option of removedOptions) {
+          const deleted = await deleteQuestionOption({
+            data: {
+              worksheetId,
+              questionId,
+              optionId: option.id,
+            },
+          })
+          if (deleted.status === 'error') {
+            toast.error(deleted.message ?? 'Save question failed. Try again.')
+            return
+          }
+        }
+
         toast.success('Question saved')
         // Waits for the navigation, so isSubmitting stays on until
         // the target page is live. No second update slips in.
@@ -336,9 +395,9 @@ function QuestionEditForm({
             const options = optionsField.state.value
             return (
               <div className="grid gap-2">
-                {/* The rows are fixed: the API updates the option rows
-                in place and does not add, remove, or reorder them, so
-                the key is the option id. */}
+                {/* The key is the stable option id, not the index. A
+                remove of a row before the last would otherwise leave
+                the DOM rows out of sync with the form state. */}
                 {options.map((option, index) => (
                   <div
                     key={option.id}
@@ -453,12 +512,20 @@ function QuestionEditForm({
                       </form.Field>
                       <Label htmlFor={`option-${index}-correct`}>Correct</Label>
                     </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={options.length <= MIN_OPTIONS}
+                      onClick={() => optionsField.removeValue(index)}
+                    >
+                      Remove
+                    </Button>
                   </div>
                 ))}
                 {/* One message for the whole radio group. A radio write
                 sets or clears the error on every row, so the first row
-                holds the group error. The edit rows are fixed, so that
-                row always exists. */}
+                holds the group error. The form keeps at least two
+                options, so that row always exists. */}
                 <form.Subscribe
                   selector={(state) =>
                     state.fieldMeta['options[0].isCorrect']?.errors.at(0)
@@ -470,6 +537,20 @@ function QuestionEditForm({
                     ) : null
                   }
                 </form.Subscribe>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={options.length >= MAX_OPTIONS}
+                  onClick={() =>
+                    optionsField.pushValue({
+                      id: crypto.randomUUID(),
+                      label: '',
+                      isCorrect: false,
+                    })
+                  }
+                >
+                  Add option
+                </Button>
               </div>
             )
           }}
@@ -545,8 +626,7 @@ function EditQuestion() {
         title={title}
       />
       <h1 className="text-4xl font-bold">Edit question</h1>
-      {/* All four question types have a form now. A multiple choice
-      question edits the scalar fields only. */}
+      {/* All four question types have a form now. */}
       <QuestionEditForm
         worksheetId={worksheetId}
         questionId={questionId}
