@@ -143,7 +143,7 @@ function UnitDetail() {
                       ⋯
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-40">
-                      <DropdownMenuItem>
+                      <DropdownMenuItem asChild>
                         <Link
                           to="/worksheets/$worksheetId/edit"
                           params={{ worksheetId: worksheet.id }}

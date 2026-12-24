@@ -161,9 +161,7 @@ test('shows an actions menu button on each worksheet row', async ({
   const table = page.getByRole('table')
   for (const worksheet of worksheets) {
     const row = table.locator('tbody tr').filter({ hasText: worksheet.title })
-    await expect(
-      row.getByRole('button', { name: 'Actions' }),
-    ).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Actions' })).toBeVisible()
   }
 })
 
@@ -187,12 +185,14 @@ test('links the edit worksheet action to the row edit page', async ({
     await openActionsMenu(page, row)
     const menu = page.getByRole('menu')
     await expect(menu.getByRole('menuitem')).toHaveCount(1)
-    const link = menu.getByRole('link', { name: 'Edit worksheet' })
+    const link = menu.getByRole('menuitem', { name: 'Edit worksheet' })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute(
       'href',
       `/worksheets/${worksheet.id}/edit`,
     )
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
   }
 })
 
