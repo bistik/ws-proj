@@ -119,4 +119,5 @@ export type AnswerResponse = {
   question: ProgressQuestion;
   progress: ProgressTally;
   earnedBadges: ProgressBadge[];
+  award: ProgressBadge | null;
 };
