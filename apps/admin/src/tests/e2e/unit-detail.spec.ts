@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext } from '@playwright/test'
 
+import { openActionsMenu } from '../hydration'
 import { signUp } from '../sign-up'
 import { ADMIN_URL, API_URL } from '../urls'
 
@@ -73,6 +74,7 @@ test('shows the unit title and the worksheets of the unit', async ({
     'Title',
     'Is Published?',
     'Created',
+    'Actions',
   ])
   for (const worksheet of worksheets) {
     const row = table.locator('tbody tr').filter({ hasText: worksheet.title })
@@ -96,7 +98,7 @@ test('shows the empty state for a unit without worksheets', async ({
 
   const cell = page.getByRole('table').locator('tbody td')
   await expect(cell).toHaveText('No worksheets in this unit yet.')
-  await expect(cell).toHaveAttribute('colspan', '3')
+  await expect(cell).toHaveAttribute('colspan', '4')
 })
 
 test('shows a hint when the unit has more worksheets than the page shows', async ({
@@ -141,6 +143,57 @@ test('shows a not-found state for an unknown unit', async ({
   await expect(
     page.getByRole('heading', { name: 'Unit not found' }),
   ).toBeVisible()
+})
+
+test('shows an actions menu button on each worksheet row', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Row Actions')
+  const unit = await createUnit(context, 'Actions Unit')
+  const worksheets = [
+    await createWorksheetInUnit(context, unit.id, 'Actions Worksheet One'),
+    await createWorksheetInUnit(context, unit.id, 'Actions Worksheet Two'),
+  ]
+
+  await page.goto(unitUrl(unit.id))
+
+  const table = page.getByRole('table')
+  for (const worksheet of worksheets) {
+    const row = table.locator('tbody tr').filter({ hasText: worksheet.title })
+    await expect(row.getByRole('button', { name: 'Actions' })).toBeVisible()
+  }
+})
+
+test('links the edit worksheet action to the row edit page', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Edit Action')
+  const unit = await createUnit(context, 'Edit Action Unit')
+  const worksheets = [
+    await createWorksheetInUnit(context, unit.id, 'Edit Action One'),
+    await createWorksheetInUnit(context, unit.id, 'Edit Action Two'),
+  ]
+
+  await page.goto(unitUrl(unit.id))
+
+  const table = page.getByRole('table')
+  for (const worksheet of worksheets) {
+    const row = table.locator('tbody tr').filter({ hasText: worksheet.title })
+    await expect(row.getByRole('button', { name: 'Actions' })).toBeVisible()
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
+    await expect(menu.getByRole('menuitem')).toHaveCount(1)
+    const link = menu.getByRole('menuitem', { name: 'Edit worksheet' })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute(
+      'href',
+      `/worksheets/${worksheet.id}/edit`,
+    )
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
 })
 
 test('links each unit title on the listing to the unit detail page', async ({
