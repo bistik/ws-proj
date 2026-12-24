@@ -9,6 +9,9 @@ The files in `apps/api/drizzle/` are migration files. Wrangler and the
 vitest plugin split the SQL by semicolons. The `--> statement-breakpoint`
 marker is only a comment for both runners.
 
+- Never rename a migration file after it applies to a database.
+  Wrangler tracks D1 migrations by file name. A rename makes Wrangler
+  apply the same migration again.
 - Do not keep a standalone `--> statement-breakpoint` line in a
   migration file. Put the marker at the end of the statement line, or
   remove it.
