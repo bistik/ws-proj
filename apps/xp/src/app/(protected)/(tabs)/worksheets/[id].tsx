@@ -1,6 +1,10 @@
 import { ApiError } from "@/api/client";
 import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
+import {
+  CompletionResult,
+  WorksheetCompletion,
+} from "@/components/badges/WorksheetCompletion";
 import { MultiChoiceQuestion } from "@/components/questions/MultiChoiceQuestion";
 import { MultiTextQuestion } from "@/components/questions/MultiTextQuestion";
 import { questionStyles } from "@/components/questions/questionStyles";
@@ -12,7 +16,7 @@ import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
 import { useWorksheetProgress } from "@/hooks/queries/use-worksheet-progress";
-import { AnswerInput, ProgressQuestion } from "@/types/api";
+import { AnswerInput, AnswerResponse, ProgressQuestion } from "@/types/api";
 import * as ExpoRouter from "expo-router";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -40,11 +44,14 @@ export default function IdScreen() {
   const answerQuestion = useAnswerQuestion(id);
   const [reviewIndex, setReviewIndex] = useState(0);
   const [closedForId, setClosedForId] = useState<string | null>(null);
+  const [completionResult, setCompletionResult] =
+    useState<CompletionResult | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       setReviewIndex(0);
       setClosedForId(null);
+      setCompletionResult(null);
     }, []),
   );
 
@@ -66,6 +73,17 @@ export default function IdScreen() {
                 () => answerQuestion.reset(),
               );
             }
+          }
+        },
+        onSuccess: (response: AnswerResponse) => {
+          if (
+            response.progress.answeredCount === response.progress.questionCount
+          ) {
+            setCompletionResult({
+              correctCount: response.progress.correctCount,
+              questionCount: response.progress.questionCount,
+              award: response.award,
+            });
           }
         },
       },
@@ -196,6 +214,20 @@ export default function IdScreen() {
     (a, b) => a.position - b.position,
   );
 
+  if (completionResult) {
+    return (
+      <SafeAreaView style={questionStyles.screen}>
+        <WorksheetCompletion
+          completionResult={completionResult}
+          onReview={() => {
+            setReviewIndex(0);
+            setCompletionResult(null);
+          }}
+          onHome={() => router.replace("/")}
+        />
+      </SafeAreaView>
+    );
+  }
   if (mode === "answer" && currentQuestion) {
     const currentIndex = Math.max(
       orderedQuestions.findIndex((q) => q.id === currentQuestion.id),

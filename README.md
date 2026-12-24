@@ -30,6 +30,25 @@ pnpm install
    Set `BETTER_AUTH_SECRET` in `.dev.vars`. Generate a value with `openssl rand -base64 32`.
    Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` if you need Google sign-in.
 
+   Set the local badge image URL to the machine's LAN IP in `.dev.vars`:
+
+   ```txt
+   PUBLIC_BADGE_IMAGE_BASE_URL=http://<LAN-IP>:8787/api/dev/static
+   ```
+
+   Admin at `http://localhost:3000` can load the images. An XP phone on the same
+   Wi-Fi can load them when the API listens on the LAN interface. The default
+   `pnpm --filter api dev` command listens on localhost only. For LAN access, start
+   the API with this command from the repository root:
+
+   ```txt
+   pnpm --filter api exec wrangler dev --ip 0.0.0.0
+   ```
+
+   Use `--ip 0.0.0.0` only on a trusted network.
+   Use `http://`, not `localhost` or a protocol-relative URL. Keep the `/api/dev/static` path.
+   Without this value, local badge images return 404. Upload badge images again after you change this value.
+
 2. Create the database tables:
 
    ```txt

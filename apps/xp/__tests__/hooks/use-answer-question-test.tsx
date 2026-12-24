@@ -54,6 +54,7 @@ function makeResponse(answeredCount: number, questionCount: number): AnswerRespo
       questionCount,
     },
     earnedBadges: [],
+    award: null,
   };
 }
 
