@@ -1,5 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { StatusPage } from '@/components/ui/status-page'
 import { isoDatePrefix } from '@/lib/date'
 import { getUnit } from '@/server/units/get-unit'
@@ -100,12 +106,13 @@ function UnitDetail() {
             <th className="border-b px-4 py-2">Title</th>
             <th className="border-b px-4 py-2">Is Published?</th>
             <th className="border-b px-4 py-2">Created</th>
+            <th className="border-b px-4 py-2">Actions</th>
           </tr>
         </thead>
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={3}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
                 No worksheets in this unit yet.
               </td>
             </tr>
@@ -126,6 +133,26 @@ function UnitDetail() {
                 </td>
                 <td className="px-4 py-2">
                   {isoDatePrefix(worksheet.createdAt)}
+                </td>
+                <td className="px-4 py-2 text-right">
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger
+                      aria-label="Actions"
+                      className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      ⋯
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-40">
+                      <DropdownMenuItem>
+                        <Link
+                          to="/worksheets/$worksheetId/edit"
+                          params={{ worksheetId: worksheet.id }}
+                        >
+                          Edit worksheet
+                        </Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </td>
               </tr>
             ))
