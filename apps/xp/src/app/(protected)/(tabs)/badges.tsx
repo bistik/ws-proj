@@ -5,7 +5,7 @@ import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useBadgeEarnings } from "@/hooks/queries/use-badge-earnings";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Index() {
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 12,
-    marginTop: 48,
+    marginTop: Platform.OS === "web" ? 80 : 48,
     gap: 12,
   },
   title: {
