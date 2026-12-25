@@ -43,11 +43,12 @@ export const Route = createFileRoute(
         worksheet,
         questions: { status: 'error' as const },
         unit: null,
+        unitError: false,
       }
     }
     // The questions and the unit depend only on the worksheet result,
     // so the two calls run together to cut the page-load latency.
-    // A soft-deleted unit answers 404, so it shows no crumb.
+    // A soft-deleted unit answers 404 and shows the no-unit crumb.
     const unitId = worksheet.worksheet.unitId
     const [questions, unitResult] = await Promise.all([
       listQuestions({
@@ -57,7 +58,8 @@ export const Route = createFileRoute(
     ])
     const unit =
       unitResult != null && unitResult.status === 'ok' ? unitResult.unit : null
-    return { worksheet, questions, unit }
+    const unitError = unitResult?.status === 'error'
+    return { worksheet, questions, unit, unitError }
   },
   component: Worksheet,
 })
@@ -207,7 +209,7 @@ function QuestionRow({
 
 function Worksheet() {
   const { worksheetId } = Route.useParams()
-  const { worksheet, questions, unit } = Route.useLoaderData()
+  const { worksheet, questions, unit, unitError } = Route.useLoaderData()
 
   if (worksheet.status === 'not-found') {
     return (
@@ -235,7 +237,8 @@ function Worksheet() {
 
   return (
     <div className="p-8">
-      {/* A missing unit shows a plain no-unit crumb without links. */}
+      {/* A missing unit shows a plain no-unit crumb without links.
+      A unit fetch error omits the unit part of the crumb. */}
       <nav aria-label="Breadcrumb" className="mb-4 text-sm text-neutral-500">
         {unit ? (
           <>
@@ -258,11 +261,14 @@ function Worksheet() {
             >
               {unit.title}
             </Link>
+            <span className="mx-1.5">/</span>
           </>
-        ) : (
-          <span>(No Unit assigned to)</span>
+        ) : unitError ? null : (
+          <>
+            <span>(No Unit assigned to)</span>
+            <span className="mx-1.5">/</span>
+          </>
         )}
-        <span className="mx-1.5">/</span>
         <span>{worksheet.worksheet.title}</span>
       </nav>
       <div className="mb-4 flex items-center justify-between">
