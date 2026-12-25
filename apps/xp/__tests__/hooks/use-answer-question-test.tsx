@@ -1,6 +1,6 @@
 import { SubmissionsApi } from "@/api/endpoints/submissions";
 import { useAnswerQuestion } from "@/hooks/mutations/use-answer-question";
-import type { AnswerResponse } from "@/types/api";
+import type { AnswerResponse, ProgressBadge } from "@/types/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -36,7 +36,11 @@ function createWrapper(queryClient: QueryClient) {
   };
 }
 
-function makeResponse(answeredCount: number, questionCount: number): AnswerResponse {
+function makeResponse(
+  answeredCount: number,
+  questionCount: number,
+  award: ProgressBadge | null = null,
+): AnswerResponse {
   return {
     question: {
       id: "question-1",
@@ -54,7 +58,7 @@ function makeResponse(answeredCount: number, questionCount: number): AnswerRespo
       questionCount,
     },
     earnedBadges: [],
-    award: null,
+    award,
   };
 }
 
@@ -103,6 +107,40 @@ describe("useAnswerQuestion", () => {
       expect(
         queryClient.getQueryState(["track-assignments", "latest"])
           ?.isInvalidated,
+      ).toBe(true);
+    });
+  });
+
+  test("invalidates the badge summary when an answer returns an award", async () => {
+    mockAnswerQuestion.mockResolvedValue(
+      makeResponse(1, 2, {
+        id: "badge-1",
+        badgeId: "badge-definition-1",
+        title: "Gold star",
+        url: "https://example.com/badge.png",
+        earnedAt: "2026-12-25T00:00:00.000Z",
+      }),
+    );
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(["badge-earnings"], {
+      pages: [],
+      pageParams: [],
+    });
+    const { result } = await renderHook(
+      () => useAnswerQuestion("worksheet-1"),
+      { wrapper: createWrapper(queryClient) },
+    );
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        questionId: "question-1",
+        input: { optionIds: ["option-a"] },
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(["badge-earnings"])?.isInvalidated,
       ).toBe(true);
     });
   });

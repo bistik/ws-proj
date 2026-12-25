@@ -45,6 +45,9 @@ export function useAnswerQuestion(worksheetId: string) {
           };
         },
       );
+      if (response.award) {
+        void queryClient.invalidateQueries({ queryKey: ["badge-earnings"] });
+      }
       if (response.progress.answeredCount === response.progress.questionCount) {
         void queryClient.invalidateQueries({
           queryKey: ["track-assignments", "latest"],
