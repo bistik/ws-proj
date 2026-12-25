@@ -235,21 +235,36 @@ function Worksheet() {
 
   return (
     <div className="p-8">
-      {/* The breadcrumb shows only when the unit fetch answered ok.
-      A soft-deleted unit answers 404, so it shows no crumb. */}
-      {unit ? (
-        <nav aria-label="Breadcrumb" className="mb-4 text-sm text-neutral-500">
-          <Link
-            to="/units/$unitId"
-            params={{ unitId: unit.id }}
-            className="hover:underline"
-          >
-            {unit.title}
-          </Link>
-          <span className="mx-1.5">/</span>
-          <span>{worksheet.worksheet.title}</span>
-        </nav>
-      ) : null}
+      {/* A missing unit shows a plain no-unit crumb without links. */}
+      <nav aria-label="Breadcrumb" className="mb-4 text-sm text-neutral-500">
+        {unit ? (
+          <>
+            {unit.trackId != null && unit.trackTitle != null ? (
+              <Link
+                to="/tracks/$trackId"
+                params={{ trackId: unit.trackId }}
+                className="hover:underline"
+              >
+                {unit.trackTitle}
+              </Link>
+            ) : (
+              <span>(No Track)</span>
+            )}
+            <span className="mx-1.5">/</span>
+            <Link
+              to="/units/$unitId"
+              params={{ unitId: unit.id }}
+              className="hover:underline"
+            >
+              {unit.title}
+            </Link>
+          </>
+        ) : (
+          <span>(No Unit assigned to)</span>
+        )}
+        <span className="mx-1.5">/</span>
+        <span>{worksheet.worksheet.title}</span>
+      </nav>
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-4xl font-bold">{worksheet.worksheet.title}</h1>
         <div className="flex items-center gap-4">
