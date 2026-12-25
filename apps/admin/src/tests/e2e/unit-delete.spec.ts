@@ -92,7 +92,7 @@ test('keeps the current delete confirm wording when no worksheet links to the un
   await expect(dialog).not.toContainText(/will have no unit/i)
 })
 
-test('shows no unit breadcrumb on the worksheet view after the unit delete', async ({
+test('shows a no-unit breadcrumb without links on the worksheet view after the unit delete', async ({
   context,
   page,
 }) => {
@@ -115,7 +115,10 @@ test('shows no unit breadcrumb on the worksheet view after the unit delete', asy
   await expect(
     page.getByRole('heading', { name: 'Crumb Delete Worksheet' }),
   ).toBeVisible()
-  await expect(
-    page.getByRole('navigation', { name: 'Breadcrumb' }),
-  ).toHaveCount(0)
+  const nav = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(nav).toBeVisible()
+  await expect(nav).toHaveText(
+    /\(No Unit assigned to\)[\s\S]*Crumb Delete Worksheet/,
+  )
+  await expect(nav.getByRole('link')).toHaveCount(0)
 })
