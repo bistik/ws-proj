@@ -4,6 +4,8 @@ import { getRequest } from '@tanstack/react-start/server'
 import { API_URL } from '@/lib/auth'
 import { parseJsonBody } from '@/lib/parse-json-body'
 
+import type { QuestionAnswerSlot, QuestionOption } from './get-question'
+
 // The created question, owner view. See QuestionSchema in the API
 // for the full shape.
 export type Question = {
@@ -12,6 +14,9 @@ export type Question = {
   questionType: string
   position: number
   promptText: string | null
+  promptImageUrl: string | null
+  options: QuestionOption[]
+  answerSlots: QuestionAnswerSlot[]
 }
 
 // One answer slot of a short text question. The form sends exactly

@@ -72,7 +72,7 @@ function WorksheetRow({ worksheet }: { worksheet: WorksheetWithSubmissions }) {
     <tr className="border-b">
       <td className="px-4 py-2">
         <Link
-          to="/submissions/$worksheetId"
+          to="/worksheets/$worksheetId/submissions"
           params={{ worksheetId: worksheet.id }}
           className="hover:underline"
         >

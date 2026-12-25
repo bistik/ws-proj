@@ -36,6 +36,8 @@ import { Route as AuthenticatedWorksheetsWorksheetIdEditRouteImport } from './ro
 import { Route as AuthenticatedTracksTrackIdAssignmentsIndexRouteImport } from './routes/_authenticated/tracks/$trackId/assignments/index'
 import { Route as AuthenticatedTracksTrackIdAssignmentsNewRouteImport } from './routes/_authenticated/tracks/$trackId/assignments/new'
 import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/new'
+import { Route as AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/submissions/index'
+import { Route as AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRouteImport } from './routes/_authenticated/worksheets/$worksheetId/submissions/$submissionId'
 import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/$questionId/index'
 import { Route as AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRouteImport } from './routes/_authenticated/worksheets/$worksheetId/questions/$questionId/edit'
 
@@ -190,6 +192,18 @@ const AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute =
     path: '/worksheets/$worksheetId/questions/new',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute =
+  AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRouteImport.update({
+    id: '/worksheets/$worksheetId/submissions/',
+    path: '/worksheets/$worksheetId/submissions/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute =
+  AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRouteImport.update({
+    id: '/worksheets/$worksheetId/submissions/$submissionId',
+    path: '/worksheets/$worksheetId/submissions/$submissionId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute =
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRouteImport.update({
     id: '/worksheets/$worksheetId/questions/$questionId/',
@@ -229,7 +243,9 @@ export interface FileRoutesByFullPath {
   '/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   '/tracks/$trackId/assignments/new': typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  '/worksheets/$worksheetId/submissions/$submissionId': typeof AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute
   '/tracks/$trackId/assignments/': typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
+  '/worksheets/$worksheetId/submissions/': typeof AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute
   '/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   '/worksheets/$worksheetId/questions/$questionId/': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -259,7 +275,9 @@ export interface FileRoutesByTo {
   '/worksheets/$worksheetId': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   '/tracks/$trackId/assignments/new': typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   '/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  '/worksheets/$worksheetId/submissions/$submissionId': typeof AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute
   '/tracks/$trackId/assignments': typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
+  '/worksheets/$worksheetId/submissions': typeof AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute
   '/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   '/worksheets/$worksheetId/questions/$questionId': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -291,7 +309,9 @@ export interface FileRoutesById {
   '/_authenticated/worksheets/$worksheetId/': typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   '/_authenticated/tracks/$trackId/assignments/new': typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   '/_authenticated/worksheets/$worksheetId/questions/new': typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  '/_authenticated/worksheets/$worksheetId/submissions/$submissionId': typeof AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute
   '/_authenticated/tracks/$trackId/assignments/': typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
+  '/_authenticated/worksheets/$worksheetId/submissions/': typeof AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   '/_authenticated/worksheets/$worksheetId/questions/$questionId/': typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -323,7 +343,9 @@ export interface FileRouteTypes {
     | '/worksheets/$worksheetId/'
     | '/tracks/$trackId/assignments/new'
     | '/worksheets/$worksheetId/questions/new'
+    | '/worksheets/$worksheetId/submissions/$submissionId'
     | '/tracks/$trackId/assignments/'
+    | '/worksheets/$worksheetId/submissions/'
     | '/worksheets/$worksheetId/questions/$questionId/edit'
     | '/worksheets/$worksheetId/questions/$questionId/'
   fileRoutesByTo: FileRoutesByTo
@@ -353,7 +375,9 @@ export interface FileRouteTypes {
     | '/worksheets/$worksheetId'
     | '/tracks/$trackId/assignments/new'
     | '/worksheets/$worksheetId/questions/new'
+    | '/worksheets/$worksheetId/submissions/$submissionId'
     | '/tracks/$trackId/assignments'
+    | '/worksheets/$worksheetId/submissions'
     | '/worksheets/$worksheetId/questions/$questionId/edit'
     | '/worksheets/$worksheetId/questions/$questionId'
   id:
@@ -384,7 +408,9 @@ export interface FileRouteTypes {
     | '/_authenticated/worksheets/$worksheetId/'
     | '/_authenticated/tracks/$trackId/assignments/new'
     | '/_authenticated/worksheets/$worksheetId/questions/new'
+    | '/_authenticated/worksheets/$worksheetId/submissions/$submissionId'
     | '/_authenticated/tracks/$trackId/assignments/'
+    | '/_authenticated/worksheets/$worksheetId/submissions/'
     | '/_authenticated/worksheets/$worksheetId/questions/$questionId/edit'
     | '/_authenticated/worksheets/$worksheetId/questions/$questionId/'
   fileRoutesById: FileRoutesById
@@ -588,6 +614,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/worksheets/$worksheetId/submissions/': {
+      id: '/_authenticated/worksheets/$worksheetId/submissions/'
+      path: '/worksheets/$worksheetId/submissions'
+      fullPath: '/worksheets/$worksheetId/submissions/'
+      preLoaderRoute: typeof AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/worksheets/$worksheetId/submissions/$submissionId': {
+      id: '/_authenticated/worksheets/$worksheetId/submissions/$submissionId'
+      path: '/worksheets/$worksheetId/submissions/$submissionId'
+      fullPath: '/worksheets/$worksheetId/submissions/$submissionId'
+      preLoaderRoute: typeof AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/worksheets/$worksheetId/questions/$questionId/': {
       id: '/_authenticated/worksheets/$worksheetId/questions/$questionId/'
       path: '/worksheets/$worksheetId/questions/$questionId'
@@ -627,7 +667,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedWorksheetsWorksheetIdIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdIndexRoute
   AuthenticatedTracksTrackIdAssignmentsNewRoute: typeof AuthenticatedTracksTrackIdAssignmentsNewRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute
+  AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute: typeof AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute
   AuthenticatedTracksTrackIdAssignmentsIndexRoute: typeof AuthenticatedTracksTrackIdAssignmentsIndexRoute
+  AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute: typeof AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute
 }
@@ -659,8 +701,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedTracksTrackIdAssignmentsNewRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute:
     AuthenticatedWorksheetsWorksheetIdQuestionsNewRoute,
+  AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute:
+    AuthenticatedWorksheetsWorksheetIdSubmissionsSubmissionIdRoute,
   AuthenticatedTracksTrackIdAssignmentsIndexRoute:
     AuthenticatedTracksTrackIdAssignmentsIndexRoute,
+  AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute:
+    AuthenticatedWorksheetsWorksheetIdSubmissionsIndexRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute:
     AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdEditRoute,
   AuthenticatedWorksheetsWorksheetIdQuestionsQuestionIdIndexRoute:
