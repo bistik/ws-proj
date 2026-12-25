@@ -68,6 +68,7 @@ type ViewQuestion = {
   promptText: string | null;
   promptImageUrl: string | null;
   selectedOptionIds: string[];
+  selectedOptions: Array<{ id: string; label: string }>;
   answers: ViewAnswer[];
   isCorrect: boolean | null;
 };
@@ -609,6 +610,7 @@ describe("submissions", () => {
     expect(single.promptImageUrl).toBeNull();
     expect(single).not.toHaveProperty("points");
     expect(single.selectedOptionIds).toEqual([]);
+    expect(single.selectedOptions).toEqual([]);
     expect(single.answers).toEqual([]);
     expect(single).not.toHaveProperty("scoreAwarded");
     expect(single.isCorrect).toBeNull();
@@ -708,6 +710,58 @@ describe("submissions", () => {
     ]);
     const answeredView = viewQuestion(view, answered.id);
     expect(answeredView.answers[0].answerText).toBe("London");
+  });
+
+  test("keeps a soft-deleted selected option label in the result view", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const worksheet = await createWorksheet(owner.token, "My worksheet");
+    const question = await createQuestion(owner.token, worksheet.id, {
+      position: 1,
+      questionType: "single_choice",
+      promptText: "Pick the blue option",
+      options: [
+        { label: "Red choice", position: 1, isCorrect: false },
+        { label: "Blue choice", position: 2, isCorrect: true },
+        { label: "Green choice", position: 3, isCorrect: false },
+      ],
+    });
+    const submission = await startSubmission(learner.token, worksheet.id);
+    const option = question.options[2];
+
+    const saveRes = await answerQuestion(
+      learner.token,
+      worksheet.id,
+      question.id,
+      { optionIds: [option.id] },
+    );
+    expect(saveRes.status).toBe(201);
+
+    const deleteRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${worksheet.id}/questions/${question.id}/options/${option.id}`,
+        "DELETE",
+        owner.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const res = await app.request(
+      authRequest(submissionPath(worksheet.id, submission.id), "GET", learner.token),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const view = await res.json<ResultView>();
+    const row = viewQuestion(view, question.id);
+    // The selected option keeps its id and label after the delete.
+    expect(row.selectedOptionIds).toEqual([option.id]);
+    expect(row.selectedOptions).toEqual([
+      { id: option.id, label: "Green choice" },
+    ]);
   });
 
   test("updates a question after an answer without a points lock", async () => {

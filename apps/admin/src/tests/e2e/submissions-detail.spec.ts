@@ -108,14 +108,12 @@ async function answerText(
   question: Question,
   answers: Array<{ slotIndex: number; answerText: string }>,
 ) {
-  const rows = answers.map(({ slotIndex, answerText }) => {
-    const slot = question.answerSlots.find(
-      (row) => row.slotIndex === slotIndex,
-    )
+  const rows = answers.map(({ slotIndex, answerText: text }) => {
+    const slot = question.answerSlots.find((row) => row.slotIndex === slotIndex)
     if (!slot) {
       throw new Error(`Question ${question.id} has no slot ${slotIndex}`)
     }
-    return { slotId: slot.id, answerText }
+    return { slotId: slot.id, answerText: text }
   })
   const res = await context.request.post(
     `${API_URL}/api/v1/worksheets/${worksheetId}/questions/${question.id}/answer`,
@@ -289,6 +287,46 @@ test('shows each question with the learner answer and result', async ({
   })
   await expect(unansweredRow).toBeVisible()
   await expect(unansweredRow).toContainText(/not answered|not graded/i)
+})
+
+test('shows the label of a selected option after the owner deletes it', async ({
+  browser,
+  context,
+  page,
+}) => {
+  await signUp(context, 'Owner Deleted Option')
+  const learner = await browser.newContext()
+  await signUp(learner, 'Learner Deleted Option')
+  const worksheet = await createWorksheet(context, 'Deleted Option Worksheet')
+  const question = await createQuestion(context, worksheet.id, {
+    position: 1,
+    questionType: 'single_choice',
+    promptText: 'Pick the removed choice',
+    options: [
+      { label: 'Red choice', position: 1, isCorrect: false },
+      { label: 'Blue choice', position: 2, isCorrect: true },
+      { label: 'Removed choice', position: 3, isCorrect: false },
+    ],
+  })
+  const submission = await startSubmission(learner, worksheet.id)
+  await answerChoice(learner, worksheet.id, question, ['Removed choice'])
+  const removed = question.options.find(
+    (option) => option.label === 'Removed choice',
+  )
+  if (!removed) {
+    throw new Error('The question has no removed choice')
+  }
+  const deleteRes = await context.request.delete(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${question.id}/options/${removed.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(deleteRes.status()).toBe(204)
+
+  await page.goto(detailUrl(worksheet.id, submission.id))
+
+  const row = page.getByRole('row', { name: /Pick the removed choice/ })
+  await expect(row).toBeVisible()
+  await expect(row).toContainText('Removed choice')
 })
 
 test('shows the not-found state for an unknown submission', async ({

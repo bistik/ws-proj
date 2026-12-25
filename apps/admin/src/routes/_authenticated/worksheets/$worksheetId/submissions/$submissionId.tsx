@@ -61,16 +61,11 @@ function isChoiceQuestion(questionType: string) {
 }
 
 // The learner answer of one question row. Choice questions show the
-// labels of the selected options from the question owner view. Text
-// questions show each saved answer text.
-function learnerAnswer(
-  question: SubmissionResultQuestion,
-  joined: Question | undefined,
-) {
+// labels of the selected options from the result view. Text questions
+// show each saved answer text.
+function learnerAnswer(question: SubmissionResultQuestion) {
   if (isChoiceQuestion(question.questionType)) {
-    const labels = question.selectedOptionIds
-      .map((id) => joined?.options.find((option) => option.id === id)?.label)
-      .filter((label): label is string => label != null)
+    const labels = question.selectedOptions.map((option) => option.label)
     return labels.length === 0 ? '-' : labels.join(', ')
   }
   const answers = question.answers
@@ -243,7 +238,7 @@ function SubmissionDetail() {
                     />
                   ) : null}
                 </td>
-                <td className="px-4 py-2">{learnerAnswer(question, joined)}</td>
+                <td className="px-4 py-2">{learnerAnswer(question)}</td>
                 <td className="px-4 py-2">
                   {expectedAnswer(question, joined)}
                 </td>

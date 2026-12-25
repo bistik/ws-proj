@@ -18,6 +18,7 @@ export type SubmissionResultQuestion = {
   promptText: string | null
   promptImageUrl: string | null
   selectedOptionIds: string[]
+  selectedOptions: Array<{ id: string; label: string }>
   answers: SubmissionResultAnswer[]
   isCorrect: boolean | null
 }

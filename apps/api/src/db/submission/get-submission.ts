@@ -38,6 +38,7 @@ export type QuestionSubmissionRow =
 export type SubmissionOptionRow = {
   questionSubmissionId: string;
   questionOptionId: string;
+  label: string;
 };
 
 // One text answer row of one question submission.
@@ -217,6 +218,7 @@ export async function listSubmissionOptionRows(
     .select({
       questionSubmissionId: questionSubmissionOption.questionSubmissionId,
       questionOptionId: questionSubmissionOption.questionOptionId,
+      label: questionOption.label,
     })
     .from(questionSubmissionOption)
     .innerJoin(
