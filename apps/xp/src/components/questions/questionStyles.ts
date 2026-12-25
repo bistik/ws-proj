@@ -62,6 +62,9 @@ export const questionStyles = StyleSheet.create({
     borderColor: "#15803d",
     backgroundColor: "#DCFCE7",
   },
+  missedCorrect: {
+    borderStyle: "dashed",
+  },
   wrong: {
     borderColor: "#b91c1c",
     backgroundColor: "#FEE2E2",
@@ -86,5 +89,15 @@ export const questionStyles = StyleSheet.create({
   mark: {
     fontSize: 20,
     fontWeight: "bold",
+  },
+  result: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  missedLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#15803d",
   },
 });
