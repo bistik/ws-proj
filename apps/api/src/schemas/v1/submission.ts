@@ -105,6 +105,16 @@ export const ViewAnswerSchema = z
   })
   .openapi("ViewAnswer");
 
+// One selected option row in the result view.
+export const ViewSelectedOptionSchema = z
+  .object({
+    id: z
+      .string()
+      .openapi({ example: "0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0" }),
+    label: z.string().openapi({ example: "4" }),
+  })
+  .openapi("ViewSelectedOption");
+
 // One question row in the result view. The expected answers stay in
 // the questions endpoints.
 export const ViewQuestionSchema = z
@@ -122,6 +132,8 @@ export const ViewQuestionSchema = z
     selectedOptionIds: z
       .array(z.string())
       .openapi({ example: ["0f1e2d3c-4b5a-4968-8776-65d4e3f2c1b0"] }),
+    // A soft-deleted option stays while the submission selected it.
+    selectedOptions: z.array(ViewSelectedOptionSchema),
     answers: z.array(ViewAnswerSchema),
     isCorrect: z.boolean().nullable().openapi({ example: true }),
   })

@@ -166,6 +166,10 @@ async function loadResultView(
       promptText: question.promptText,
       promptImageUrl: question.promptImageUrl,
       selectedOptionIds: options.map((option) => option.questionOptionId),
+      selectedOptions: options.map((option) => ({
+        id: option.questionOptionId,
+        label: option.label,
+      })),
       answers: answers.map((answer) => ({
         slotId: answer.questionAnswerSlotId,
         answerText: answer.answerText,

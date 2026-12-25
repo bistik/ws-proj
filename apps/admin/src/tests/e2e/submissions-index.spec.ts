@@ -99,7 +99,9 @@ test('lists the worksheets of the user and links each title to its submissions p
 
   // The title opens the submissions page of that worksheet.
   await page.getByRole('link', { name: 'History Quiz' }).click()
-  await expect(page).toHaveURL(/\/submissions\//)
+  await expect(page).toHaveURL(
+    new RegExp(`/worksheets/${history.id}/submissions$`),
+  )
   await expect(
     page.getByRole('heading', { name: 'History Quiz' }),
   ).toBeVisible()
@@ -125,7 +127,7 @@ test('lists the submissions of the worksheet with the submitter, status, and sub
   await startSubmission(learnerB, worksheet.id)
   await answerSubmission(learnerB, worksheet.id, question)
 
-  await page.goto(`/submissions/${worksheet.id}`)
+  await page.goto(`/worksheets/${worksheet.id}/submissions`)
 
   await expect(
     page.getByRole('heading', { name: 'History Quiz' }),
@@ -176,7 +178,7 @@ test('shows only the submissions of the opened worksheet', async ({
   await signUp(learnerB, 'Learner Ben')
   await startSubmission(learnerB, worksheetB.id)
 
-  await page.goto(`/submissions/${worksheetA.id}`)
+  await page.goto(`/worksheets/${worksheetA.id}/submissions`)
 
   const table = page.getByRole('table')
   await expect(table.getByRole('cell', { name: 'Learner Amy' })).toBeVisible()
@@ -186,10 +188,27 @@ test('shows only the submissions of the opened worksheet', async ({
 test('shows a not-found state for an unknown worksheet', async ({ page }) => {
   await signUp(page.context(), 'Owner Kit')
 
-  await page.goto('/submissions/does-not-exist')
+  await page.goto('/worksheets/does-not-exist/submissions')
 
   await expect(
     page.getByRole('heading', { name: 'Worksheet not found' }),
+  ).toBeVisible()
+})
+
+test('redirects the old submissions path to the worksheet submissions page', async ({
+  page,
+}) => {
+  await signUp(page.context(), 'Owner Dana')
+  const worksheet = await createWorksheet(page.context(), 'History Quiz')
+  await startSubmission(page.context(), worksheet.id)
+
+  await page.goto(`/submissions/${worksheet.id}`)
+
+  await expect(page).toHaveURL(
+    new RegExp(`/worksheets/${worksheet.id}/submissions$`),
+  )
+  await expect(
+    page.getByRole('heading', { name: 'History Quiz' }),
   ).toBeVisible()
 })
 
