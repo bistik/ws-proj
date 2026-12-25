@@ -28,6 +28,31 @@ async function createUnit(context: BrowserContext, title: string) {
   return (await res.json()) as { id: string; title: string }
 }
 
+// Creates one track through the API with the session of the context.
+// Returns the created row so a test can use the id.
+async function createTrack(context: BrowserContext, title: string) {
+  const res = await context.request.post(`${API_URL}/api/v1/tracks`, {
+    headers: { Origin: ADMIN_URL },
+    data: { title },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as { id: string; title: string }
+}
+
+// Links one unit to one track through the API with the session of the
+// context.
+async function addTrackUnit(
+  context: BrowserContext,
+  trackId: string,
+  unitId: string,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/tracks/${trackId}/units`,
+    { headers: { Origin: ADMIN_URL }, data: { unitId } },
+  )
+  expect(res.status()).toBe(201)
+}
+
 // Creates one short text question through the API with the session
 // of the context. Returns the created row so a test can use the id.
 async function createQuestion(
@@ -743,12 +768,14 @@ test('hides the add question link for a published worksheet', async ({
   await expect(page.getByRole('link', { name: 'Add question' })).toHaveCount(0)
 })
 
-test('shows the unit breadcrumb above the heading', async ({
+test('shows the track, unit, and worksheet breadcrumb above the heading', async ({
   context,
   page,
 }) => {
   await signUp(context, 'Detail Unit Breadcrumb')
+  const track = await createTrack(context, 'Crumb Track')
   const unit = await createUnit(context, 'Crumb Unit')
+  await addTrackUnit(context, track.id, unit.id)
   const worksheet = await createWorksheet(context, 'Crumb Worksheet')
   // Link the worksheet to the unit through the API, because the
   // create form has no unit field yet.
@@ -764,12 +791,22 @@ test('shows the unit breadcrumb above the heading', async ({
   // breadcrumb of this page.
   const nav = page.getByRole('navigation', { name: 'Breadcrumb' })
   await expect(nav).toBeVisible()
-  const link = nav.getByRole('link', { name: 'Crumb Unit' })
-  await expect(link).toHaveAttribute('href', `/units/${unit.id}`)
+  await expect(nav).toHaveText(
+    /Crumb Track[\s\S]*Crumb Unit[\s\S]*Crumb Worksheet/,
+  )
+  const links = nav.getByRole('link')
+  await expect(links).toHaveCount(2)
+  await expect(links.nth(0)).toHaveText('Crumb Track')
+  await expect(links.nth(0)).toHaveAttribute('href', `/tracks/${track.id}`)
+  await expect(links.nth(1)).toHaveText('Crumb Unit')
+  await expect(links.nth(1)).toHaveAttribute('href', `/units/${unit.id}`)
+  await expect(nav.getByRole('link', { name: 'Crumb Worksheet' })).toHaveCount(
+    0,
+  )
   await expect(nav.getByText('Crumb Worksheet')).toBeVisible()
 })
 
-test('shows no breadcrumb for a worksheet without a unit', async ({
+test('shows a no-unit breadcrumb without links for a worksheet without a unit', async ({
   context,
   page,
 }) => {
@@ -781,9 +818,12 @@ test('shows no breadcrumb for a worksheet without a unit', async ({
   await expect(
     page.getByRole('heading', { name: 'No Unit Worksheet' }),
   ).toBeVisible()
-  await expect(
-    page.getByRole('navigation', { name: 'Breadcrumb' }),
-  ).toHaveCount(0)
+  const nav = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(nav).toBeVisible()
+  await expect(nav).toHaveText(
+    /\(No Unit assigned to\)[\s\S]*No Unit Worksheet/,
+  )
+  await expect(nav.getByRole('link')).toHaveCount(0)
 })
 
 test('shows a copy question action in the actions menu of each question row', async ({

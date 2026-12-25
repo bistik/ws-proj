@@ -165,6 +165,33 @@ test('shows an actions menu button on each worksheet row', async ({
   }
 })
 
+test('aligns the row actions dropdown to the left in the actions cell', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Actions Align')
+  const unit = await createUnit(context, 'Align Actions Unit')
+  await createWorksheetInUnit(context, unit.id, 'Align Actions Worksheet')
+
+  await page.goto(unitUrl(unit.id))
+
+  const row = page
+    .getByRole('table')
+    .locator('tbody tr')
+    .filter({ hasText: 'Align Actions Worksheet' })
+  const cell = row.locator('td').last()
+  const button = cell.getByRole('button', { name: 'Actions' })
+  await expect(button).toBeVisible()
+  const cellBox = await cell.boundingBox()
+  const buttonBox = await button.boundingBox()
+  if (cellBox === null || buttonBox === null) {
+    throw new Error('the actions cell or button has no bounding box')
+  }
+  // The cell has px-4 padding (16px), so a left-aligned button starts
+  // near the cell left edge. A right-aligned one sits at the far side.
+  expect(buttonBox.x - cellBox.x).toBeLessThan(32)
+})
+
 test('links the edit worksheet action to the row edit page', async ({
   context,
   page,
