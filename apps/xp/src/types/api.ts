@@ -121,3 +121,19 @@ export type AnswerResponse = {
   earnedBadges: ProgressBadge[];
   award: ProgressBadge | null;
 };
+
+export type BadgeEarning = {
+  id: string;
+  title: string;
+  url: string;
+  count: number;
+  firstEarnedAt: string;
+  lastEarnedAt: string;
+};
+
+export type BadgeEarningSummaryList = {
+  badges: BadgeEarning[];
+  page: number;
+  limit: number;
+  total: number;
+};
