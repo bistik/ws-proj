@@ -43,18 +43,24 @@ export function MultiChoiceQuestion({
         {question.options.map((option) => {
           const selected = activeOptionIds.includes(option.id);
           const correct = locked && correctOptionIds.includes(option.id);
+          const missed = correct && !selected;
           const wrong = locked && selected && !correct;
           const mark = correct ? "✓" : wrong ? "✗" : null;
+          const accessibilityLabel = correct
+            ? `${option.label}, correct, ${selected ? "selected" : "not selected"}`
+            : undefined;
           return (
             <Pressable
               key={option.id}
               accessibilityRole="checkbox"
+              accessibilityLabel={accessibilityLabel}
               accessibilityState={{ checked: selected, disabled: locked }}
               disabled={locked}
               style={({ pressed }) => [
                 questionStyles.option,
                 selected && questionStyles.selected,
                 correct && questionStyles.correct,
+                missed && questionStyles.missedCorrect,
                 wrong && questionStyles.wrong,
                 pressed && questionStyles.pressed,
               ]}
@@ -67,9 +73,14 @@ export function MultiChoiceQuestion({
               }
             >
               <AppText>{option.label}</AppText>
-              {mark ? (
-                <AppText style={questionStyles.mark}>{mark}</AppText>
-              ) : null}
+              <View style={questionStyles.result}>
+                {missed ? (
+                  <AppText style={questionStyles.missedLabel}>Missed</AppText>
+                ) : null}
+                {mark ? (
+                  <AppText style={questionStyles.mark}>{mark}</AppText>
+                ) : null}
+              </View>
             </Pressable>
           );
         })}
