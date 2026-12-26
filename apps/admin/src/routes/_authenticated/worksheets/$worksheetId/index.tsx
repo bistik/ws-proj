@@ -8,6 +8,7 @@ import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
 import { copyQuestion } from '@/server/questions/copy-question'
+import { moveQuestion } from '@/server/questions/move-question'
 import type { Question } from '@/server/questions/create-short-text-question'
 import {
   AlertDialog,
@@ -71,21 +72,26 @@ function questionTypeLabel(question: Question) {
 }
 
 // One table row. The prompt text links to the question view page and
-// the Actions menu holds the edit link, copy and delete actions. All
-// hide while the worksheet is published, because the API rejects it.
+// the Actions menu holds the edit, move, copy, and delete actions.
+// They hide while the worksheet is published.
 function QuestionRow({
   worksheetId,
   question,
   isPublished,
+  canMoveUp,
+  canMoveDown,
 }: {
   worksheetId: string
   question: Question
   isPublished: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
 }) {
   const router = useRouter()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [moving, setMoving] = useState<'up' | 'down' | null>(null)
 
   function openConfirm() {
     // Selecting the item already closes the menu.
@@ -112,6 +118,30 @@ function QuestionRow({
       toast.error('Copy question failed. Try again.')
     } finally {
       setCopying(false)
+    }
+  }
+
+  async function handleMove(direction: 'up' | 'down') {
+    // Ignore a second move while the first request is in flight.
+    if (moving) return
+    setMoving(direction)
+    try {
+      const result = await moveQuestion({
+        data: { worksheetId, questionId: question.id, direction },
+      })
+      if (result.status === 'ok') {
+        toast.success(
+          direction === 'up' ? 'Question moved up' : 'Question moved down',
+        )
+        await router.invalidate()
+        return
+      }
+      toast.error(result.message ?? 'Move question failed. Try again.')
+    } catch (error) {
+      console.error('move question failed: the request threw', error)
+      toast.error('Move question failed. Try again.')
+    } finally {
+      setMoving(null)
     }
   }
 
@@ -159,9 +189,12 @@ function QuestionRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
             {/* The API rejects question changes while the worksheet is
-            published, so the link shows only for a draft. */}
+            published, so these actions show only for a draft. */}
             {!isPublished ? (
-              <DropdownMenuItem asChild>
+              <DropdownMenuItem
+                asChild
+                className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+              >
                 <Link
                   to="/worksheets/$worksheetId/questions/$questionId/edit"
                   params={{ worksheetId, questionId: question.id }}
@@ -170,16 +203,38 @@ function QuestionRow({
                 </Link>
               </DropdownMenuItem>
             ) : null}
+            {!isPublished && canMoveUp ? (
+              <DropdownMenuItem
+                onSelect={() => void handleMove('up')}
+                disabled={moving === 'up'}
+                className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+              >
+                Move up
+              </DropdownMenuItem>
+            ) : null}
+            {!isPublished && canMoveDown ? (
+              <DropdownMenuItem
+                onSelect={() => void handleMove('down')}
+                disabled={moving === 'down'}
+                className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+              >
+                Move down
+              </DropdownMenuItem>
+            ) : null}
             {!isPublished ? (
               <DropdownMenuItem
                 onSelect={() => void handleCopy()}
                 disabled={copying}
+                className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
               >
                 Copy question
               </DropdownMenuItem>
             ) : null}
             {!isPublished ? (
-              <DropdownMenuItem onSelect={openConfirm}>
+              <DropdownMenuItem
+                onSelect={openConfirm}
+                className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+              >
                 Delete question
               </DropdownMenuItem>
             ) : null}
@@ -311,12 +366,14 @@ function Worksheet() {
               </td>
             </tr>
           ) : (
-            items.map((question) => (
+            items.map((question, index) => (
               <QuestionRow
                 key={question.id}
                 worksheetId={worksheetId}
                 question={question}
                 isPublished={worksheet.worksheet.isPublished}
+                canMoveUp={index > 0}
+                canMoveDown={index < items.length - 1}
               />
             ))
           )}

@@ -103,8 +103,7 @@ function BadgeSettingSection({
   const picked = picks.filter((id) => id.length > 0)
   const duplicate = new Set(picked).size !== picked.length
   const allPicked = picked.length === 3
-  const canSave =
-    badges.length >= 3 && allPicked && !duplicate && !saving
+  const canSave = badges.length >= 3 && allPicked && !duplicate && !saving
 
   async function handleSave() {
     setSaving(true)
@@ -254,17 +253,26 @@ function BadgeRow({ badge }: { badge: Badge }) {
             ⋯
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link to="/badges/$badgeId/edit" params={{ badgeId: badge.id }}>
                 Edit
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link to="/badges/$badgeId" params={{ badgeId: badge.id }}>
                 View
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={openConfirm}>
+            <DropdownMenuItem
+              onSelect={openConfirm}
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               Delete badge
             </DropdownMenuItem>
           </DropdownMenuContent>

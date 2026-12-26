@@ -94,12 +94,18 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
             ⋯
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link to="/units/$unitId/edit" params={{ unitId: unit.id }}>
                 Edit unit
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={openConfirm}>
+            <DropdownMenuItem
+              onSelect={openConfirm}
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               Delete unit
             </DropdownMenuItem>
           </DropdownMenuContent>

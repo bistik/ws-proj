@@ -54,7 +54,10 @@ export function WorksheetRowActions({
         ⋯
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-40">
-        <DropdownMenuItem asChild>
+        <DropdownMenuItem
+          asChild
+          className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+        >
           <Link
             to="/worksheets/$worksheetId/edit"
             params={{ worksheetId: worksheet.id }}
@@ -65,14 +68,17 @@ export function WorksheetRowActions({
         <DropdownMenuItem
           onSelect={() => void handleCopy()}
           disabled={copying}
-          className="text-[color:var(--lagoon-deep)] focus:text-[#246f76]"
+          className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
         >
           Copy worksheet
         </DropdownMenuItem>
         {/* The API rejects question changes while the worksheet is
         published, so the link shows only for a draft. */}
         {showAddQuestion && !worksheet.isPublished ? (
-          <DropdownMenuItem asChild>
+          <DropdownMenuItem
+            asChild
+            className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+          >
             <Link
               to="/worksheets/$worksheetId/questions/new"
               params={{ worksheetId: worksheet.id }}
