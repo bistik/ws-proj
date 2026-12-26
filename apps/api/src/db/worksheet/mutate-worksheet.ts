@@ -7,7 +7,8 @@
  * soft-deleted, or owned by another user.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -21,7 +22,10 @@ import {
   listActiveQuestions,
   listAnswerSlotsByQuestionIds,
 } from "../question/get-question";
-import type { WorksheetRow } from "./get-worksheet";
+import {
+  findMaxActiveWorksheetPosition,
+  type WorksheetRow,
+} from "./get-worksheet";
 
 export type InsertWorksheetInput = {
   id: string;
@@ -31,13 +35,51 @@ export type InsertWorksheetInput = {
   unitId: string | null;
 };
 
+// Detect a violation of the active unit position unique index.
+function isWorksheetPositionConflict(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("worksheet.position")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
 // Insert one worksheet. Return the stored row.
 export async function insertWorksheet(
   db: Db,
   input: InsertWorksheetInput,
 ): Promise<WorksheetRow> {
-  const [row] = await db.insert(worksheet).values(input).returning();
-  return row;
+  if (input.unitId === null) {
+    const [row] = await db
+      .insert(worksheet)
+      .values({ ...input, position: null })
+      .returning();
+    return row;
+  }
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const position =
+      (await findMaxActiveWorksheetPosition(db, input.unitId)) + 1;
+    try {
+      const [row] = await db
+        .insert(worksheet)
+        .values({ ...input, position })
+        .returning();
+      return row;
+    } catch (error) {
+      lastError = error;
+      if (!isWorksheetPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 }
 
 export type UpdateWorksheetInput = {
@@ -56,31 +98,65 @@ export async function updateWorksheet(
   db: Db,
   input: UpdateWorksheetInput,
 ): Promise<WorksheetRow | undefined> {
-  const patch: Partial<typeof worksheet.$inferInsert> = {
-    updatedAt: new Date(),
-  };
-  if (input.title !== undefined) {
-    patch.title = input.title;
-  }
-  if (input.isPublished !== undefined) {
-    patch.isPublished = input.isPublished;
-  }
-  if (input.unitId !== undefined) {
-    patch.unitId = input.unitId;
-  }
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [existing] = await db
+      .select()
+      .from(worksheet)
+      .where(
+        and(
+          eq(worksheet.id, input.id),
+          eq(worksheet.userId, input.userId),
+          isNull(worksheet.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (!existing) {
+      return undefined;
+    }
 
-  const [row] = await db
-    .update(worksheet)
-    .set(patch)
-    .where(
-      and(
-        eq(worksheet.id, input.id),
-        eq(worksheet.userId, input.userId),
-        isNull(worksheet.deletedAt),
-      ),
-    )
-    .returning();
-  return row;
+    const patch: Partial<typeof worksheet.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (input.title !== undefined) {
+      patch.title = input.title;
+    }
+    if (input.isPublished !== undefined) {
+      patch.isPublished = input.isPublished;
+    }
+    if (input.unitId !== undefined) {
+      patch.unitId = input.unitId;
+      if (input.unitId === existing.unitId) {
+        patch.position = existing.position;
+      } else if (input.unitId === null) {
+        patch.position = null;
+      } else {
+        patch.position =
+          (await findMaxActiveWorksheetPosition(db, input.unitId)) + 1;
+      }
+    }
+
+    try {
+      const [row] = await db
+        .update(worksheet)
+        .set(patch)
+        .where(
+          and(
+            eq(worksheet.id, input.id),
+            eq(worksheet.userId, input.userId),
+            isNull(worksheet.deletedAt),
+          ),
+        )
+        .returning();
+      return row;
+    } catch (error) {
+      lastError = error;
+      if (!isWorksheetPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 }
 
 export type SoftDeleteInput = {
@@ -202,47 +278,141 @@ export async function copyWorksheet(
     }
   }
 
-  const insertWorksheetRow = db
-    .insert(worksheet)
-    .values({
-      id: newWorksheetId,
-      title: copyTitle(source.title),
-      userId: source.userId,
-      unitId: source.unitId,
-      isPublished: false,
-    })
-    .returning();
-  const statements: [typeof insertWorksheetRow, ...BatchItem<"sqlite">[]] = [
-    insertWorksheetRow,
-  ];
+  const insertCopy = (position: number | null) => {
+    const insertWorksheetRow = db
+      .insert(worksheet)
+      .values({
+        id: newWorksheetId,
+        title: copyTitle(source.title),
+        userId: source.userId,
+        unitId: source.unitId,
+        position,
+        isPublished: false,
+      })
+      .returning();
+    const statements: [typeof insertWorksheetRow, ...BatchItem<"sqlite">[]] = [
+      insertWorksheetRow,
+    ];
 
-  // One question binds 6 parameters, one option 5, and one slot 7. Split
-  // the bulk inserts so every statement binds at most 100 parameters.
-  const maxQuestionsPerInsert = Math.floor(100 / 6);
-  for (let index = 0; index < newQuestions.length; index += maxQuestionsPerInsert) {
-    statements.push(
-      db
-        .insert(question)
-        .values(newQuestions.slice(index, index + maxQuestionsPerInsert)),
-    );
-  }
-  const maxOptionsPerInsert = Math.floor(100 / 5);
-  for (let index = 0; index < newOptions.length; index += maxOptionsPerInsert) {
-    statements.push(
-      db
-        .insert(questionOption)
-        .values(newOptions.slice(index, index + maxOptionsPerInsert)),
-    );
-  }
-  const maxSlotsPerInsert = Math.floor(100 / 7);
-  for (let index = 0; index < newSlots.length; index += maxSlotsPerInsert) {
-    statements.push(
-      db
-        .insert(questionAnswerSlot)
-        .values(newSlots.slice(index, index + maxSlotsPerInsert)),
-    );
-  }
+    // One question binds 6 parameters, one option 5, and one slot 7. Split
+    // the bulk inserts so every statement binds at most 100 parameters.
+    const maxQuestionsPerInsert = Math.floor(100 / 6);
+    for (let index = 0; index < newQuestions.length; index += maxQuestionsPerInsert) {
+      statements.push(
+        db
+          .insert(question)
+          .values(newQuestions.slice(index, index + maxQuestionsPerInsert)),
+      );
+    }
+    const maxOptionsPerInsert = Math.floor(100 / 5);
+    for (let index = 0; index < newOptions.length; index += maxOptionsPerInsert) {
+      statements.push(
+        db
+          .insert(questionOption)
+          .values(newOptions.slice(index, index + maxOptionsPerInsert)),
+      );
+    }
+    const maxSlotsPerInsert = Math.floor(100 / 7);
+    for (let index = 0; index < newSlots.length; index += maxSlotsPerInsert) {
+      statements.push(
+        db
+          .insert(questionAnswerSlot)
+          .values(newSlots.slice(index, index + maxSlotsPerInsert)),
+      );
+    }
+    return statements;
+  };
 
-  const [worksheetRows] = await db.batch(statements);
-  return worksheetRows[0];
+  if (source.unitId === null) {
+    const [worksheetRows] = await db.batch(insertCopy(null));
+    return worksheetRows[0];
+  }
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const position =
+      (await findMaxActiveWorksheetPosition(db, source.unitId)) + 1;
+    try {
+      const [worksheetRows] = await db.batch(insertCopy(position));
+      return worksheetRows[0];
+    } catch (error) {
+      lastError = error;
+      if (!isWorksheetPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+}
+
+export type SwapWorksheetPositionsInput = {
+  unitId: string;
+  targetId: string;
+  targetPosition: number;
+  adjacentId: string;
+  adjacentPosition: number;
+  temporaryPosition: number;
+};
+
+// Swap two active worksheets of one unit through a temporary position.
+export async function swapWorksheetPositions(
+  db: Db,
+  input: SwapWorksheetPositionsInput,
+): Promise<WorksheetRow | undefined> {
+  const now = new Date();
+  const move = (
+    id: string,
+    fromPosition: number,
+    toPosition: number,
+    guard?: SQL,
+  ) =>
+    db
+      .update(worksheet)
+      .set({ position: toPosition, updatedAt: now })
+      .where(
+        and(
+          eq(worksheet.id, id),
+          eq(worksheet.unitId, input.unitId),
+          eq(worksheet.position, fromPosition),
+          isNull(worksheet.deletedAt),
+          guard,
+        ),
+      )
+      .returning();
+
+  const adjacentStillActive = sql`exists (
+    select 1 from worksheet as adjacent
+    where adjacent.id = ${input.adjacentId}
+      and adjacent.unit_id = ${input.unitId}
+      and adjacent.position = ${input.adjacentPosition}
+      and adjacent.deleted_at is null
+  )`;
+  const previousChanged = sql`changes() > 0`;
+
+  const toTemporary = move(
+    input.targetId,
+    input.targetPosition,
+    input.temporaryPosition,
+    adjacentStillActive,
+  );
+  const adjacentToTarget = move(
+    input.adjacentId,
+    input.adjacentPosition,
+    input.targetPosition,
+    previousChanged,
+  );
+  const targetToAdjacent = move(
+    input.targetId,
+    input.temporaryPosition,
+    input.adjacentPosition,
+    previousChanged,
+  );
+  const statements = [
+    toTemporary,
+    adjacentToTarget,
+    targetToAdjacent,
+  ] as unknown as [typeof toTemporary, ...BatchItem<"sqlite">[]];
+
+  const results = await db.batch(statements);
+  const targetRows = results[2] as WorksheetRow[];
+  return targetRows[0];
 }

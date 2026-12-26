@@ -18,6 +18,7 @@ import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import {
   findActiveWorksheet,
   listActiveWorksheets,
+  listActiveWorksheetsByUnit,
   type WorksheetRow,
 } from "../../db/worksheet/get-worksheet";
 import { findActiveUnit } from "../../db/unit/get-unit";
@@ -27,6 +28,7 @@ import {
   copyWorksheet,
   insertWorksheet,
   softDeleteWorksheet,
+  swapWorksheetPositions,
   updateWorksheet,
 } from "../../db/worksheet/mutate-worksheet";
 import type { Env } from "./session";
@@ -35,6 +37,7 @@ import {
   ErrorSchema,
   IdParamsSchema,
   ListQuerySchema,
+  MoveWorksheetInputSchema,
   UpdateWorksheetInputSchema,
   WorksheetListSchema,
   WorksheetSchema,
@@ -62,6 +65,7 @@ function toWorksheetJson(row: WorksheetRow) {
     title: row.title,
     userId: row.userId,
     unitId: row.unitId,
+    position: row.position,
     isPublished: row.isPublished,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -350,6 +354,116 @@ worksheets.openapi(copyRoute, async (c) => {
   }
   const row = await copyWorksheet(db, source);
   return c.json(toWorksheetJson(row), 201);
+});
+
+// Detect a violation of the active unit position unique index.
+function isWorksheetPositionConflict(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("worksheet.position")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
+const moveRoute = createRoute({
+  method: "patch",
+  path: "/{id}/move",
+  tags: ["worksheets"],
+  summary: "Move one worksheet one step inside its unit",
+  description:
+    "Swaps the position of the worksheet with the adjacent active " +
+    "worksheet of the same unit. A published worksheet can move. " +
+    "A worksheet without a unit answers 400.",
+  security,
+  request: {
+    params: IdParamsSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: MoveWorksheetInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "The worksheet after the move.",
+      content: { "application/json": { schema: WorksheetSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation, the worksheet has no unit, or the " +
+        "worksheet is already at the top or bottom.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+worksheets.openapi(moveRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const { direction } = c.req.valid("json");
+  const db = c.get("db");
+  const row = await findActiveWorksheet(db, id, c.get("userId"));
+  if (!row) {
+    throw notFound();
+  }
+  if (row.unitId === null) {
+    throw httpError(400, "Worksheet has no unit");
+  }
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const active = await listActiveWorksheetsByUnit(db, row.unitId);
+    const targetIndex = active.findIndex((item) => item.id === id);
+    if (targetIndex === -1) {
+      throw notFound();
+    }
+    const adjacentIndex = direction === "up" ? targetIndex - 1 : targetIndex + 1;
+    if (adjacentIndex < 0 || adjacentIndex >= active.length) {
+      throw httpError(
+        400,
+        direction === "up"
+          ? "Worksheet is already at the top"
+          : "Worksheet is already at the bottom",
+      );
+    }
+    const target = active[targetIndex];
+    const adjacent = active[adjacentIndex];
+    const temporaryPosition =
+      (active[active.length - 1].position ?? active.length) + 1;
+    try {
+      const updated = await swapWorksheetPositions(db, {
+        unitId: row.unitId,
+        targetId: target.id,
+        targetPosition: target.position ?? 0,
+        adjacentId: adjacent.id,
+        adjacentPosition: adjacent.position ?? 0,
+        temporaryPosition,
+      });
+      if (!updated) {
+        throw notFound();
+      }
+      return c.json(toWorksheetJson(updated), 200);
+    } catch (error) {
+      lastError = error;
+      if (!isWorksheetPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 });
 
 export default worksheets;

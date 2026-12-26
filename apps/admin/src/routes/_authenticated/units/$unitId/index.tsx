@@ -1,10 +1,12 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { toast } from 'sonner'
 
 import { StatusPage } from '@/components/ui/status-page'
 import { WorksheetRowActions } from '@/components/worksheet-row-actions'
 import { isoDatePrefix } from '@/lib/date'
 import { getUnit } from '@/server/units/get-unit'
 import { listUnitWorksheets } from '@/server/worksheets/list-unit-worksheets'
+import { moveWorksheet } from '@/server/worksheets/move-worksheet'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { pageTitle } from '@/lib/page-title'
 
@@ -25,11 +27,21 @@ export const Route = createFileRoute('/_authenticated/units/$unitId/')({
   component: UnitDetail,
 })
 
-// One worksheet row. The Actions menu holds the edit link and the
-// copy action, like the worksheets index.
-function UnitWorksheetRow({ worksheet }: { worksheet: Worksheet }) {
+// One worksheet row with the position cell and the actions menu.
+function UnitWorksheetRow({
+  worksheet,
+  canMoveUp,
+  canMoveDown,
+  onMove,
+}: {
+  worksheet: Worksheet
+  canMoveUp: boolean
+  canMoveDown: boolean
+  onMove: (direction: 'up' | 'down') => Promise<void>
+}) {
   return (
     <tr className="border-b">
+      <td className="px-4 py-2">{worksheet.position}</td>
       <td className="px-4 py-2">
         <Link
           to="/worksheets/$worksheetId"
@@ -42,7 +54,12 @@ function UnitWorksheetRow({ worksheet }: { worksheet: Worksheet }) {
       <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
       <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>
       <td className="px-4 py-2">
-        <WorksheetRowActions worksheet={worksheet} />
+        <WorksheetRowActions
+          worksheet={worksheet}
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onMove={onMove}
+        />
       </td>
     </tr>
   )
@@ -50,6 +67,26 @@ function UnitWorksheetRow({ worksheet }: { worksheet: Worksheet }) {
 
 function UnitDetail() {
   const { unit, worksheets } = Route.useLoaderData()
+  const router = useRouter()
+
+  async function handleMove(worksheetId: string, direction: 'up' | 'down') {
+    try {
+      const result = await moveWorksheet({
+        data: { worksheetId, direction },
+      })
+      if (result.status === 'ok') {
+        toast.success(
+          direction === 'up' ? 'Worksheet moved up' : 'Worksheet moved down',
+        )
+        await router.invalidate()
+        return
+      }
+      toast.error(result.message ?? 'Move worksheet failed. Try again.')
+    } catch (error) {
+      console.error('move worksheet failed: the request threw', error)
+      toast.error('Move worksheet failed. Try again.')
+    }
+  }
 
   if (unit.status === 'not-found') {
     return (
@@ -122,6 +159,7 @@ function UnitDetail() {
       <table className="w-full text-left text-sm">
         <thead>
           <tr>
+            <th className="border-b px-4 py-2">Position</th>
             <th className="border-b px-4 py-2">Title</th>
             <th className="border-b px-4 py-2">Is Published?</th>
             <th className="border-b px-4 py-2">Created</th>
@@ -131,13 +169,19 @@ function UnitDetail() {
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={5}>
                 No worksheets in this unit yet.
               </td>
             </tr>
           ) : (
-            items.map((worksheet) => (
-              <UnitWorksheetRow key={worksheet.id} worksheet={worksheet} />
+            items.map((worksheet, index) => (
+              <UnitWorksheetRow
+                key={worksheet.id}
+                worksheet={worksheet}
+                canMoveUp={index > 0}
+                canMoveDown={index < items.length - 1}
+                onMove={(direction) => handleMove(worksheet.id, direction)}
+              />
             ))
           )}
         </tbody>

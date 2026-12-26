@@ -105,13 +105,14 @@ export const ListQuerySchema = z.object({
     .default(10)
     .openapi({ example: 10, description: "Rows per page. 1 to 100." }),
   order: z
-    .enum(["asc", "desc", "latest_submission"])
+    .enum(["asc", "desc", "latest_submission", "position"])
     .default("desc")
     .openapi({
       example: "desc",
       description:
         "Sort order by creation date. latest_submission sorts by the " +
-        "newest submission of the worksheet, newest first. Worksheets " +
+        "newest submission of the worksheet, newest first. position " +
+        "sorts by unit position and requires unitId. Worksheets " +
         "without a submission sort last.",
     }),
   // The transport is a string, so the two string forms are the
@@ -136,7 +137,14 @@ export const ListQuerySchema = z.object({
         "The filter checks the stored unit_id value only. It does not " +
         "check that the unit is active.",
     }),
-});
+})
+  .refine(
+    (query) => query.order !== "position" || query.unitId !== undefined,
+    {
+      message: "order=position requires unitId",
+    },
+  )
+  .openapi("ListQuery");
 
 // One worksheet in a JSON response. deleted_at is internal. It is not
 // here. The create, get, and patch routes return this shape.
@@ -154,6 +162,15 @@ export const WorksheetSchema = z
           "Unit of the worksheet. Null means it belongs to no unit. " +
           "A unit delete detaches its active worksheets and sets this " +
           "field to null.",
+      }),
+    position: z
+      .number()
+      .int()
+      .min(1)
+      .nullable()
+      .openapi({
+        example: 1,
+        description: "Rank inside the parent unit. Null when unitId is null.",
       }),
     isPublished: z.boolean().openapi({
       example: false,
@@ -198,6 +215,15 @@ export const ErrorSchema = z
     error: z.string().openapi({ example: "Worksheet not found" }),
   })
   .openapi("Error");
+
+// Body of the worksheet move endpoint.
+export const MoveWorksheetInputSchema = z
+  .object({
+    direction: z
+      .enum(["up", "down"])
+      .openapi({ example: "up" }),
+  })
+  .openapi("MoveWorksheetInput");
 
 // Type of one worksheet row in a JSON response.
 export type WorksheetJson = z.infer<typeof WorksheetSchema>;

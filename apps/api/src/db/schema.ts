@@ -270,6 +270,8 @@ export const worksheet = sqliteTable(
     // Optional link to a unit. Null means the worksheet belongs to no
     // unit. The unit delete detaches the active worksheets.
     unitId: text("unit_id").references(() => unit.id, { onDelete: "set null" }),
+    // Rank inside the parent unit. Null when the worksheet has no unit.
+    position: integer("position"),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -281,6 +283,9 @@ export const worksheet = sqliteTable(
   (table) => [
     index("worksheet_user_id_created_at_idx").on(table.userId, table.createdAt),
     index("worksheet_unit_id_idx").on(table.unitId),
+    uniqueIndex("worksheet_unit_id_position_active_unique")
+      .on(table.unitId, table.position)
+      .where(sql`${table.unitId} is not null and ${table.deletedAt} is null`),
   ],
 );
 

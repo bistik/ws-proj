@@ -51,7 +51,7 @@ export async function findActiveWorksheetById(
 export type ListOptions = {
   page: number;
   limit: number;
-  order: "asc" | "desc" | "latest_submission";
+  order: "asc" | "desc" | "latest_submission" | "position";
   // With true, keep only the worksheets with at least one submission.
   hasSubmissions?: boolean;
   // Keep only the worksheets that store this unit id.
@@ -65,6 +65,31 @@ export type WorksheetListRow = WorksheetRow & {
   // Unix seconds of the newest submission. Null without one.
   latestSubmissionAt: number | null;
 };
+
+// Return the highest active position of one unit, or 0 when it has no
+// active worksheet.
+export async function findMaxActiveWorksheetPosition(
+  db: Db,
+  unitId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ max: sql<number | null>`max(${worksheet.position})` })
+    .from(worksheet)
+    .where(and(eq(worksheet.unitId, unitId), isNull(worksheet.deletedAt)));
+  return Number(row?.max ?? 0);
+}
+
+// List all active worksheets of one unit in position order.
+export async function listActiveWorksheetsByUnit(
+  db: Db,
+  unitId: string,
+): Promise<WorksheetRow[]> {
+  return db
+    .select()
+    .from(worksheet)
+    .where(and(eq(worksheet.unitId, unitId), isNull(worksheet.deletedAt)))
+    .orderBy(asc(worksheet.position), sql`worksheet.rowid asc`);
+}
 
 // List one page of active worksheets of one user, with the submission
 // count and the latest submission date of each worksheet. Also count
@@ -100,7 +125,9 @@ export async function listActiveWorksheets(
       ? [desc(latestSubmissionAt), sql`worksheet.rowid desc`]
       : options.order === "asc"
         ? [asc(worksheet.createdAt), sql`worksheet.rowid asc`]
-        : [desc(worksheet.createdAt), sql`worksheet.rowid desc`];
+        : options.order === "position"
+          ? [asc(worksheet.position), sql`worksheet.rowid asc`]
+          : [desc(worksheet.createdAt), sql`worksheet.rowid desc`];
 
   // Without the filter, a plain count of the worksheet rows is cheaper
   // than counting the groups of the join. With it, count the groups

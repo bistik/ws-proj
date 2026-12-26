@@ -1575,6 +1575,7 @@ describe("copy worksheet endpoint", () => {
       "createdAt",
       "id",
       "isPublished",
+      "position",
       "title",
       "unitId",
       "updatedAt",

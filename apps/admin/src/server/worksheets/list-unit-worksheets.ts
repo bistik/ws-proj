@@ -12,11 +12,11 @@ import type { ListWorksheetsResult } from './list-worksheets'
 export const listUnitWorksheets = createServerFn({ method: 'GET' })
   .validator((input: { unitId: string }) => input)
   .handler(async ({ data }) => {
-    // Page 1, up to 100 rows, newest first, like the worksheets index.
+    // Page 1, up to 100 rows in unit position order.
     const query = new URLSearchParams({
       page: '1',
       limit: '100',
-      order: 'desc',
+      order: 'position',
       unitId: data.unitId,
     })
     const cookie = getRequest().headers.get('cookie')
