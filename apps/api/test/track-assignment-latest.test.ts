@@ -210,7 +210,7 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     expect(await res.json()).toEqual({ error: "Unauthorized" });
   });
 
-  test("returns the latest outline with ordered units and newest worksheets", async () => {
+  test("returns the latest outline with ordered units and position worksheets", async () => {
     const user = await signUp();
     const emptyTrack = await createTrack(user.token, "Empty track");
     const outlineTrack = await createTrack(user.token, "Outline track");
@@ -224,18 +224,18 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
       unitSecond.id,
     ]);
 
-    const newSheet = await createWorksheet(
+    const firstSheet = await createWorksheet(
       user.token,
-      "New sheet",
+      "First sheet",
       unitFirst.id,
     );
-    const oldSheet = await createWorksheet(
+    const secondSheet = await createWorksheet(
       user.token,
-      "Old sheet",
+      "Second sheet",
       unitFirst.id,
     );
-    await setWorksheetCreatedAt(newSheet.id, 200);
-    await setWorksheetCreatedAt(oldSheet.id, 100);
+    await setWorksheetCreatedAt(firstSheet.id, 100);
+    await setWorksheetCreatedAt(secondSheet.id, 200);
 
     const emptyAssignment = await createAssignment(
       user.token,
@@ -261,8 +261,8 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
       unitSecond.id,
     ]);
     expect(body.units[0].worksheets.map((sheet) => sheet.id)).toEqual([
-      newSheet.id,
-      oldSheet.id,
+      firstSheet.id,
+      secondSheet.id,
     ]);
     expect(body.units[1].worksheets).toEqual([]);
 

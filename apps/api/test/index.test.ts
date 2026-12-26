@@ -191,6 +191,7 @@ describe("documentation", () => {
         "/api/v1/worksheets",
         "/api/v1/worksheets/{id}",
         "/api/v1/worksheets/{id}/copy",
+        "/api/v1/worksheets/{id}/move",
         "/api/v1/units",
         "/api/v1/units/{id}",
         "/api/v1/tracks/assignments",
