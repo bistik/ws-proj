@@ -1407,6 +1407,7 @@ test('disables the move item while the move request is in flight', async ({
   const worksheet = await createWorksheet(context, 'Move Pending Worksheet')
   await createQuestion(context, worksheet.id, 1, 'Move Pending Prompt One')
   await createQuestion(context, worksheet.id, 2, 'Move Pending Prompt Two')
+  await createQuestion(context, worksheet.id, 3, 'Move Pending Prompt Three')
 
   await page.goto(worksheetUrl(worksheet.id))
 
@@ -1433,8 +1434,14 @@ test('disables the move item while the move request is in flight', async ({
     await openActionsMenu(page, row)
   }
   const moveUp = menu.getByRole('menuitem', { name: 'Move up', exact: true })
+  const moveDown = menu.getByRole('menuitem', {
+    name: 'Move down',
+    exact: true,
+  })
   await expect(moveUp).toBeVisible()
   await expect(moveUp).toBeDisabled()
+  await expect(moveDown).toBeVisible()
+  await expect(moveDown).toBeDisabled()
 
   release()
 

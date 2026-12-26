@@ -206,7 +206,7 @@ function QuestionRow({
             {!isPublished && canMoveUp ? (
               <DropdownMenuItem
                 onSelect={() => void handleMove('up')}
-                disabled={moving === 'up'}
+                disabled={moving !== null}
                 className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
               >
                 Move up
@@ -215,7 +215,7 @@ function QuestionRow({
             {!isPublished && canMoveDown ? (
               <DropdownMenuItem
                 onSelect={() => void handleMove('down')}
-                disabled={moving === 'down'}
+                disabled={moving !== null}
                 className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
               >
                 Move down
