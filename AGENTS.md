@@ -1,7 +1,7 @@
 # Agent Rules
 
 These rules apply to all agent work in this repository. They come from
-the review of PR #13.
+pull request reviews.
 
 ## SQL migration files
 
@@ -9,6 +9,8 @@ The files in `apps/api/drizzle/` are migration files. Wrangler and the
 vitest plugin split the SQL by semicolons. The `--> statement-breakpoint`
 marker is only a comment for both runners.
 
+- Give each migration file a descriptive name for its schema change.
+  Do not keep Drizzle's random generated name.
 - Never rename a migration file after it applies to a database.
   Wrangler tracks D1 migrations by file name. A rename makes Wrangler
   apply the same migration again.
