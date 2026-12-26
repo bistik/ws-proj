@@ -62,7 +62,11 @@ export function WorksheetRowActions({
             Edit worksheet
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void handleCopy()} disabled={copying}>
+        <DropdownMenuItem
+          onSelect={() => void handleCopy()}
+          disabled={copying}
+          className="text-[color:var(--lagoon-deep)] focus:text-[#246f76]"
+        >
           Copy worksheet
         </DropdownMenuItem>
         {/* The API rejects question changes while the worksheet is
