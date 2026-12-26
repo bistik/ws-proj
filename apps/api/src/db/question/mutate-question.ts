@@ -14,7 +14,7 @@
  * runs in one D1 batch, so the rows commit together or not at all.
  */
 
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -291,28 +291,62 @@ export type SwapQuestionPositionsInput = {
 
 // Swap the positions of two active questions in one D1 batch. The
 // target moves to a temporary position first, so the unique index never
-// sees a duplicate active position. Both rows share one updated_at.
+// sees a duplicate active position. The batch changes no row when either
+// question is no longer active at the position read before the batch.
 export async function swapQuestionPositions(
   db: Db,
   input: SwapQuestionPositionsInput,
 ): Promise<QuestionRow | undefined> {
   const now = new Date();
-  const move = (id: string, position: number) =>
+  const move = (
+    id: string,
+    fromPosition: number,
+    toPosition: number,
+    guard?: SQL,
+  ) =>
     db
       .update(question)
-      .set({ position, updatedAt: now })
+      .set({ position: toPosition, updatedAt: now })
       .where(
         and(
           eq(question.id, id),
           eq(question.worksheetId, input.worksheetId),
+          eq(question.position, fromPosition),
           isNull(question.deletedAt),
+          guard,
         ),
       )
       .returning();
 
-  const toTemporary = move(input.targetId, input.temporaryPosition);
-  const adjacentToTarget = move(input.adjacentId, input.targetPosition);
-  const targetToAdjacent = move(input.targetId, input.adjacentPosition);
+  // Both rows must stay active at the positions read before the batch.
+  const adjacentStillActive = sql`exists (
+    select 1 from question as adjacent
+    where adjacent.id = ${input.adjacentId}
+      and adjacent.worksheet_id = ${input.worksheetId}
+      and adjacent.position = ${input.adjacentPosition}
+      and adjacent.deleted_at is null
+  )`;
+  // changes() reads the row count of the previous statement in the batch.
+  const previousChanged = sql`changes() > 0`;
+
+  const toTemporary = move(
+    input.targetId,
+    input.targetPosition,
+    input.temporaryPosition,
+    adjacentStillActive,
+  );
+  const adjacentToTarget = move(
+    input.adjacentId,
+    input.adjacentPosition,
+    input.targetPosition,
+    previousChanged,
+  );
+  const targetToAdjacent = move(
+    input.targetId,
+    input.temporaryPosition,
+    input.adjacentPosition,
+    previousChanged,
+  );
   const statements = [
     toTemporary,
     adjacentToTarget,

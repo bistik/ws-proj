@@ -1,5 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, test } from "vitest";
+import { createDb } from "../src/db/db";
+import { swapQuestionPositions } from "../src/db/question/mutate-question";
 import app from "../src/index";
 
 /**
@@ -213,6 +215,16 @@ async function deleteResource(token: string, path: string) {
     env,
   );
   expect(res.status, `DELETE ${path} must answer 204`).toBe(204);
+}
+
+// Read the stored position of one question row.
+async function questionPosition(id: string) {
+  const row = await env.DB.prepare(
+    "SELECT position FROM question WHERE id = ?",
+  )
+    .bind(id)
+    .first<{ position: number }>();
+  return row?.position;
 }
 
 describe("move question", () => {
@@ -711,6 +723,77 @@ describe("move question", () => {
       .all<{ position: number }>();
     expect(results.map((row) => row.position)).toEqual([1, 2, 3]);
     expect(results.map((row) => row.position)).not.toContain(4);
+  });
+
+  test("A concurrent soft delete of the target changes no row", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Delete target");
+    const first = await createShortTextQuestion(user.token, worksheet.id, 1);
+    const second = await createShortTextQuestion(user.token, worksheet.id, 2);
+    await deleteResource(
+      user.token,
+      `/api/v1/worksheets/${worksheet.id}/questions/${first.id}`,
+    );
+
+    const updated = await swapQuestionPositions(createDb(env.DB), {
+      worksheetId: worksheet.id,
+      targetId: first.id,
+      targetPosition: 1,
+      adjacentId: second.id,
+      adjacentPosition: 2,
+      temporaryPosition: 3,
+    });
+
+    expect(updated).toBeUndefined();
+    expect(await questionPosition(first.id)).toBe(1);
+    expect(await questionPosition(second.id)).toBe(2);
+  });
+
+  test("A concurrent soft delete of the adjacent question changes no row", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Delete adjacent");
+    const first = await createShortTextQuestion(user.token, worksheet.id, 1);
+    const second = await createShortTextQuestion(user.token, worksheet.id, 2);
+    await deleteResource(
+      user.token,
+      `/api/v1/worksheets/${worksheet.id}/questions/${second.id}`,
+    );
+
+    const updated = await swapQuestionPositions(createDb(env.DB), {
+      worksheetId: worksheet.id,
+      targetId: first.id,
+      targetPosition: 1,
+      adjacentId: second.id,
+      adjacentPosition: 2,
+      temporaryPosition: 3,
+    });
+
+    expect(updated).toBeUndefined();
+    expect(await questionPosition(first.id)).toBe(1);
+    expect(await questionPosition(second.id)).toBe(2);
+  });
+
+  test("A concurrent position change changes no row", async () => {
+    const user = await signUp();
+    const worksheet = await createWorksheet(user.token, "Position race");
+    const first = await createShortTextQuestion(user.token, worksheet.id, 1);
+    const second = await createShortTextQuestion(user.token, worksheet.id, 2);
+    await env.DB.prepare("UPDATE question SET position = 5 WHERE id = ?")
+      .bind(second.id)
+      .run();
+
+    const updated = await swapQuestionPositions(createDb(env.DB), {
+      worksheetId: worksheet.id,
+      targetId: first.id,
+      targetPosition: 1,
+      adjacentId: second.id,
+      adjacentPosition: 2,
+      temporaryPosition: 6,
+    });
+
+    expect(updated).toBeUndefined();
+    expect(await questionPosition(first.id)).toBe(1);
+    expect(await questionPosition(second.id)).toBe(5);
   });
 
   test("The OpenAPI document includes the move question path", async () => {
