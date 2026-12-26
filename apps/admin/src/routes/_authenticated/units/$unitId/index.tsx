@@ -1,15 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { StatusPage } from '@/components/ui/status-page'
+import { WorksheetRowActions } from '@/components/worksheet-row-actions'
 import { isoDatePrefix } from '@/lib/date'
 import { getUnit } from '@/server/units/get-unit'
 import { listUnitWorksheets } from '@/server/worksheets/list-unit-worksheets'
+import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/units/$unitId/')({
@@ -28,6 +24,29 @@ export const Route = createFileRoute('/_authenticated/units/$unitId/')({
   },
   component: UnitDetail,
 })
+
+// One worksheet row. The Actions menu holds the edit link and the
+// copy action, like the worksheets index.
+function UnitWorksheetRow({ worksheet }: { worksheet: Worksheet }) {
+  return (
+    <tr className="border-b">
+      <td className="px-4 py-2">
+        <Link
+          to="/worksheets/$worksheetId"
+          params={{ worksheetId: worksheet.id }}
+          className="hover:underline"
+        >
+          {worksheet.title}
+        </Link>
+      </td>
+      <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
+      <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>
+      <td className="px-4 py-2">
+        <WorksheetRowActions worksheet={worksheet} />
+      </td>
+    </tr>
+  )
+}
 
 function UnitDetail() {
   const { unit, worksheets } = Route.useLoaderData()
@@ -118,43 +137,7 @@ function UnitDetail() {
             </tr>
           ) : (
             items.map((worksheet) => (
-              <tr key={worksheet.id} className="border-b">
-                <td className="px-4 py-2">
-                  <Link
-                    to="/worksheets/$worksheetId"
-                    params={{ worksheetId: worksheet.id }}
-                    className="hover:underline"
-                  >
-                    {worksheet.title}
-                  </Link>
-                </td>
-                <td className="px-4 py-2">
-                  {worksheet.isPublished ? 'Yes' : 'No'}
-                </td>
-                <td className="px-4 py-2">
-                  {isoDatePrefix(worksheet.createdAt)}
-                </td>
-                <td className="px-4 py-2">
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger
-                      aria-label="Actions"
-                      className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      ⋯
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-40">
-                      <DropdownMenuItem asChild>
-                        <Link
-                          to="/worksheets/$worksheetId/edit"
-                          params={{ worksheetId: worksheet.id }}
-                        >
-                          Edit worksheet
-                        </Link>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </td>
-              </tr>
+              <UnitWorksheetRow key={worksheet.id} worksheet={worksheet} />
             ))
           )}
         </tbody>

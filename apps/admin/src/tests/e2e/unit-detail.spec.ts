@@ -3,7 +3,9 @@ import type { BrowserContext } from '@playwright/test'
 
 import { openActionsMenu } from '../hydration'
 import { signUp } from '../sign-up'
+import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
+import { clickCopyWorksheet } from '../worksheet-actions'
 
 // Creates one unit through the API with the session of the context.
 // Returns the created row so a test can use the id.
@@ -211,7 +213,7 @@ test('links the edit worksheet action to the row edit page', async ({
     await expect(row.getByRole('button', { name: 'Actions' })).toBeVisible()
     await openActionsMenu(page, row)
     const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem')).toHaveCount(1)
+    await expect(menu.getByRole('menuitem')).toHaveCount(2)
     const link = menu.getByRole('menuitem', { name: 'Edit worksheet' })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute(
@@ -238,6 +240,48 @@ test('links each unit title on the listing to the unit detail page', async ({
   await expect(cell).toBeVisible()
   const link = cell.getByRole('link', { name: 'Listing Unit' })
   await expect(link).toHaveAttribute('href', unitUrl(unit.id))
+})
+
+test('copies a worksheet in the same unit and shows the copy at the top', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Unit Detail Copy')
+  const unit = await createUnit(context, 'Copy Unit')
+  const source = await createWorksheetInUnit(
+    context,
+    unit.id,
+    'Unit Copy Source',
+  )
+  await createWorksheetInUnit(context, unit.id, 'Newer Unit Worksheet')
+
+  await page.goto(unitUrl(unit.id))
+
+  const table = page.getByRole('table')
+  const row = table.locator('tbody tr').filter({ hasText: source.title })
+  await clickCopyWorksheet(page, row)
+
+  await expect(toasterList(page).getByText('Worksheet copied')).toBeVisible()
+  const rows = table.locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+  const firstRow = rows.nth(0)
+  await expect(firstRow).toContainText('Copy of Unit Copy Source')
+  const link = firstRow.getByRole('link', { name: 'Copy of Unit Copy Source' })
+  const href = await link.getAttribute('href')
+  if (href === null) {
+    throw new Error('the copied worksheet link has no href')
+  }
+  const copyId = href.split('/').pop()
+  if (!copyId) {
+    throw new Error('the copied worksheet link has no id')
+  }
+  const res = await context.request.get(
+    `${API_URL}/api/v1/worksheets/${copyId}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(200)
+  const copy = (await res.json()) as { unitId: string | null }
+  expect(copy.unitId).toBe(unit.id)
 })
 
 test('shows an edit unit link above the worksheets table', async ({

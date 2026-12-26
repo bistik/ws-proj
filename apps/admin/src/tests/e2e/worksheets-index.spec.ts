@@ -2,8 +2,10 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext } from '@playwright/test'
 
 import { signUp } from '../sign-up'
-import { openActionsMenu } from '../hydration'
+import { openActionsMenu, waitForHydration } from '../hydration'
+import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
+import { clickCopyWorksheet } from '../worksheet-actions'
 
 // Creates a worksheet through the API with the session of the context.
 // Returns the created row so a test can use the id.
@@ -34,6 +36,31 @@ async function publishWorksheet(context: BrowserContext, id: string) {
     { headers: { Origin: ADMIN_URL }, data: { isPublished: true } },
   )
   expect(res.status()).toBe(200)
+}
+
+// Creates one short text question through the API with the session of
+// the context. Returns the created row so a test can use the id.
+async function createQuestion(
+  context: BrowserContext,
+  worksheetId: string,
+  position: number,
+  promptText: string,
+) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/worksheets/${worksheetId}/questions`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: {
+        position,
+        questionType: 'short_text',
+        promptText,
+        answerSlots: [{ slotIndex: 1 }],
+      },
+    },
+  )
+  expect(res.status()).toBe(201)
+  const question = (await res.json()) as { id: string; position: number }
+  return { ...question, prompt: promptText }
 }
 
 test('lists the worksheets of the user in a table', async ({
@@ -199,4 +226,147 @@ test('opens a row menu with edit and add question links', async ({
   const menu = page.getByRole('menu')
   await expect(menu.getByText('Edit worksheet')).toBeVisible()
   await expect(menu.getByText('Add question')).toBeVisible()
+})
+
+test('shows a copy worksheet action after edit worksheet in each row menu', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Copy Menu User')
+  const worksheets = [
+    await createWorksheet(context, 'Copy Menu One'),
+    await createWorksheet(context, 'Copy Menu Two'),
+  ]
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  for (const worksheet of worksheets) {
+    const row = table.locator('tbody tr').filter({ hasText: worksheet.title })
+    await openActionsMenu(page, row)
+    const items = page.getByRole('menu').getByRole('menuitem')
+    await expect(items.nth(0)).toHaveText('Edit worksheet')
+    await expect(items.nth(1)).toHaveText('Copy worksheet')
+    await expect(items.nth(2)).toHaveText('Add question')
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+})
+
+test('creates a draft copy at the top of the list after a copy', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Copy Row User')
+  const source = await createWorksheet(context, 'Algebra Source')
+  await createWorksheet(context, 'Geometry Warmups')
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  const sourceRow = table.locator('tbody tr').filter({ hasText: source.title })
+  await clickCopyWorksheet(page, sourceRow)
+
+  await expect(toasterList(page).getByText('Worksheet copied')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  const firstRow = table.locator('tbody tr').nth(0)
+  await expect(firstRow).toContainText('Copy of Algebra Source')
+  await expect(
+    firstRow.getByRole('cell', { name: 'No', exact: true }),
+  ).toBeVisible()
+})
+
+test('copies the source questions into the new worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Copy Questions User')
+  const source = await createWorksheet(context, 'Copy Questions Source')
+  await createQuestion(context, source.id, 1, 'Copied Prompt One')
+  await createQuestion(context, source.id, 2, 'Copied Prompt Two')
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  const sourceRow = table.locator('tbody tr').filter({ hasText: source.title })
+  await clickCopyWorksheet(page, sourceRow)
+
+  const copyRow = table
+    .locator('tbody tr')
+    .filter({ hasText: 'Copy of Copy Questions Source' })
+  await expect(copyRow).toBeVisible()
+  await copyRow
+    .getByRole('link', { name: 'Copy of Copy Questions Source' })
+    .click()
+
+  await expect(page).toHaveURL(/\/worksheets\/[^/]+$/)
+  await expect(
+    page.getByRole('heading', { name: 'Copy of Copy Questions Source' }),
+  ).toBeVisible()
+  const questionTable = page.getByRole('table')
+  await expect(questionTable.locator('tbody tr')).toHaveCount(2)
+  await expect(questionTable.locator('tbody tr').nth(0)).toContainText(
+    'Copied Prompt One',
+  )
+  await expect(questionTable.locator('tbody tr').nth(1)).toContainText(
+    'Copied Prompt Two',
+  )
+})
+
+test('copies a published worksheet into a draft and keeps the source published', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Copy Published User')
+  const source = await createWorksheet(context, 'Published Copy Source')
+  await publishWorksheet(context, source.id)
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  const sourceRow = table.locator('tbody tr').filter({ hasText: source.title })
+  await clickCopyWorksheet(page, sourceRow)
+
+  await expect(toasterList(page).getByText('Worksheet copied')).toBeVisible()
+  const rows = table.locator('tbody tr')
+  await expect(rows).toHaveCount(2)
+  const copyRow = rows.nth(0)
+  await expect(copyRow).toContainText('Copy of Published Copy Source')
+  await expect(
+    copyRow.getByRole('cell', { name: 'No', exact: true }),
+  ).toBeVisible()
+  const sourceRowAfter = rows.nth(1)
+  await expect(sourceRowAfter).toContainText('Published Copy Source')
+  await expect(
+    sourceRowAfter.getByRole('cell', { name: 'Yes', exact: true }),
+  ).toBeVisible()
+})
+
+test('shows the API error toast and keeps the list unchanged when a copy fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Copy Failure User')
+  const source = await createWorksheet(context, 'Stale Copy Source')
+
+  await page.goto('/worksheets')
+
+  const table = page.getByRole('table')
+  const row = table.locator('tbody tr').filter({ hasText: source.title })
+  await openActionsMenu(page, row)
+  await deleteWorksheet(context, source.id)
+
+  const copyItem = page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Copy worksheet', exact: true })
+  await expect(copyItem).toBeVisible()
+  await waitForHydration(page, copyItem)
+  await copyItem.click()
+
+  await expect(
+    toasterList(page).getByText('Worksheet not found', { exact: true }),
+  ).toBeVisible()
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(row).toBeVisible()
 })

@@ -1,11 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { WorksheetRowActions } from '@/components/worksheet-row-actions'
 import { isoDatePrefix } from '@/lib/date'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { listWorksheets } from '@/server/worksheets/list-worksheets'
@@ -39,36 +34,7 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
       <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
       <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>
       <td className="px-4 py-2 text-right">
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger
-            aria-label="Actions"
-            className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            ⋯
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
-              <Link
-                to="/worksheets/$worksheetId/edit"
-                params={{ worksheetId: worksheet.id }}
-              >
-                Edit worksheet
-              </Link>
-            </DropdownMenuItem>
-            {/* The API rejects question changes while the worksheet is
-            published, so the link shows only for a draft. */}
-            {!worksheet.isPublished ? (
-              <DropdownMenuItem asChild>
-                <Link
-                  to="/worksheets/$worksheetId/questions/new"
-                  params={{ worksheetId: worksheet.id }}
-                >
-                  Add question
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WorksheetRowActions worksheet={worksheet} showAddQuestion />
       </td>
     </tr>
   )
