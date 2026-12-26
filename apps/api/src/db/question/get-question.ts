@@ -6,7 +6,7 @@
  * to build: the owner view with the answers or the student view without.
  */
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import {
   question,
@@ -134,4 +134,49 @@ export async function listQuestionAnswerSlots(
     .from(questionAnswerSlot)
     .where(eq(questionAnswerSlot.questionId, questionId))
     .orderBy(asc(questionAnswerSlot.slotIndex), sql`rowid asc`);
+}
+
+// List the active options of many questions with one query. Each group
+// stays ordered by position, with insertion order as the tiebreaker.
+export async function listActiveOptionsByQuestionIds(
+  db: Db,
+  questionIds: string[],
+): Promise<QuestionOptionRow[]> {
+  if (questionIds.length === 0) {
+    return [];
+  }
+  return db
+    .select()
+    .from(questionOption)
+    .where(
+      and(
+        inArray(questionOption.questionId, questionIds),
+        isNull(questionOption.deletedAt),
+      ),
+    )
+    .orderBy(
+      asc(questionOption.questionId),
+      asc(questionOption.position),
+      sql`rowid asc`,
+    );
+}
+
+// List the answer slots of many questions with one query. Each group
+// stays ordered by slot index, with insertion order as the tiebreaker.
+export async function listAnswerSlotsByQuestionIds(
+  db: Db,
+  questionIds: string[],
+): Promise<QuestionAnswerSlotRow[]> {
+  if (questionIds.length === 0) {
+    return [];
+  }
+  return db
+    .select()
+    .from(questionAnswerSlot)
+    .where(inArray(questionAnswerSlot.questionId, questionIds))
+    .orderBy(
+      asc(questionAnswerSlot.questionId),
+      asc(questionAnswerSlot.slotIndex),
+      sql`rowid asc`,
+    );
 }

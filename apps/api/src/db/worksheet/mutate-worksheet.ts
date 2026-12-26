@@ -8,8 +8,19 @@
  */
 
 import { and, eq, isNull } from "drizzle-orm";
-import { worksheet } from "../schema";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
+import {
+  question,
+  questionAnswerSlot,
+  questionOption,
+  worksheet,
+} from "../schema";
+import {
+  listActiveOptionsByQuestionIds,
+  listActiveQuestions,
+  listAnswerSlotsByQuestionIds,
+} from "../question/get-question";
 import type { WorksheetRow } from "./get-worksheet";
 
 export type InsertWorksheetInput = {
@@ -95,4 +106,143 @@ export async function softDeleteWorksheet(
     )
     .returning();
   return row;
+}
+
+// Build the copy title. Keep the prefix, cap the length at 255, and
+// remove trailing whitespace after truncation.
+function copyTitle(title: string): string {
+  return `Copy of ${title}`.slice(0, 255).trimEnd();
+}
+
+// Group rows by question id and keep their query order inside a group.
+function groupByQuestionId<T extends { questionId: string }>(
+  rows: T[],
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.questionId);
+    if (group) {
+      group.push(row);
+    } else {
+      groups.set(row.questionId, [row]);
+    }
+  }
+  return groups;
+}
+
+// Copy one active worksheet with its active questions, options, and
+// answer slots into a new draft. All inserts run in one D1 batch, so a
+// failure leaves no partial copy.
+export async function copyWorksheet(
+  db: Db,
+  source: WorksheetRow,
+): Promise<WorksheetRow> {
+  const newWorksheetId = crypto.randomUUID();
+  const sourceQuestions = await listActiveQuestions(db, source.id);
+  const sourceQuestionIds = sourceQuestions.map((row) => row.id);
+  const [sourceOptions, sourceSlots] = await Promise.all([
+    listActiveOptionsByQuestionIds(db, sourceQuestionIds),
+    listAnswerSlotsByQuestionIds(db, sourceQuestionIds),
+  ]);
+  const optionsByQuestion = groupByQuestionId(sourceOptions);
+  const slotsByQuestion = groupByQuestionId(sourceSlots);
+
+  const questionIds = new Map<string, string>();
+  const newQuestions = sourceQuestions.map((row) => {
+    const id = crypto.randomUUID();
+    questionIds.set(row.id, id);
+    return {
+      id,
+      worksheetId: newWorksheetId,
+      position: row.position,
+      questionType: row.questionType,
+      promptText: row.promptText,
+      promptImageUrl: row.promptImageUrl,
+    };
+  });
+
+  const newOptions: Array<{
+    id: string;
+    questionId: string;
+    label: string;
+    position: number;
+    isCorrect: boolean;
+  }> = [];
+  const newSlots: Array<{
+    id: string;
+    questionId: string;
+    slotIndex: number;
+    slotLabel: string | null;
+    expectedAnswer: string | null;
+    answerFormat: string;
+    fieldSize: string;
+  }> = [];
+
+  for (const row of sourceQuestions) {
+    const questionId = questionIds.get(row.id)!;
+    for (const option of optionsByQuestion.get(row.id) ?? []) {
+      newOptions.push({
+        id: crypto.randomUUID(),
+        questionId,
+        label: option.label,
+        position: option.position,
+        isCorrect: option.isCorrect,
+      });
+    }
+    for (const slot of slotsByQuestion.get(row.id) ?? []) {
+      newSlots.push({
+        id: crypto.randomUUID(),
+        questionId,
+        slotIndex: slot.slotIndex,
+        slotLabel: slot.slotLabel,
+        expectedAnswer: slot.expectedAnswer,
+        answerFormat: slot.answerFormat,
+        fieldSize: slot.fieldSize,
+      });
+    }
+  }
+
+  const insertWorksheetRow = db
+    .insert(worksheet)
+    .values({
+      id: newWorksheetId,
+      title: copyTitle(source.title),
+      userId: source.userId,
+      unitId: source.unitId,
+      isPublished: false,
+    })
+    .returning();
+  const statements: [typeof insertWorksheetRow, ...BatchItem<"sqlite">[]] = [
+    insertWorksheetRow,
+  ];
+
+  // One question binds 6 parameters, one option 5, and one slot 7. Split
+  // the bulk inserts so every statement binds at most 100 parameters.
+  const maxQuestionsPerInsert = Math.floor(100 / 6);
+  for (let index = 0; index < newQuestions.length; index += maxQuestionsPerInsert) {
+    statements.push(
+      db
+        .insert(question)
+        .values(newQuestions.slice(index, index + maxQuestionsPerInsert)),
+    );
+  }
+  const maxOptionsPerInsert = Math.floor(100 / 5);
+  for (let index = 0; index < newOptions.length; index += maxOptionsPerInsert) {
+    statements.push(
+      db
+        .insert(questionOption)
+        .values(newOptions.slice(index, index + maxOptionsPerInsert)),
+    );
+  }
+  const maxSlotsPerInsert = Math.floor(100 / 7);
+  for (let index = 0; index < newSlots.length; index += maxSlotsPerInsert) {
+    statements.push(
+      db
+        .insert(questionAnswerSlot)
+        .values(newSlots.slice(index, index + maxSlotsPerInsert)),
+    );
+  }
+
+  const [worksheetRows] = await db.batch(statements);
+  return worksheetRows[0];
 }
