@@ -48,10 +48,34 @@ export async function findActiveWorksheetById(
   return row;
 }
 
+// Load the active worksheets of one unit ordered by position.
+export async function listActiveUnitWorksheets(
+  db: Db,
+  unitId: string,
+): Promise<WorksheetRow[]> {
+  return db
+    .select()
+    .from(worksheet)
+    .where(and(eq(worksheet.unitId, unitId), isNull(worksheet.deletedAt)))
+    .orderBy(asc(worksheet.position), sql`worksheet.rowid asc`);
+}
+
+// Return the max active position of one unit. Return 0 without one.
+export async function findMaxActiveWorksheetPosition(
+  db: Db,
+  unitId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ max: sql<number | null>`max(${worksheet.position})` })
+    .from(worksheet)
+    .where(and(eq(worksheet.unitId, unitId), isNull(worksheet.deletedAt)));
+  return row?.max ?? 0;
+}
+
 export type ListOptions = {
   page: number;
   limit: number;
-  order: "asc" | "desc" | "latest_submission";
+  order: "asc" | "desc" | "latest_submission" | "position";
   // With true, keep only the worksheets with at least one submission.
   hasSubmissions?: boolean;
   // Keep only the worksheets that store this unit id.
@@ -98,9 +122,11 @@ export async function listActiveWorksheets(
   const orderBy =
     options.order === "latest_submission"
       ? [desc(latestSubmissionAt), sql`worksheet.rowid desc`]
-      : options.order === "asc"
-        ? [asc(worksheet.createdAt), sql`worksheet.rowid asc`]
-        : [desc(worksheet.createdAt), sql`worksheet.rowid desc`];
+      : options.order === "position"
+        ? [asc(worksheet.position), sql`worksheet.rowid asc`]
+        : options.order === "asc"
+          ? [asc(worksheet.createdAt), sql`worksheet.rowid asc`]
+          : [desc(worksheet.createdAt), sql`worksheet.rowid desc`];
 
   // Without the filter, a plain count of the worksheet rows is cheaper
   // than counting the groups of the join. With it, count the groups

@@ -103,7 +103,7 @@ export async function softDeleteUnit(
   // requesting user, even when the remove statement changes no row.
   const detach = db
     .update(worksheet)
-    .set({ unitId: null, updatedAt: new Date() })
+    .set({ unitId: null, position: null, updatedAt: new Date() })
     .where(
       and(
         eq(worksheet.unitId, input.id),
