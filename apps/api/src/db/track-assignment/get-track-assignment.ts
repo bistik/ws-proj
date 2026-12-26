@@ -96,8 +96,7 @@ export type TrackOutline = {
 };
 
 // Load the newest non-deleted assignment of one user, whatever its active
-// flag, with ordered units and newest-first worksheets. Do not filter by
-// track owner: a learner can be assigned another user's track.
+// flag, with ordered units and worksheets ordered by position.
 export async function findLatestTrackOutline(
   db: Db,
   userId: string,
@@ -127,6 +126,7 @@ export async function findLatestTrackOutline(
     .where(and(eq(unit.trackId, row.trackId), isNull(unit.deletedAt)))
     .orderBy(asc(unit.trackPosition), sql`unit.rowid asc`);
 
+  // Order worksheets inside each unit by position ascending.
   const worksheetRows = await db
     .select({
       unitId: unit.id,
@@ -149,7 +149,7 @@ export async function findLatestTrackOutline(
     .where(
       and(eq(unit.trackId, row.trackId), isNull(worksheet.deletedAt)),
     )
-    .orderBy(desc(worksheet.createdAt), sql`worksheet.rowid desc`);
+    .orderBy(asc(worksheet.position), sql`worksheet.rowid asc`);
 
   const worksheetsByUnit = new Map<string, TrackOutlineWorksheet[]>();
   for (const sheet of worksheetRows) {

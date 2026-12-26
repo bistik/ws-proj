@@ -7,7 +7,7 @@
  * soft-deleted, or owned by another user.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db";
 import {
@@ -21,7 +21,26 @@ import {
   listActiveQuestions,
   listAnswerSlotsByQuestionIds,
 } from "../question/get-question";
-import type { WorksheetRow } from "./get-worksheet";
+import {
+  findActiveWorksheet,
+  findMaxActiveWorksheetPosition,
+  type WorksheetRow,
+} from "./get-worksheet";
+
+// Detect a violation of the unique position index of the worksheets.
+export function isPositionConflict(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("UNIQUE constraint failed") &&
+      current.message.includes("worksheet.position")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
 
 export type InsertWorksheetInput = {
   id: string;
@@ -31,13 +50,31 @@ export type InsertWorksheetInput = {
   unitId: string | null;
 };
 
-// Insert one worksheet. Return the stored row.
+// Insert one worksheet. Retry on a concurrent position conflict.
 export async function insertWorksheet(
   db: Db,
   input: InsertWorksheetInput,
 ): Promise<WorksheetRow> {
-  const [row] = await db.insert(worksheet).values(input).returning();
-  return row;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const position =
+      input.unitId === null
+        ? null
+        : (await findMaxActiveWorksheetPosition(db, input.unitId)) + 1;
+    try {
+      const [row] = await db
+        .insert(worksheet)
+        .values({ ...input, position })
+        .returning();
+      return row;
+    } catch (error) {
+      lastError = error;
+      if (!isPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 }
 
 export type UpdateWorksheetInput = {
@@ -50,37 +87,66 @@ export type UpdateWorksheetInput = {
 };
 
 // Update the title, the publish flag, and the unit of one active
-// worksheet of one owner. Only the fields the input has change. The
-// publish flag sets and unsets at any time.
+// worksheet of one owner. A new unit assigns the next position.
 export async function updateWorksheet(
   db: Db,
   input: UpdateWorksheetInput,
 ): Promise<WorksheetRow | undefined> {
-  const patch: Partial<typeof worksheet.$inferInsert> = {
-    updatedAt: new Date(),
-  };
-  if (input.title !== undefined) {
-    patch.title = input.title;
-  }
-  if (input.isPublished !== undefined) {
-    patch.isPublished = input.isPublished;
-  }
-  if (input.unitId !== undefined) {
-    patch.unitId = input.unitId;
-  }
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let position: number | null | undefined;
+    if (input.unitId !== undefined) {
+      if (input.unitId === null) {
+        position = null;
+      } else {
+        const current = await findActiveWorksheet(db, input.id, input.userId);
+        if (!current) {
+          return undefined;
+        }
+        position =
+          input.unitId === current.unitId
+            ? undefined
+            : (await findMaxActiveWorksheetPosition(db, input.unitId)) + 1;
+      }
+    }
 
-  const [row] = await db
-    .update(worksheet)
-    .set(patch)
-    .where(
-      and(
-        eq(worksheet.id, input.id),
-        eq(worksheet.userId, input.userId),
-        isNull(worksheet.deletedAt),
-      ),
-    )
-    .returning();
-  return row;
+    const patch: Partial<typeof worksheet.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (input.title !== undefined) {
+      patch.title = input.title;
+    }
+    if (input.isPublished !== undefined) {
+      patch.isPublished = input.isPublished;
+    }
+    if (input.unitId !== undefined) {
+      patch.unitId = input.unitId;
+    }
+    if (position !== undefined) {
+      patch.position = position;
+    }
+
+    try {
+      const [row] = await db
+        .update(worksheet)
+        .set(patch)
+        .where(
+          and(
+            eq(worksheet.id, input.id),
+            eq(worksheet.userId, input.userId),
+            isNull(worksheet.deletedAt),
+          ),
+        )
+        .returning();
+      return row;
+    } catch (error) {
+      lastError = error;
+      if (!isPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 }
 
 export type SoftDeleteInput = {
@@ -202,47 +268,143 @@ export async function copyWorksheet(
     }
   }
 
-  const insertWorksheetRow = db
-    .insert(worksheet)
-    .values({
-      id: newWorksheetId,
-      title: copyTitle(source.title),
-      userId: source.userId,
-      unitId: source.unitId,
-      isPublished: false,
-    })
-    .returning();
-  const statements: [typeof insertWorksheetRow, ...BatchItem<"sqlite">[]] = [
-    insertWorksheetRow,
-  ];
+  const insertWorksheetRow = (position: number | null) =>
+    db
+      .insert(worksheet)
+      .values({
+        id: newWorksheetId,
+        title: copyTitle(source.title),
+        userId: source.userId,
+        unitId: source.unitId,
+        position,
+        isPublished: false,
+      })
+      .returning();
 
-  // One question binds 6 parameters, one option 5, and one slot 7. Split
-  // the bulk inserts so every statement binds at most 100 parameters.
-  const maxQuestionsPerInsert = Math.floor(100 / 6);
-  for (let index = 0; index < newQuestions.length; index += maxQuestionsPerInsert) {
-    statements.push(
-      db
-        .insert(question)
-        .values(newQuestions.slice(index, index + maxQuestionsPerInsert)),
-    );
-  }
-  const maxOptionsPerInsert = Math.floor(100 / 5);
-  for (let index = 0; index < newOptions.length; index += maxOptionsPerInsert) {
-    statements.push(
-      db
-        .insert(questionOption)
-        .values(newOptions.slice(index, index + maxOptionsPerInsert)),
-    );
-  }
-  const maxSlotsPerInsert = Math.floor(100 / 7);
-  for (let index = 0; index < newSlots.length; index += maxSlotsPerInsert) {
-    statements.push(
-      db
-        .insert(questionAnswerSlot)
-        .values(newSlots.slice(index, index + maxSlotsPerInsert)),
-    );
-  }
+  // Retry the whole batch on a position conflict. A failed batch rolls
+  // back every insert, so no partial copy stays.
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const position =
+      source.unitId === null
+        ? null
+        : (await findMaxActiveWorksheetPosition(db, source.unitId)) + 1;
+    const statement = insertWorksheetRow(position);
+    const statements: [typeof statement, ...BatchItem<"sqlite">[]] = [
+      statement,
+    ];
 
-  const [worksheetRows] = await db.batch(statements);
-  return worksheetRows[0];
+    // One question binds 6 parameters, one option 5, and one slot 7. Split
+    // the bulk inserts so every statement binds at most 100 parameters.
+    const maxQuestionsPerInsert = Math.floor(100 / 6);
+    for (let index = 0; index < newQuestions.length; index += maxQuestionsPerInsert) {
+      statements.push(
+        db
+          .insert(question)
+          .values(newQuestions.slice(index, index + maxQuestionsPerInsert)),
+      );
+    }
+    const maxOptionsPerInsert = Math.floor(100 / 5);
+    for (let index = 0; index < newOptions.length; index += maxOptionsPerInsert) {
+      statements.push(
+        db
+          .insert(questionOption)
+          .values(newOptions.slice(index, index + maxOptionsPerInsert)),
+      );
+    }
+    const maxSlotsPerInsert = Math.floor(100 / 7);
+    for (let index = 0; index < newSlots.length; index += maxSlotsPerInsert) {
+      statements.push(
+        db
+          .insert(questionAnswerSlot)
+          .values(newSlots.slice(index, index + maxSlotsPerInsert)),
+      );
+    }
+
+    try {
+      const [worksheetRows] = await db.batch(statements);
+      return worksheetRows[0];
+    } catch (error) {
+      lastError = error;
+      if (!isPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+}
+
+export type SwapWorksheetPositionsInput = {
+  unitId: string;
+  targetId: string;
+  targetPosition: number;
+  adjacentId: string;
+  adjacentPosition: number;
+  temporaryPosition: number;
+};
+
+// Swap two active worksheets of one unit in one D1 batch.
+export async function swapWorksheetPositions(
+  db: Db,
+  input: SwapWorksheetPositionsInput,
+): Promise<WorksheetRow | undefined> {
+  const now = new Date();
+  const move = (
+    id: string,
+    fromPosition: number,
+    toPosition: number,
+    guard?: SQL,
+  ) =>
+    db
+      .update(worksheet)
+      .set({ position: toPosition, updatedAt: now })
+      .where(
+        and(
+          eq(worksheet.id, id),
+          eq(worksheet.unitId, input.unitId),
+          eq(worksheet.position, fromPosition),
+          isNull(worksheet.deletedAt),
+          guard,
+        ),
+      )
+      .returning();
+
+  // Both rows must stay active at the positions read before the batch.
+  const adjacentStillActive = sql`exists (
+    select 1 from worksheet as adjacent
+    where adjacent.id = ${input.adjacentId}
+      and adjacent.unit_id = ${input.unitId}
+      and adjacent.position = ${input.adjacentPosition}
+      and adjacent.deleted_at is null
+  )`;
+  // changes() reads the row count of the previous statement in the batch.
+  const previousChanged = sql`changes() > 0`;
+
+  const toTemporary = move(
+    input.targetId,
+    input.targetPosition,
+    input.temporaryPosition,
+    adjacentStillActive,
+  );
+  const adjacentToTarget = move(
+    input.adjacentId,
+    input.adjacentPosition,
+    input.targetPosition,
+    previousChanged,
+  );
+  const targetToAdjacent = move(
+    input.targetId,
+    input.temporaryPosition,
+    input.adjacentPosition,
+    previousChanged,
+  );
+  const statements = [
+    toTemporary,
+    adjacentToTarget,
+    targetToAdjacent,
+  ] as unknown as [typeof toTemporary, ...BatchItem<"sqlite">[]];
+
+  const results = await db.batch(statements);
+  const targetRows = results[2] as WorksheetRow[];
+  return targetRows[0];
 }

@@ -105,14 +105,15 @@ export const ListQuerySchema = z.object({
     .default(10)
     .openapi({ example: 10, description: "Rows per page. 1 to 100." }),
   order: z
-    .enum(["asc", "desc", "latest_submission"])
+    .enum(["asc", "desc", "latest_submission", "position"])
     .default("desc")
     .openapi({
       example: "desc",
       description:
         "Sort order by creation date. latest_submission sorts by the " +
         "newest submission of the worksheet, newest first. Worksheets " +
-        "without a submission sort last.",
+        "without a submission sort last. position sorts a single unit " +
+        "by worksheet.position and requires unitId.",
     }),
   // The transport is a string, so the two string forms are the
   // values. The route maps them to a boolean.
@@ -155,6 +156,16 @@ export const WorksheetSchema = z
           "A unit delete detaches its active worksheets and sets this " +
           "field to null.",
       }),
+    position: z
+      .number()
+      .int()
+      .min(1)
+      .nullable()
+      .openapi({
+        example: 1,
+        description:
+          "Rank inside the parent unit. Null when unitId is null.",
+      }),
     isPublished: z.boolean().openapi({
       example: false,
       description:
@@ -191,6 +202,13 @@ export const WorksheetListSchema = z
     total: z.number().int().min(0),
   })
   .openapi("WorksheetList");
+
+// Body of the move endpoint. The direction is required.
+export const MoveWorksheetInputSchema = z
+  .object({
+    direction: z.enum(["up", "down"]).openapi({ example: "down" }),
+  })
+  .openapi("MoveWorksheetInput");
 
 // JSON error body. Every 401 and 404 response uses this shape.
 export const ErrorSchema = z

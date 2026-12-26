@@ -17,6 +17,7 @@
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import {
   findActiveWorksheet,
+  listActiveUnitWorksheets,
   listActiveWorksheets,
   type WorksheetRow,
 } from "../../db/worksheet/get-worksheet";
@@ -26,7 +27,9 @@ import { httpError } from "../../http-error";
 import {
   copyWorksheet,
   insertWorksheet,
+  isPositionConflict,
   softDeleteWorksheet,
+  swapWorksheetPositions,
   updateWorksheet,
 } from "../../db/worksheet/mutate-worksheet";
 import type { Env } from "./session";
@@ -35,6 +38,7 @@ import {
   ErrorSchema,
   IdParamsSchema,
   ListQuerySchema,
+  MoveWorksheetInputSchema,
   UpdateWorksheetInputSchema,
   WorksheetListSchema,
   WorksheetSchema,
@@ -62,6 +66,7 @@ function toWorksheetJson(row: WorksheetRow) {
     title: row.title,
     userId: row.userId,
     unitId: row.unitId,
+    position: row.position,
     isPublished: row.isPublished,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -98,6 +103,9 @@ const listRoute = createRoute({
 
 worksheets.openapi(listRoute, async (c) => {
   const { page, limit, order, hasSubmissions, unitId } = c.req.valid("query");
+  if (order === "position" && unitId === undefined) {
+    throw httpError(400, "unitId is required when order is position");
+  }
   const db = c.get("db");
   const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
     page,
@@ -276,6 +284,103 @@ worksheets.openapi(patchRoute, async (c) => {
     throw notFound();
   }
   return c.json(toWorksheetJson(row), 200);
+});
+
+const moveRoute = createRoute({
+  method: "patch",
+  path: "/{id}/move",
+  tags: ["worksheets"],
+  summary: "Move one worksheet one step inside its unit",
+  description:
+    "Swaps the stored position with the adjacent active worksheet in " +
+    "the given direction. A published worksheet can move. A worksheet " +
+    "without a unit cannot move.",
+  security,
+  request: {
+    params: IdParamsSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: MoveWorksheetInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "The worksheet after the move.",
+      content: { "application/json": { schema: WorksheetSchema } },
+    },
+    400: {
+      description:
+        "The direction is invalid, the worksheet has no unit, or no " +
+        "adjacent active worksheet exists in that direction.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+worksheets.openapi(moveRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const { direction } = c.req.valid("json");
+  const db = c.get("db");
+  const row = await findActiveWorksheet(db, id, c.get("userId"));
+  if (!row) {
+    throw notFound();
+  }
+  if (row.unitId === null) {
+    throw httpError(400, "Worksheet has no unit");
+  }
+  const unitId = row.unitId;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const active = await listActiveUnitWorksheets(db, unitId);
+    const targetIndex = active.findIndex((item) => item.id === id);
+    if (targetIndex === -1) {
+      throw notFound();
+    }
+    const adjacentIndex =
+      direction === "up" ? targetIndex - 1 : targetIndex + 1;
+    if (adjacentIndex < 0 || adjacentIndex >= active.length) {
+      throw httpError(
+        400,
+        direction === "up"
+          ? "Worksheet is already at the top"
+          : "Worksheet is already at the bottom",
+      );
+    }
+    const target = active[targetIndex];
+    const adjacent = active[adjacentIndex];
+    const temporaryPosition =
+      Math.max(...active.map((item) => item.position ?? 0)) + 1;
+    try {
+      const updated = await swapWorksheetPositions(db, {
+        unitId,
+        targetId: target.id,
+        targetPosition: target.position!,
+        adjacentId: adjacent.id,
+        adjacentPosition: adjacent.position!,
+        temporaryPosition,
+      });
+      if (!updated) {
+        throw notFound();
+      }
+      return c.json(toWorksheetJson(updated), 200);
+    } catch (error) {
+      lastError = error;
+      if (!isPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 });
 
 const deleteRoute = createRoute({
