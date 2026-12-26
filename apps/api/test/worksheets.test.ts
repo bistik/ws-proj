@@ -1394,3 +1394,588 @@ describe("worksheet list unit filter", () => {
     expect(unitId?.in).toBe("query");
   });
 });
+
+// Shape of one question option in an owner view response.
+type QuestionOption = {
+  id: string;
+  label: string;
+  position: number;
+  isCorrect: boolean;
+};
+
+// Shape of one answer slot in an owner view response.
+type AnswerSlot = {
+  id: string;
+  slotIndex: number;
+  slotLabel: string | null;
+  expectedAnswer: string | null;
+  answerFormat: string;
+  fieldSize: string;
+};
+
+// Shape of one question in an owner view response.
+type Question = {
+  id: string;
+  worksheetId: string;
+  position: number;
+  questionType: string;
+  promptText: string | null;
+  promptImageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  options: QuestionOption[];
+  answerSlots: AnswerSlot[];
+};
+
+// Send POST /api/v1/worksheets/{id}/copy. The request has no body.
+function copyWorksheetRequest(token: string | undefined, worksheetId: string) {
+  return app.request(
+    token === undefined
+      ? jsonRequest(`/api/v1/worksheets/${worksheetId}/copy`, "POST")
+      : authRequest(`/api/v1/worksheets/${worksheetId}/copy`, "POST", token),
+    undefined,
+    env,
+  );
+}
+
+// Copy one worksheet. Return the new worksheet from the 201 response.
+async function copyWorksheet(token: string, worksheetId: string) {
+  const res = await copyWorksheetRequest(token, worksheetId);
+  expect(
+    res.status,
+    "POST /api/v1/worksheets/{id}/copy must copy the worksheet",
+  ).toBe(201);
+  return res.json<Worksheet>();
+}
+
+// Read one worksheet of the given user.
+async function getWorksheet(token: string, worksheetId: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/worksheets/${worksheetId}`, "GET", token),
+    undefined,
+    env,
+  );
+  expect(res.status, "GET /api/v1/worksheets/{id} must return the worksheet").toBe(
+    200,
+  );
+  return res.json<Worksheet>();
+}
+
+// Create one question with the given body. Return the owner view.
+async function postQuestion(token: string, worksheetId: string, body: unknown) {
+  const res = await app.request(
+    authRequest(
+      `/api/v1/worksheets/${worksheetId}/questions`,
+      "POST",
+      token,
+      body,
+    ),
+    undefined,
+    env,
+  );
+  expect(
+    res.status,
+    "POST /api/v1/worksheets/{id}/questions must create the question",
+  ).toBe(201);
+  return res.json<Question>();
+}
+
+// List the active questions of one worksheet in the owner view.
+async function listQuestions(token: string, worksheetId: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/worksheets/${worksheetId}/questions`, "GET", token),
+    undefined,
+    env,
+  );
+  expect(
+    res.status,
+    "GET /api/v1/worksheets/{id}/questions must list the questions",
+  ).toBe(200);
+  return (await res.json<{ questions: Question[] }>()).questions;
+}
+
+// Keep only the copied question content without ids and timestamps.
+function questionContent(question: Question) {
+  return {
+    position: question.position,
+    questionType: question.questionType,
+    promptText: question.promptText,
+    promptImageUrl: question.promptImageUrl,
+    options: question.options.map((option) => ({
+      label: option.label,
+      position: option.position,
+      isCorrect: option.isCorrect,
+    })),
+    answerSlots: question.answerSlots.map((slot) => ({
+      slotIndex: slot.slotIndex,
+      slotLabel: slot.slotLabel,
+      expectedAnswer: slot.expectedAnswer,
+      answerFormat: slot.answerFormat,
+      fieldSize: slot.fieldSize,
+    })),
+  };
+}
+
+// Count the rows returned by a SELECT COUNT(*) query.
+async function countRows(query: string, ...bindings: unknown[]) {
+  const row = await env.DB.prepare(query)
+    .bind(...bindings)
+    .first<{ count: number }>();
+  return Number(row?.count ?? 0);
+}
+
+describe("copy worksheet endpoint", () => {
+  test("copies a worksheet with choice and text questions", async () => {
+    const user = await signUp();
+    const source = await createWorksheet(user.token, "Algebra");
+    const choice = await postQuestion(user.token, source.id, {
+      position: 1,
+      questionType: "single_choice",
+      promptText: "Pick the sum",
+      promptImageUrl: "https://example.com/sum.png",
+      options: [
+        { label: "Two", position: 1, isCorrect: false },
+        { label: "Four", position: 2, isCorrect: true },
+      ],
+    });
+    const text = await postQuestion(user.token, source.id, {
+      position: 2,
+      questionType: "multi_text",
+      promptText: "Show your work",
+      promptImageUrl: null,
+      answerSlots: [
+        {
+          slotIndex: 1,
+          slotLabel: "Step",
+          expectedAnswer: "2+2",
+          answerFormat: "text",
+          fieldSize: "large",
+        },
+        {
+          slotIndex: 2,
+          slotLabel: "Result",
+          expectedAnswer: "4",
+          answerFormat: "number",
+          fieldSize: "small",
+        },
+      ],
+    });
+
+    const res = await copyWorksheetRequest(user.token, source.id);
+    expect(res.status).toBe(201);
+    const copy = await res.json<Worksheet>();
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.title).toBe("Copy of Algebra");
+    expect(copy.userId).toBe(user.userId);
+    expect(copy.unitId).toBeNull();
+    expect(copy.isPublished).toBe(false);
+    expect(typeof copy.createdAt).toBe("string");
+    expect(typeof copy.updatedAt).toBe("string");
+    expect(Object.keys(copy).sort()).toEqual([
+      "createdAt",
+      "id",
+      "isPublished",
+      "title",
+      "unitId",
+      "updatedAt",
+      "userId",
+    ]);
+
+    const sourceQuestions = await listQuestions(user.token, source.id);
+    const copiedQuestions = await listQuestions(user.token, copy.id);
+    expect(copiedQuestions).toHaveLength(2);
+    expect(copiedQuestions.map(questionContent)).toEqual(
+      sourceQuestions.map(questionContent),
+    );
+
+    const sourceIds = new Set([
+      ...sourceQuestions.flatMap((question) => [
+        question.id,
+        ...question.options.map((option) => option.id),
+        ...question.answerSlots.map((slot) => slot.id),
+      ]),
+    ]);
+    for (const question of copiedQuestions) {
+      expect(question.worksheetId).toBe(copy.id);
+      expect(sourceIds.has(question.id)).toBe(false);
+      for (const option of question.options) {
+        expect(sourceIds.has(option.id)).toBe(false);
+      }
+      for (const slot of question.answerSlots) {
+        expect(sourceIds.has(slot.id)).toBe(false);
+      }
+    }
+    expect(copiedQuestions[0].id).not.toBe(choice.id);
+    expect(copiedQuestions[1].id).not.toBe(text.id);
+  });
+
+  test("copies a published worksheet to a draft", async () => {
+    const user = await signUp();
+    const source = await createWorksheet(user.token, "Published");
+    await setPublished(user.token, source.id, true);
+
+    const copy = await copyWorksheet(user.token, source.id);
+
+    expect(copy.isPublished).toBe(false);
+    expect(copy.id).not.toBe(source.id);
+    expect((await getWorksheet(user.token, source.id)).isPublished).toBe(true);
+  });
+
+  test("prefixes the copied title and truncates a maximum-length title to 255 characters", async () => {
+    const user = await signUp();
+    const longest = await createWorksheet(user.token, "x".repeat(255));
+
+    const longestCopy = await copyWorksheet(user.token, longest.id);
+
+    expect(longestCopy.title).toBe(`Copy of ${"x".repeat(247)}`);
+    expect(longestCopy.title).toHaveLength(255);
+
+    const withSpaces = await createWorksheet(
+      user.token,
+      `${"a".repeat(245)}  ${"b".repeat(8)}`,
+    );
+
+    const spacedCopy = await copyWorksheet(user.token, withSpaces.id);
+
+    expect(spacedCopy.title).toBe(`Copy of ${"a".repeat(245)}`);
+    expect(spacedCopy.title.endsWith(" ")).toBe(false);
+  });
+
+  test("copies the unit of a worksheet and keeps a missing unit null", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "Algebra unit");
+    const linked = await createWorksheet(user.token, "Linked", unit.id);
+    const free = await createWorksheet(user.token, "Free");
+
+    const linkedCopy = await copyWorksheet(user.token, linked.id);
+    const freeCopy = await copyWorksheet(user.token, free.id);
+
+    expect(linkedCopy.unitId).toBe(unit.id);
+    expect(freeCopy.unitId).toBeNull();
+  });
+
+  test("answers 404 for an unknown, soft-deleted, or foreign worksheet and 401 without a session", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const active = await createWorksheet(alice.token, "Active");
+    const removed = await createWorksheet(alice.token, "Removed");
+    const deleteRes = await app.request(
+      authRequest(`/api/v1/worksheets/${removed.id}`, "DELETE", alice.token),
+      undefined,
+      env,
+    );
+    expect(deleteRes.status).toBe(204);
+
+    const cases: Array<[string, string, string]> = [
+      ["unknown", alice.token, "no-such-worksheet"],
+      ["soft-deleted", alice.token, removed.id],
+      ["foreign", bob.token, active.id],
+    ];
+    for (const [label, token, worksheetId] of cases) {
+      const res = await copyWorksheetRequest(token, worksheetId);
+      expect(res.status, label).toBe(404);
+      expect(res.headers.get("content-type"), label).toContain("application/json");
+      expect(await res.json(), label).toEqual({ error: "Worksheet not found" });
+    }
+
+    const anonymous = await copyWorksheetRequest(undefined, active.id);
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("content-type")).toContain("application/json");
+    expect(await anonymous.json()).toEqual({ error: "Unauthorized" });
+  });
+
+  test("skips soft-deleted questions and soft-deleted options", async () => {
+    const user = await signUp();
+    const source = await createWorksheet(user.token, "Source");
+    const activeChoice = await postQuestion(user.token, source.id, {
+      position: 1,
+      questionType: "single_choice",
+      promptText: "Keep me",
+      options: [
+        { label: "A", position: 1, isCorrect: true },
+        { label: "B", position: 2, isCorrect: false },
+        { label: "C", position: 3, isCorrect: false },
+      ],
+    });
+    const removedQuestion = await postQuestion(user.token, source.id, {
+      position: 2,
+      questionType: "short_text",
+      promptText: "Remove me",
+      answerSlots: [
+        { slotIndex: 1, slotLabel: "Answer", expectedAnswer: "Expected" },
+      ],
+    });
+
+    const deleteOptionRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${source.id}/questions/${activeChoice.id}/options/${activeChoice.options[2].id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteOptionRes.status).toBe(204);
+    const deleteQuestionRes = await app.request(
+      authRequest(
+        `/api/v1/worksheets/${source.id}/questions/${removedQuestion.id}`,
+        "DELETE",
+        user.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(deleteQuestionRes.status).toBe(204);
+
+    const copy = await copyWorksheet(user.token, source.id);
+    const copied = await listQuestions(user.token, copy.id);
+
+    expect(copied).toHaveLength(1);
+    expect(copied[0].id).not.toBe(activeChoice.id);
+    expect(copied[0].promptText).toBe("Keep me");
+    expect(
+      copied[0].options.map((option) => ({
+        label: option.label,
+        position: option.position,
+        isCorrect: option.isCorrect,
+      })),
+    ).toEqual([
+      { label: "A", position: 1, isCorrect: true },
+      { label: "B", position: 2, isCorrect: false },
+    ]);
+    expect(copied[0].options.map((option) => option.id)).not.toContain(
+      activeChoice.options[2].id,
+    );
+  });
+
+  test("leaves the source worksheet and its questions unchanged", async () => {
+    const user = await signUp();
+    const unit = await createUnit(user.token, "Unit");
+    const source = await createWorksheet(user.token, "Source", unit.id);
+    await postQuestion(user.token, source.id, {
+      position: 1,
+      questionType: "single_choice",
+      promptText: "Choice",
+      options: [
+        { label: "A", position: 1, isCorrect: true },
+        { label: "B", position: 2, isCorrect: false },
+      ],
+    });
+    await postQuestion(user.token, source.id, {
+      position: 2,
+      questionType: "short_text",
+      promptText: "Text",
+      answerSlots: [
+        { slotIndex: 1, slotLabel: "Answer", expectedAnswer: "Expected" },
+      ],
+    });
+    const worksheetBefore = await getWorksheet(user.token, source.id);
+    const questionsBefore = await listQuestions(user.token, source.id);
+
+    await copyWorksheet(user.token, source.id);
+
+    expect(await getWorksheet(user.token, source.id)).toEqual(worksheetBefore);
+    expect(await listQuestions(user.token, source.id)).toEqual(questionsBefore);
+  });
+
+  test("does not copy submissions or other child records", async () => {
+    const owner = await signUp();
+    const learner = await signUp();
+    const source = await createWorksheet(owner.token, "With records");
+    const question = await postQuestion(owner.token, source.id, {
+      position: 1,
+      questionType: "short_text",
+      promptText: "Prompt",
+      answerSlots: [
+        { slotIndex: 1, slotLabel: "Answer", expectedAnswer: "Expected" },
+      ],
+    });
+    const submissionId = await insertWorksheetSubmission(
+      learner.userId,
+      source.id,
+      1_700_000_000,
+    );
+    await env.DB.prepare(
+      "INSERT INTO question_submission " +
+        "(id, worksheet_submission_id, question_id) VALUES (?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), submissionId, question.id)
+      .run();
+
+    const badgeIds = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    for (const [index, badgeId] of badgeIds.entries()) {
+      await env.DB.prepare(
+        "INSERT INTO badge (id, title, url, created_by) VALUES (?, ?, ?, ?)",
+      )
+        .bind(
+          badgeId,
+          `Badge ${index}`,
+          `https://example.com/badge-${index}.png`,
+          owner.userId,
+        )
+        .run();
+    }
+    await env.DB.prepare(
+      "INSERT INTO badge_earning " +
+        "(id, user_id, badge_id, worksheet_submission_id, earned_at) " +
+        "VALUES (?, ?, ?, ?, ?)",
+    )
+      .bind(
+        crypto.randomUUID(),
+        learner.userId,
+        badgeIds[0],
+        submissionId,
+        1_700_000_000,
+      )
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO badge_setting " +
+        "(id, worksheet_id, completion_badge_id, silver_badge_id, " +
+        "gold_badge_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        crypto.randomUUID(),
+        source.id,
+        badgeIds[0],
+        badgeIds[1],
+        badgeIds[2],
+        owner.userId,
+        owner.userId,
+      )
+      .run();
+
+    const copy = await copyWorksheet(owner.token, source.id);
+
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM worksheet_submission WHERE worksheet_id = ?",
+        copy.id,
+      ),
+    ).toBe(0);
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM worksheet_submission WHERE worksheet_id = ?",
+        source.id,
+      ),
+    ).toBe(1);
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM question_submission WHERE worksheet_submission_id = ?",
+        submissionId,
+      ),
+    ).toBe(1);
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM question_submission qs " +
+          "JOIN question q ON q.id = qs.question_id WHERE q.worksheet_id = ?",
+        copy.id,
+      ),
+    ).toBe(0);
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM badge_earning WHERE worksheet_submission_id = ?",
+        submissionId,
+      ),
+    ).toBe(1);
+    expect(await countRows("SELECT COUNT(*) AS count FROM badge_earning")).toBe(1);
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM badge_setting WHERE worksheet_id = ?",
+        copy.id,
+      ),
+    ).toBe(0);
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS count FROM badge_setting WHERE worksheet_id = ?",
+        source.id,
+      ),
+    ).toBe(1);
+    expect(await countRows("SELECT COUNT(*) AS count FROM badge_setting")).toBe(1);
+  });
+
+  test("copies a 50-question source with enough rows to exercise insert chunking", async () => {
+    const user = await signUp();
+    const source = await createWorksheet(user.token, "Large");
+    const sourceQuestions: Question[] = [];
+    for (let position = 1; position <= 50; position++) {
+      if (position % 2 === 1) {
+        sourceQuestions.push(
+          await postQuestion(user.token, source.id, {
+            position,
+            questionType: "single_choice",
+            promptText: `Choice ${position}`,
+            options: [
+              { label: `Right ${position}`, position: 1, isCorrect: true },
+              { label: `Wrong ${position}`, position: 2, isCorrect: false },
+            ],
+          }),
+        );
+      } else {
+        sourceQuestions.push(
+          await postQuestion(user.token, source.id, {
+            position,
+            questionType: "multi_text",
+            promptText: `Text ${position}`,
+            answerSlots: [
+              {
+                slotIndex: 1,
+                slotLabel: "First",
+                expectedAnswer: `A${position}`,
+              },
+              {
+                slotIndex: 2,
+                slotLabel: "Second",
+                expectedAnswer: `B${position}`,
+              },
+            ],
+          }),
+        );
+      }
+    }
+
+    const copy = await copyWorksheet(user.token, source.id);
+    const copied = await listQuestions(user.token, copy.id);
+
+    expect(copied).toHaveLength(50);
+    expect(copied.map(questionContent)).toEqual(
+      sourceQuestions.map(questionContent),
+    );
+    expect(copied.reduce((sum, question) => sum + question.options.length, 0)).toBe(
+      50,
+    );
+    expect(
+      copied.reduce((sum, question) => sum + question.answerSlots.length, 0),
+    ).toBe(50);
+
+    const sourceIds = new Set([
+      ...sourceQuestions.flatMap((question) => [
+        question.id,
+        ...question.options.map((option) => option.id),
+        ...question.answerSlots.map((slot) => slot.id),
+      ]),
+    ]);
+    const copiedIds = copied.flatMap((question) => [
+      question.id,
+      ...question.options.map((option) => option.id),
+      ...question.answerSlots.map((slot) => slot.id),
+    ]);
+    expect(copiedIds.every((id) => !sourceIds.has(id))).toBe(true);
+    expect(new Set(copiedIds).size).toBe(copiedIds.length);
+  });
+
+  test("shows the copy route in the OpenAPI document", async () => {
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+
+    const spec = await res.json<{
+      paths: Record<string, Record<string, unknown>>;
+    }>();
+    const copyPath = spec.paths["/api/v1/worksheets/{id}/copy"];
+    expect(copyPath).toBeDefined();
+    expect(copyPath?.post).toBeDefined();
+  });
+});
