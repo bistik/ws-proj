@@ -24,6 +24,7 @@ import { findActiveUnit } from "../../db/unit/get-unit";
 import type { Db } from "../../db/db";
 import { httpError } from "../../http-error";
 import {
+  copyWorksheet,
   insertWorksheet,
   softDeleteWorksheet,
   updateWorksheet,
@@ -309,6 +310,46 @@ worksheets.openapi(deleteRoute, async (c) => {
     throw notFound();
   }
   return c.body(null, 204);
+});
+
+const copyRoute = createRoute({
+  method: "post",
+  path: "/{id}/copy",
+  tags: ["worksheets"],
+  summary: "Copy one worksheet",
+  description:
+    "Copies the active questions, options, and answer slots into a " +
+    "new draft worksheet of the same owner. The title gets the " +
+    "prefix 'Copy of '. The copy starts unpublished and copies no " +
+    "submissions or badge settings.",
+  security,
+  request: { params: IdParamsSchema },
+  responses: {
+    201: {
+      description: "The worksheet was copied.",
+      content: { "application/json": { schema: WorksheetSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The id is unknown, soft-deleted, or owned by another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+worksheets.openapi(copyRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const db = c.get("db");
+  const source = await findActiveWorksheet(db, id, c.get("userId"));
+  if (!source) {
+    throw notFound();
+  }
+  const row = await copyWorksheet(db, source);
+  return c.json(toWorksheetJson(row), 201);
 });
 
 export default worksheets;
