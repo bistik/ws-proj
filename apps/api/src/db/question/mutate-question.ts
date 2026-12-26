@@ -280,6 +280,50 @@ function buildQuestionUpdate(db: Db, input: UpdateQuestionInput) {
     .returning();
 }
 
+export type SwapQuestionPositionsInput = {
+  worksheetId: string;
+  targetId: string;
+  targetPosition: number;
+  adjacentId: string;
+  adjacentPosition: number;
+  temporaryPosition: number;
+};
+
+// Swap the positions of two active questions in one D1 batch. The
+// target moves to a temporary position first, so the unique index never
+// sees a duplicate active position. Both rows share one updated_at.
+export async function swapQuestionPositions(
+  db: Db,
+  input: SwapQuestionPositionsInput,
+): Promise<QuestionRow | undefined> {
+  const now = new Date();
+  const move = (id: string, position: number) =>
+    db
+      .update(question)
+      .set({ position, updatedAt: now })
+      .where(
+        and(
+          eq(question.id, id),
+          eq(question.worksheetId, input.worksheetId),
+          isNull(question.deletedAt),
+        ),
+      )
+      .returning();
+
+  const toTemporary = move(input.targetId, input.temporaryPosition);
+  const adjacentToTarget = move(input.adjacentId, input.targetPosition);
+  const targetToAdjacent = move(input.targetId, input.adjacentPosition);
+  const statements = [
+    toTemporary,
+    adjacentToTarget,
+    targetToAdjacent,
+  ] as unknown as [typeof toTemporary, ...BatchItem<"sqlite">[]];
+
+  const results = await db.batch(statements);
+  const targetRows = results[2] as QuestionRow[];
+  return targetRows[0];
+}
+
 export type InsertQuestionOptionInput = {
   id: string;
   questionId: string;
