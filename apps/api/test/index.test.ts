@@ -207,6 +207,7 @@ describe("documentation", () => {
         "/api/v1/badge-settings",
         "/api/v1/worksheets/{worksheetId}/questions",
         "/api/v1/worksheets/{worksheetId}/questions/{id}",
+        "/api/v1/worksheets/{worksheetId}/questions/{id}/move",
         "/api/v1/worksheets/{worksheetId}/questions/{id}/options",
         "/api/v1/worksheets/{worksheetId}/questions/{id}/options/{optionId}",
         "/api/v1/worksheets/{worksheetId}/progress",

@@ -198,6 +198,16 @@ export const UpdateQuestionInputSchema = z
 // Type of one parsed update request body.
 export type UpdateQuestionInput = z.infer<typeof UpdateQuestionInputSchema>;
 
+// Request body of the move question endpoint.
+export const MoveQuestionInputSchema = z
+  .object({
+    direction: z.enum(["up", "down"]).openapi({ example: "down" }),
+  })
+  .openapi("MoveQuestionInput");
+
+// Type of one parsed move request body.
+export type MoveQuestionInput = z.infer<typeof MoveQuestionInputSchema>;
+
 // Path parameter for the worksheet of a question.
 export const WorksheetIdParamsSchema = z.object({
   worksheetId: z

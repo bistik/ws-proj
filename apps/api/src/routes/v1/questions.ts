@@ -7,6 +7,7 @@
  *   GET    /worksheets/{worksheetId}/questions
  *   GET    /worksheets/{worksheetId}/questions/{id}
  *   PATCH  /worksheets/{worksheetId}/questions/{id}
+ *   PATCH  /worksheets/{worksheetId}/questions/{id}/move
  *   DELETE /worksheets/{worksheetId}/questions/{id}
  *   POST   /worksheets/{worksheetId}/questions/{id}/options
  *   DELETE /worksheets/{worksheetId}/questions/{id}/options/{optionId}
@@ -52,6 +53,7 @@ import {
   insertQuestionOption,
   softDeleteQuestion,
   softDeleteQuestionOption,
+  swapQuestionPositions,
   updateQuestion,
   updateQuestionWithRelations,
   type InsertQuestionInput,
@@ -59,6 +61,7 @@ import {
 import {
   AddQuestionOptionInputSchema,
   CreateQuestionInputSchema,
+  MoveQuestionInputSchema,
   OptionIdParamsSchema,
   QuestionIdParamsSchema,
   QuestionListSchema,
@@ -782,6 +785,116 @@ questions.openapi(patchQuestionRoute, async (c) => {
   }
 
   return c.json(await loadQuestionJson(db, updated, "owner"), 200);
+});
+
+const moveQuestionRoute = createRoute({
+  method: "patch",
+  path: "/worksheets/{worksheetId}/questions/{id}/move",
+  tags: ["questions"],
+  summary: "Move one question of an owned worksheet one step",
+  description:
+    "Only the worksheet owner may move questions. The request swaps " +
+    "the position of the question with the adjacent active question " +
+    "in the given direction. Soft-deleted questions are ignored. The " +
+    "swap keeps every other field unchanged and runs in one atomic " +
+    "batch. A published worksheet rejects the move with 400. The " +
+    "response is the moved question in the owner view.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+    body: {
+      required: true,
+      content: { "application/json": { schema: MoveQuestionInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "The question after the move.",
+      content: { "application/json": { schema: QuestionSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation: a missing or invalid direction. " +
+        "Question is already at the top or bottom. The worksheet is " +
+        "published.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(moveQuestionRoute, async (c) => {
+  const input = c.req.valid("json");
+  const { worksheetId, id } = c.req.valid("param");
+
+  const db = c.get("db");
+
+  // Only the owner may move questions. The worksheet must be active.
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    c.get("userId"),
+  );
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+
+  // The publish flag locks the question set.
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
+  }
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const active = await listActiveQuestions(db, worksheetId);
+    const targetIndex = active.findIndex((row) => row.id === id);
+    if (targetIndex === -1) {
+      throw questionNotFound();
+    }
+    const adjacentIndex =
+      input.direction === "up" ? targetIndex - 1 : targetIndex + 1;
+    if (adjacentIndex < 0 || adjacentIndex >= active.length) {
+      throw httpError(
+        400,
+        input.direction === "up"
+          ? "Question is already at the top"
+          : "Question is already at the bottom",
+      );
+    }
+    const target = active[targetIndex];
+    const adjacent = active[adjacentIndex];
+    const temporaryPosition = active[active.length - 1].position + 1;
+    try {
+      const updated = await swapQuestionPositions(db, {
+        worksheetId,
+        targetId: target.id,
+        targetPosition: target.position,
+        adjacentId: adjacent.id,
+        adjacentPosition: adjacent.position,
+        temporaryPosition,
+      });
+      if (!updated) {
+        throw questionNotFound();
+      }
+      return c.json(await loadQuestionJson(db, updated, "owner"), 200);
+    } catch (error) {
+      lastError = error;
+      if (!isPositionConflict(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 });
 
 const deleteQuestionRoute = createRoute({
