@@ -1,18 +1,5 @@
-/**
- * INSERT and UPDATE queries for the question tables.
- *
- * The UPDATE queries filter by worksheet and by deleted_at inside the
- * SQL statement. They return undefined when the row is missing or
- * soft-deleted. The routes check the worksheet owner before they call
- * these functions.
- *
- * Options are written at question creation, through the option
- * sub-resource endpoints, and through the question update endpoint.
- * A question row keeps its id,
- * so submitted answers still reference it after an update. Every
- * write that touches a question, its answer slots, and its options
- * runs in one D1 batch, so the rows commit together or not at all.
- */
+// INSERT and UPDATE queries for the question tables. Updates filter by
+// worksheet and deleted_at, and relation writes share one D1 batch.
 
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -53,10 +40,9 @@ export type InsertQuestionInput = {
   answerSlots: InsertAnswerSlotInput[];
 };
 
-// Insert one question with its options and answer slots in one D1
-// batch. The batch also reopens finished submissions of the worksheet,
-// so learners can answer the new question. A question never stays in
-// the database without its options or answer slots.
+// Insert a question with its options and answer slots in one D1 batch.
+// The batch also reopens finished submissions of the worksheet. A
+// question never stays in the database without its relations.
 export async function insertQuestion(
   db: Db,
   input: InsertQuestionInput,
@@ -79,11 +65,8 @@ export async function insertQuestion(
     insertQuestionRow,
   ];
 
-  // One bulk INSERT, not one INSERT per row. drizzle-orm writes all
-  // rows in one statement with one value tuple per row. One option
-  // binds 5 parameters. D1 allows at most 100 bound parameters per
-  // statement, so the create schema limits the options to 20 rows
-  // (see src/schemas/v1/question.ts).
+  // One bulk INSERT binds 5 parameters per option. D1 allows at most
+  // 100 bound parameters per statement, so the schema limits options to 20.
   if (input.options.length > 0) {
     statements.push(
       db.insert(questionOption).values(
@@ -289,10 +272,9 @@ export type SwapQuestionPositionsInput = {
   temporaryPosition: number;
 };
 
-// Swap the positions of two active questions in one D1 batch. The
-// target moves to a temporary position first, so the unique index never
-// sees a duplicate active position. The batch changes no row when either
-// question is no longer active at the position read before the batch.
+// Swap two active questions in one D1 batch through a temporary
+// position so the unique index never sees a duplicate. A failed guard
+// changes no row.
 export async function swapQuestionPositions(
   db: Db,
   input: SwapQuestionPositionsInput,
