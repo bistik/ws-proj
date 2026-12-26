@@ -188,6 +188,62 @@ async function clickCopyQuestion(page: Page, row: Locator) {
   await copyItem.click()
 }
 
+// The table row of one question on the detail page.
+function questionRow(page: Page, prompt: string) {
+  return page.getByRole('table').locator('tbody tr').filter({ hasText: prompt })
+}
+
+// Opens the Actions menu of one question row and selects a move item.
+async function clickMoveQuestion(
+  page: Page,
+  row: Locator,
+  label: 'Move up' | 'Move down',
+) {
+  await openActionsMenu(page, row)
+  const item = page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: label, exact: true })
+  await expect(item).toBeVisible()
+  await waitForHydration(page, item)
+  await item.click()
+}
+
+const LAGOON_TEAL = 'rgb(50, 143, 151)'
+const LAGOON_FOCUS = 'rgb(36, 111, 118)'
+
+// Checks that every item of the open menu has the lagoon teal text
+// color in the idle and focus states.
+async function expectMenuItemsTeal(page: Page) {
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  const items = menu.getByRole('menuitem')
+  const count = await items.count()
+  expect(count).toBeGreaterThan(0)
+  const focusedIndex = await page.evaluate(() => {
+    const active = document.activeElement
+    const menuElement = document.querySelector('[role="menu"]')
+    if (!(active instanceof HTMLElement) || !menuElement) return -1
+    const item = active.closest('[role="menuitem"]')
+    if (!item) return -1
+    return Array.from(
+      menuElement.querySelectorAll('[role="menuitem"]'),
+    ).indexOf(item)
+  })
+  for (let index = 0; index < count; index++) {
+    const item = items.nth(index)
+    if (index === focusedIndex) {
+      await expect(item).toHaveCSS('color', LAGOON_FOCUS)
+    } else {
+      await expect(item).toHaveCSS('color', LAGOON_TEAL)
+    }
+  }
+  for (let index = 0; index < count; index++) {
+    const item = items.nth(index)
+    await item.focus()
+    await expect(item).toHaveCSS('color', LAGOON_FOCUS)
+  }
+}
+
 // The worksheet detail page of one worksheet.
 function worksheetUrl(worksheetId: string) {
   return `/worksheets/${worksheetId}`
@@ -840,7 +896,7 @@ test('shows a copy question action in the actions menu of each question row', as
   await page.goto(worksheetUrl(worksheet.id))
 
   const table = page.getByRole('table')
-  for (const question of questions) {
+  for (const [index, question] of questions.entries()) {
     const row = table.locator('tbody tr').filter({ hasText: question.prompt })
     await openActionsMenu(page, row)
     const menu = page.getByRole('menu')
@@ -848,10 +904,13 @@ test('shows a copy question action in the actions menu of each question row', as
     await expect(
       menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
     ).toBeVisible()
-    // The copy item follows the edit item in the menu.
+    // The copy item follows the edit and move items in the menu.
     const items = menu.getByRole('menuitem')
-    await expect(items.nth(0)).toHaveText('Edit question')
-    await expect(items.nth(1)).toHaveText('Copy question')
+    const expected =
+      index === 0
+        ? ['Edit question', 'Move down', 'Copy question', 'Delete question']
+        : ['Edit question', 'Move up', 'Copy question', 'Delete question']
+    await expect(items).toHaveText(expected)
     // Close the menu, so it does not overlap the next row.
     await row.getByRole('button', { name: 'Actions' }).click()
   }
@@ -1072,4 +1131,370 @@ test('shows the API error toast and keeps the table unchanged when the copy fail
   ).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(1)
   await expect(row).toBeVisible()
+})
+
+test('shows Move down without Move up in the first question row menu', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move First Row')
+  const worksheet = await createWorksheet(context, 'Move First Row Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move First Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move First Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const row = questionRow(page, 'Move First Prompt One')
+  await openActionsMenu(page, row)
+  const menu = page.getByRole('menu')
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move down', exact: true }),
+  ).toBeVisible()
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move up', exact: true }),
+  ).toHaveCount(0)
+})
+
+test('shows Move up without Move down in the last question row menu', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Last Row')
+  const worksheet = await createWorksheet(context, 'Move Last Row Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Last Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Last Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const row = questionRow(page, 'Move Last Prompt Two')
+  await openActionsMenu(page, row)
+  const menu = page.getByRole('menu')
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move up', exact: true }),
+  ).toBeVisible()
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move down', exact: true }),
+  ).toHaveCount(0)
+})
+
+test('shows both move actions in a middle question row menu', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Middle Row')
+  const worksheet = await createWorksheet(context, 'Move Middle Row Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Middle Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Middle Prompt Two')
+  await createQuestion(context, worksheet.id, 3, 'Move Middle Prompt Three')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const row = questionRow(page, 'Move Middle Prompt Two')
+  await openActionsMenu(page, row)
+  const menu = page.getByRole('menu')
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move up', exact: true }),
+  ).toBeVisible()
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move down', exact: true }),
+  ).toBeVisible()
+})
+
+test('hides both move actions on a single-question worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Single Question')
+  const worksheet = await createWorksheet(context, 'Move Single Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Single Prompt One')
+  const second = await createQuestion(
+    context,
+    worksheet.id,
+    2,
+    'Move Single Prompt Two',
+  )
+
+  // Two questions show the move actions, so the last step proves the
+  // single-question state hides both.
+  await page.goto(worksheetUrl(worksheet.id))
+  const firstRow = questionRow(page, 'Move Single Prompt One')
+  await openActionsMenu(page, firstRow)
+  const firstMenu = page.getByRole('menu')
+  await expect(
+    firstMenu.getByRole('menuitem', { name: 'Move down', exact: true }),
+  ).toBeVisible()
+  await firstRow.getByRole('button', { name: 'Actions' }).click()
+  const secondRow = questionRow(page, 'Move Single Prompt Two')
+  await openActionsMenu(page, secondRow)
+  const secondMenu = page.getByRole('menu')
+  await expect(
+    secondMenu.getByRole('menuitem', { name: 'Move up', exact: true }),
+  ).toBeVisible()
+  await secondRow.getByRole('button', { name: 'Actions' }).click()
+
+  const res = await context.request.delete(
+    `${API_URL}/api/v1/worksheets/${worksheet.id}/questions/${second.id}`,
+    { headers: { Origin: ADMIN_URL } },
+  )
+  expect(res.status()).toBe(204)
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const row = questionRow(page, 'Move Single Prompt One')
+  await openActionsMenu(page, row)
+  const menu = page.getByRole('menu')
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move up', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    menu.getByRole('menuitem', { name: 'Move down', exact: true }),
+  ).toHaveCount(0)
+})
+
+test('hides both move actions for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Published')
+  const worksheet = await createWorksheet(context, 'Move Published Worksheet')
+  const prompts = [
+    'Move Published Prompt One',
+    'Move Published Prompt Two',
+    'Move Published Prompt Three',
+  ]
+  await createQuestion(context, worksheet.id, 1, prompts[0])
+  await createQuestion(context, worksheet.id, 2, prompts[1])
+  await createQuestion(context, worksheet.id, 3, prompts[2])
+
+  // A draft shows both move actions on the middle row, so the next
+  // assertion proves the published state hides them.
+  await page.goto(worksheetUrl(worksheet.id))
+  const middleRow = questionRow(page, prompts[1])
+  await openActionsMenu(page, middleRow)
+  const draftMenu = page.getByRole('menu')
+  await expect(
+    draftMenu.getByRole('menuitem', { name: 'Move up', exact: true }),
+  ).toBeVisible()
+  await expect(
+    draftMenu.getByRole('menuitem', { name: 'Move down', exact: true }),
+  ).toBeVisible()
+  await middleRow.getByRole('button', { name: 'Actions' }).click()
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  for (const prompt of prompts) {
+    const row = questionRow(page, prompt)
+    await expect(row).toBeVisible()
+    await openActionsMenu(page, row)
+    const menu = page.getByRole('menu')
+    await expect(
+      menu.getByRole('menuitem', { name: 'Move up', exact: true }),
+    ).toHaveCount(0)
+    await expect(
+      menu.getByRole('menuitem', { name: 'Move down', exact: true }),
+    ).toHaveCount(0)
+    // Close the menu, so it does not overlap the next row.
+    await row.getByRole('button', { name: 'Actions' }).click()
+  }
+})
+
+test('moves a question up and updates the table order and positions', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Up')
+  const worksheet = await createWorksheet(context, 'Move Up Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Up Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Up Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  const row = questionRow(page, 'Move Up Prompt Two')
+  await clickMoveQuestion(page, row, 'Move up')
+
+  await expect(toasterList(page).getByText('Question moved up')).toBeVisible()
+  const rows = table.locator('tbody tr')
+  await expect(rows.nth(0)).toContainText('Move Up Prompt Two')
+  await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
+  await expect(rows.nth(1)).toContainText('Move Up Prompt One')
+  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('2')
+})
+
+test('moves a question down and updates the table order and positions', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Down')
+  const worksheet = await createWorksheet(context, 'Move Down Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Down Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Down Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  const row = questionRow(page, 'Move Down Prompt One')
+  await clickMoveQuestion(page, row, 'Move down')
+
+  await expect(toasterList(page).getByText('Question moved down')).toBeVisible()
+  const rows = table.locator('tbody tr')
+  await expect(rows.nth(0)).toContainText('Move Down Prompt Two')
+  await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
+  await expect(rows.nth(1)).toContainText('Move Down Prompt One')
+  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('2')
+})
+
+test('shows the API error toast and keeps the table order when a move fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move API Failure')
+  const worksheet = await createWorksheet(context, 'Move API Failure Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Failure Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Failure Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+
+  // Publish the worksheet after the page loads. The stale menu item
+  // still shows, and the API rejects the move with 400.
+  await publishWorksheet(context, worksheet.id)
+  const row = questionRow(page, 'Move Failure Prompt Two')
+  await clickMoveQuestion(page, row, 'Move up')
+
+  await expect(
+    toasterList(page).getByText(/published and its questions cannot change/i),
+  ).toBeVisible()
+  const rows = table.locator('tbody tr')
+  await expect(rows.nth(0)).toContainText('Move Failure Prompt One')
+  await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
+  await expect(rows.nth(1)).toContainText('Move Failure Prompt Two')
+  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('2')
+})
+
+test('shows the retry toast and keeps the table order when a move cannot send', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Offline')
+  const worksheet = await createWorksheet(context, 'Move Offline Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Offline Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Offline Prompt Two')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await route.abort('connectionfailed')
+  })
+
+  const row = questionRow(page, 'Move Offline Prompt Two')
+  await clickMoveQuestion(page, row, 'Move up')
+
+  await expect(
+    toasterList(page).getByText('Move question failed. Try again.'),
+  ).toBeVisible()
+  const rows = table.locator('tbody tr')
+  await expect(rows.nth(0)).toContainText('Move Offline Prompt One')
+  await expect(rows.nth(0).locator('td').nth(0)).toHaveText('1')
+  await expect(rows.nth(1)).toContainText('Move Offline Prompt Two')
+  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('2')
+})
+
+test('disables the move item while the move request is in flight', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Move Pending')
+  const worksheet = await createWorksheet(context, 'Move Pending Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Move Pending Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Move Pending Prompt Two')
+  await createQuestion(context, worksheet.id, 3, 'Move Pending Prompt Three')
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  // Hold the server function POST, so the test can check the pending
+  // state before the request answers.
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await gate
+    await route.continue()
+  })
+
+  const row = questionRow(page, 'Move Pending Prompt Two')
+  await clickMoveQuestion(page, row, 'Move up')
+
+  const menu = page.getByRole('menu')
+  if (!(await menu.isVisible())) {
+    await openActionsMenu(page, row)
+  }
+  const moveUp = menu.getByRole('menuitem', { name: 'Move up', exact: true })
+  const moveDown = menu.getByRole('menuitem', {
+    name: 'Move down',
+    exact: true,
+  })
+  await expect(moveUp).toBeVisible()
+  await expect(moveUp).toBeDisabled()
+  await expect(moveDown).toBeVisible()
+  await expect(moveDown).toBeDisabled()
+
+  release()
+
+  await expect(toasterList(page).getByText('Question moved up')).toBeVisible()
+  const rows = page.getByRole('table').locator('tbody tr')
+  await expect(rows.nth(0)).toContainText('Move Pending Prompt Two')
+})
+
+test('colors every action menu item lagoon teal, including focus state', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Menu Color')
+  const worksheet = await createWorksheet(context, 'Menu Color Worksheet')
+  await createQuestion(context, worksheet.id, 1, 'Menu Color Prompt One')
+  await createQuestion(context, worksheet.id, 2, 'Menu Color Prompt Two')
+  await createUnit(context, 'Menu Color Unit')
+  await createTrack(context, 'Menu Color Track')
+
+  await page.goto(worksheetUrl(worksheet.id))
+  await openActionsMenu(page, questionRow(page, 'Menu Color Prompt One'))
+  await expectMenuItemsTeal(page)
+  await page.keyboard.press('Escape')
+
+  await page.goto('/worksheets')
+  await openActionsMenu(
+    page,
+    page
+      .getByRole('table')
+      .locator('tbody tr')
+      .filter({ hasText: 'Menu Color Worksheet' }),
+  )
+  await expectMenuItemsTeal(page)
+  await page.keyboard.press('Escape')
+
+  await page.goto('/units')
+  await openActionsMenu(
+    page,
+    page
+      .getByRole('table')
+      .locator('tbody tr')
+      .filter({ hasText: 'Menu Color Unit' }),
+  )
+  await expectMenuItemsTeal(page)
+  await page.keyboard.press('Escape')
+
+  await page.goto('/tracks')
+  await openActionsMenu(
+    page,
+    page
+      .getByRole('table')
+      .locator('tbody tr')
+      .filter({ hasText: 'Menu Color Track' }),
+  )
+  await expectMenuItemsTeal(page)
 })

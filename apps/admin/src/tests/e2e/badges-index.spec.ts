@@ -47,6 +47,42 @@ function badgeRow(page: Page, title: string) {
   return page.getByRole('table').locator('tbody tr').filter({ hasText: title })
 }
 
+const LAGOON_TEAL = 'rgb(50, 143, 151)'
+const LAGOON_FOCUS = 'rgb(36, 111, 118)'
+
+// Checks that every item of the open menu has the lagoon teal text
+// color in the idle and focus states.
+async function expectMenuItemsTeal(page: Page) {
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  const items = menu.getByRole('menuitem')
+  const count = await items.count()
+  expect(count).toBeGreaterThan(0)
+  const focusedIndex = await page.evaluate(() => {
+    const active = document.activeElement
+    const menuElement = document.querySelector('[role="menu"]')
+    if (!(active instanceof HTMLElement) || !menuElement) return -1
+    const item = active.closest('[role="menuitem"]')
+    if (!item) return -1
+    return Array.from(
+      menuElement.querySelectorAll('[role="menuitem"]'),
+    ).indexOf(item)
+  })
+  for (let index = 0; index < count; index++) {
+    const item = items.nth(index)
+    if (index === focusedIndex) {
+      await expect(item).toHaveCSS('color', LAGOON_FOCUS)
+    } else {
+      await expect(item).toHaveCSS('color', LAGOON_TEAL)
+    }
+  }
+  for (let index = 0; index < count; index++) {
+    const item = items.nth(index)
+    await item.focus()
+    await expect(item).toHaveCSS('color', LAGOON_FOCUS)
+  }
+}
+
 // Asserts that the page is the view page of one badge.
 async function expectBadgeView(
   page: Page,
@@ -288,4 +324,16 @@ test('shows the shared badges of another user', async ({
   const table = page.getByRole('table')
   await expect(table.getByRole('cell', { name: 'Viewer Badge' })).toBeVisible()
   await expect(table.getByRole('cell', { name: 'Shared Badge' })).toBeVisible()
+})
+
+test('colors every action menu item lagoon teal, including focus state', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Badge Menu Color User')
+  await createBadge(context, 'Menu Color Badge')
+
+  await page.goto('/badges')
+  await openActionsMenu(page, badgeRow(page, 'Menu Color Badge'))
+  await expectMenuItemsTeal(page)
 })

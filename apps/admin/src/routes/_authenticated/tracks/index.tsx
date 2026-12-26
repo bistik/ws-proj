@@ -46,17 +46,26 @@ function TrackRow({ track }: { track: TrackWithUnits }) {
             ⋯
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link to="/tracks/$trackId/edit" params={{ trackId: track.id }}>
                 Edit
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link to="/tracks/$trackId" params={{ trackId: track.id }}>
                 View
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link
                 to="/tracks/$trackId/assignments"
                 params={{ trackId: track.id }}
@@ -64,7 +73,10 @@ function TrackRow({ track }: { track: TrackWithUnits }) {
                 Assignments
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem
+              asChild
+              className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+            >
               <Link
                 to="/tracks/$trackId/assignments/new"
                 params={{ trackId: track.id }}
