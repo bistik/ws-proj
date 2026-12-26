@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
 
 import { signUp } from '../sign-up'
 import { openActionsMenu, waitForHydration } from '../hydration'
 import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
+import { clickCopyWorksheet } from '../worksheet-actions'
 
 // Creates a worksheet through the API with the session of the context.
 // Returns the created row so a test can use the id.
@@ -60,17 +61,6 @@ async function createQuestion(
   expect(res.status()).toBe(201)
   const question = (await res.json()) as { id: string; position: number }
   return { ...question, prompt: promptText }
-}
-
-// Opens the Actions menu of one worksheet row and selects the copy item.
-async function clickCopyWorksheet(page: Page, row: Locator) {
-  await openActionsMenu(page, row)
-  const copyItem = page
-    .getByRole('menu')
-    .getByRole('menuitem', { name: 'Copy worksheet', exact: true })
-  await expect(copyItem).toBeVisible()
-  await waitForHydration(page, copyItem)
-  await copyItem.click()
 }
 
 test('lists the worksheets of the user in a table', async ({

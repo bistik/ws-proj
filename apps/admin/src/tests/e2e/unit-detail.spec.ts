@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
 
-import { openActionsMenu, waitForHydration } from '../hydration'
+import { openActionsMenu } from '../hydration'
 import { signUp } from '../sign-up'
 import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
+import { clickCopyWorksheet } from '../worksheet-actions'
 
 // Creates one unit through the API with the session of the context.
 // Returns the created row so a test can use the id.
@@ -43,17 +44,6 @@ async function createWorksheetWithoutUnit(
     data: { title },
   })
   expect(res.status()).toBe(201)
-}
-
-// Opens the Actions menu of one worksheet row and selects the copy item.
-async function clickCopyWorksheet(page: Page, row: Locator) {
-  await openActionsMenu(page, row)
-  const copyItem = page
-    .getByRole('menu')
-    .getByRole('menuitem', { name: 'Copy worksheet', exact: true })
-  await expect(copyItem).toBeVisible()
-  await waitForHydration(page, copyItem)
-  await copyItem.click()
 }
 
 // The unit detail page of one unit.

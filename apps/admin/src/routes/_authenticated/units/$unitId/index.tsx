@@ -1,18 +1,10 @@
-import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
-import { toast } from 'sonner'
+import { Link, createFileRoute } from '@tanstack/react-router'
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { StatusPage } from '@/components/ui/status-page'
+import { WorksheetRowActions } from '@/components/worksheet-row-actions'
 import { isoDatePrefix } from '@/lib/date'
 import { getUnit } from '@/server/units/get-unit'
 import { listUnitWorksheets } from '@/server/worksheets/list-unit-worksheets'
-import { copyWorksheet } from '@/server/worksheets/copy-worksheet'
 import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { pageTitle } from '@/lib/page-title'
 
@@ -36,31 +28,6 @@ export const Route = createFileRoute('/_authenticated/units/$unitId/')({
 // One worksheet row. The Actions menu holds the edit link and the
 // copy action, like the worksheets index.
 function UnitWorksheetRow({ worksheet }: { worksheet: Worksheet }) {
-  const router = useRouter()
-  const [copying, setCopying] = useState(false)
-
-  async function handleCopy() {
-    // Ignore a second copy while the first request is in flight.
-    if (copying) return
-    setCopying(true)
-    try {
-      const result = await copyWorksheet({
-        data: { worksheetId: worksheet.id },
-      })
-      if (result.status === 'ok') {
-        toast.success('Worksheet copied')
-        await router.invalidate()
-        return
-      }
-      toast.error(result.message ?? 'Copy worksheet failed. Try again.')
-    } catch (error) {
-      console.error('copy worksheet failed: the request threw', error)
-      toast.error('Copy worksheet failed. Try again.')
-    } finally {
-      setCopying(false)
-    }
-  }
-
   return (
     <tr className="border-b">
       <td className="px-4 py-2">
@@ -75,30 +42,7 @@ function UnitWorksheetRow({ worksheet }: { worksheet: Worksheet }) {
       <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
       <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>
       <td className="px-4 py-2">
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger
-            aria-label="Actions"
-            className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            ⋯
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
-              <Link
-                to="/worksheets/$worksheetId/edit"
-                params={{ worksheetId: worksheet.id }}
-              >
-                Edit worksheet
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => void handleCopy()}
-              disabled={copying}
-            >
-              Copy worksheet
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WorksheetRowActions worksheet={worksheet} />
       </td>
     </tr>
   )
