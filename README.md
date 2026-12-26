@@ -104,27 +104,32 @@ The directory `.opencode/skills/` contains skills for issue-driven TDD work:
 | --- | --- |
 | `icb-tdd-red` | Analyze a GitHub issue, create a branch, write failing tests |
 | `icb-tdd-green` | Make the failing tests pass, commit, push, open a pull request |
+| `icb-rev-amber` | Review a pull request, check `AGENTS.md`, comment, approve |
 
 ### Account configuration
 
-The skills verify two accounts before they act:
+The skills use these accounts before they act:
 
 - `commitAccount`: the author of each git commit.
 - `pullRequestAccount`: the GitHub account for all pull request work.
+- `commentAccount`: the GitHub account for comments and pull request approvals.
 
 Create `.opencode/skills/config.json` to set them:
 
 ```json
 {
   "commitAccount": "<account>",
-  "pullRequestAccount": "<account>"
+  "pullRequestAccount": "<account>",
+  "commentAccount": "<account>"
 }
 ```
 
-Both keys are optional:
+All keys are optional:
 
 - Without `commitAccount`, the skills use the repository git identity.
 - Without `pullRequestAccount`, the skills use the active `gh` account.
+- Without `commentAccount`, the skills use the active `gh` account or the
+  pull request account.
 
 The file is local configuration. `.gitignore` excludes it from the repository.
 
