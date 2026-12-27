@@ -67,12 +67,19 @@ import {
   QuestionListSchema,
   QuestionOptionSchema,
   QuestionSchema,
+  RemixQuestionInputSchema,
   type QuestionJson,
   type QuestionType,
   UpdateQuestionInputSchema,
   WorksheetIdParamsSchema,
 } from "../../schemas/v1/question";
 import { ErrorSchema } from "../../schemas/v1/worksheet";
+import { insertLlmCall } from "../../db/llm-call/mutate-llm-call";
+import {
+  buildRemixMessages,
+  runRemixAttempt,
+  type RemixSource,
+} from "../../utils/remix-question";
 import type { Env } from "./session";
 
 // The maximum number of active questions per worksheet. The number may
@@ -448,6 +455,130 @@ questions.openapi(createQuestionRoute, async (c) => {
   // The creator is the worksheet owner, so the response uses the owner
   // view with the answers.
   return c.json(await loadQuestionJson(db, row, "owner"), 201);
+});
+
+// Write one audit row. A failed audit write is logged and does not fail
+// the request.
+async function writeRemixAudit(
+  db: Db,
+  input: Parameters<typeof insertLlmCall>[1],
+) {
+  try {
+    await insertLlmCall(db, input);
+  } catch (error) {
+    console.error("[Error] Failed to write llm_call audit row:", error);
+  }
+}
+
+questions.post("/worksheets/:worksheetId/questions/:id/remix", async (c) => {
+  const { worksheetId, id } = c.req.param();
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    throw httpError(400, "Invalid JSON body");
+  }
+  const parsedInput = RemixQuestionInputSchema.safeParse(rawBody);
+  if (!parsedInput.success) {
+    throw httpError(400, "Invalid remix question body");
+  }
+  const input = parsedInput.data;
+  const db = c.get("db");
+  const userId = c.get("userId");
+
+  const worksheetRow = await findActiveWorksheet(db, worksheetId, userId);
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
+  }
+
+  const sourceRow = await findActiveQuestion(db, worksheetId, id);
+  if (!sourceRow) {
+    throw questionNotFound();
+  }
+  if (sourceRow.promptImageUrl) {
+    throw httpError(400, "Image questions cannot be remixed");
+  }
+
+  const count = await countActiveQuestions(db, worksheetId);
+  if (count >= MAX_QUESTIONS_PER_WORKSHEET) {
+    throw tooManyQuestions();
+  }
+
+  const [sourceOptions, sourceAnswerSlots] = await Promise.all([
+    listQuestionOptions(db, id),
+    listQuestionAnswerSlots(db, id),
+  ]);
+  const source: RemixSource = {
+    row: sourceRow,
+    options: sourceOptions,
+    answerSlots: sourceAnswerSlots,
+  };
+  const messages = buildRemixMessages(source, input);
+  const model = c.env.OPENAI_MODEL || "gpt-4o-mini";
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await runRemixAttempt({
+      apiKey: c.env.OPENAI_API_KEY,
+      model,
+      messages,
+      source,
+    });
+
+    if (result.ok && result.question) {
+      const row = await insertWithNextPosition(db, {
+        id: crypto.randomUUID(),
+        worksheetId,
+        questionType: result.question.questionType,
+        promptText: result.question.promptText,
+        promptImageUrl: result.question.promptImageUrl,
+        options: result.question.options.map((option) => ({
+          id: crypto.randomUUID(),
+          ...option,
+        })),
+        answerSlots: result.question.answerSlots.map((slot) => ({
+          id: crypto.randomUUID(),
+          ...slot,
+        })),
+      });
+      await writeRemixAudit(db, {
+        id: crypto.randomUUID(),
+        userId,
+        kind: "question_remix",
+        worksheetId,
+        sourceQuestionId: id,
+        resultQuestionId: row.id,
+        model,
+        status: result.status,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        durationMs: result.durationMs,
+      });
+      return c.json(await loadQuestionJson(db, row, "owner"), 201);
+    }
+
+    await writeRemixAudit(db, {
+      id: crypto.randomUUID(),
+      userId,
+      kind: "question_remix",
+      worksheetId,
+      sourceQuestionId: id,
+      resultQuestionId: null,
+      model,
+      status: result.status,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      durationMs: result.durationMs,
+    });
+
+    if (result.status === "invalid_output" && attempt === 0) {
+      continue;
+    }
+    throw httpError(502, "The LLM could not remix the question");
+  }
+  throw httpError(502, "The LLM could not remix the question");
 });
 
 const getQuestionRoute = createRoute({

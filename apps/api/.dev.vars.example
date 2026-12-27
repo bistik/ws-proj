@@ -24,3 +24,7 @@ PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8787/api/dev/static
 # Authorized redirect URI: https://<your-api-domain>/api/auth/callback/google
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+
+# OpenAI settings for the question remix endpoint.
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini

@@ -560,6 +560,40 @@ export const questionSubmissionAnswer = sqliteTable(
   ],
 );
 
+// One row per LLM call attempt. Failed attempts keep result_question_id
+// null. The prompt and raw output are not stored.
+export const llmCall = sqliteTable(
+  "llm_call",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    worksheetId: text("worksheet_id")
+      .notNull()
+      .references(() => worksheet.id, { onDelete: "cascade" }),
+    sourceQuestionId: text("source_question_id")
+      .notNull()
+      .references(() => question.id, { onDelete: "cascade" }),
+    resultQuestionId: text("result_question_id").references(() => question.id, {
+      onDelete: "set null",
+    }),
+    model: text("model").notNull(),
+    status: text("status").notNull(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    durationMs: integer("duration_ms"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    index("llm_call_source_question_id_idx").on(table.sourceQuestionId),
+    index("llm_call_user_id_created_at_idx").on(table.userId, table.createdAt),
+  ],
+);
+
 export const verification = sqliteTable(
   "verification",
   {

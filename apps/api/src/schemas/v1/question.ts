@@ -208,6 +208,28 @@ export const MoveQuestionInputSchema = z
 // Type of one parsed move request body.
 export type MoveQuestionInput = z.infer<typeof MoveQuestionInputSchema>;
 
+// Request body of the remix question endpoint.
+export const RemixQuestionInputSchema = z
+  .object({
+    difficulty: z
+      .enum(["easier", "same", "harder"])
+      .default("same")
+      .openapi({ example: "same" }),
+    change: z
+      .enum(["wording", "values", "context", "all"])
+      .default("all")
+      .openapi({ example: "all" }),
+    instruction: z.string().max(200).optional().openapi({
+      example: "Use larger numbers.",
+      description: "Optional extra instruction. It is untrusted data.",
+    }),
+  })
+  .strict()
+  .openapi("RemixQuestionInput");
+
+// Type of one parsed remix request body.
+export type RemixQuestionInput = z.infer<typeof RemixQuestionInputSchema>;
+
 // Path parameter for the worksheet of a question.
 export const WorksheetIdParamsSchema = z.object({
   worksheetId: z

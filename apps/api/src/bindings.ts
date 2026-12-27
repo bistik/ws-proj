@@ -23,6 +23,10 @@ export type Bindings = {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 
+  // Large language model settings for question remixing.
+  OPENAI_API_KEY: string;
+  OPENAI_MODEL: string;
+
   // Set to "production" in wrangler.jsonc for the deployed worker.
   // Local dev overrides this to "development" in .dev.vars.
   ENVIRONMENT?: string;

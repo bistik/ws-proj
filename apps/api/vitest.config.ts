@@ -36,6 +36,8 @@ export default defineConfig({
               "http://localhost:3000,xp://,exp://**",
             // Test-only binding. The setup file applies these migrations.
             TEST_MIGRATIONS: migrations,
+            OPENAI_API_KEY: "test-openai-key",
+            OPENAI_MODEL: "gpt-test",
           },
         },
       };
