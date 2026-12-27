@@ -3,7 +3,7 @@
 import type { Db } from "../db";
 import { llmCall } from "../schema";
 
-export type InsertLlmCallInput = {
+type InsertLlmCallInput = {
   id: string;
   userId: string;
   kind: string;
