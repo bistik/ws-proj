@@ -904,12 +904,24 @@ test('shows a copy question action in the actions menu of each question row', as
     await expect(
       menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
     ).toBeVisible()
-    // The copy item follows the edit and move items in the menu.
+    // The copy item follows the edit and move items and precedes remix.
     const items = menu.getByRole('menuitem')
     const expected =
       index === 0
-        ? ['Edit question', 'Move down', 'Copy question', 'Delete question']
-        : ['Edit question', 'Move up', 'Copy question', 'Delete question']
+        ? [
+            'Edit question',
+            'Move down',
+            'Copy question',
+            'Remix question…',
+            'Delete question',
+          ]
+        : [
+            'Edit question',
+            'Move up',
+            'Copy question',
+            'Remix question…',
+            'Delete question',
+          ]
     await expect(items).toHaveText(expected)
     // Close the menu, so it does not overlap the next row.
     await row.getByRole('button', { name: 'Actions' }).click()
@@ -1497,4 +1509,206 @@ test('colors every action menu item lagoon teal, including focus state', async (
       .filter({ hasText: 'Menu Color Track' }),
   )
   await expectMenuItemsTeal(page)
+})
+
+// Opens the Actions menu of one question row and selects the remix item.
+async function clickRemixQuestion(page: Page, row: Locator) {
+  await openActionsMenu(page, row)
+  const remixItem = page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: /remix question/i })
+  await expect(remixItem).toBeVisible()
+  await waitForHydration(page, remixItem)
+  await remixItem.click()
+}
+
+// The submit button of the remix dialog.
+function remixSubmitButton(dialog: Locator) {
+  return dialog.getByRole('button', { name: /remix/i })
+}
+
+test('opens the remix dialog and sends the selected parameters', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Remix Dialog')
+  const worksheet = await createWorksheet(context, 'Remix Dialog Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'Remix Dialog Prompt',
+  )
+
+  await page.goto(worksheetUrl(worksheet.id))
+
+  await clickRemixQuestion(page, questionRow(page, question.prompt))
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel(/difficulty/i).selectOption('harder')
+  await dialog.getByLabel(/change/i).selectOption('values')
+  await dialog.getByLabel(/instruction/i).fill('Use larger numbers.')
+
+  // Record the server function request instead of calling the LLM.
+  const bodies: string[] = []
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    bodies.push(route.request().postData() ?? '')
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        result: { status: 'error', message: 'stop' },
+      }),
+    })
+  })
+
+  await waitForHydration(page, remixSubmitButton(dialog))
+  await remixSubmitButton(dialog).click()
+
+  await expect.poll(() => bodies.length).toBeGreaterThan(0)
+  expect(bodies[0]).toContain('harder')
+  expect(bodies[0]).toContain('values')
+  expect(bodies[0]).toContain('Use larger numbers.')
+  expect(bodies[0]).toContain(question.id)
+})
+
+test('creates the remixed question and reloads the list', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Remix Success')
+  const worksheet = await createWorksheet(context, 'Remix Success Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'Remix Success Prompt',
+  )
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+
+  // Create the row through the API, so the table reload must fetch it.
+  const remixed = await createQuestion(
+    context,
+    worksheet.id,
+    2,
+    'Remixed Success Prompt',
+  )
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        result: {
+          status: 'ok',
+          question: {
+            id: remixed.id,
+            worksheetId: worksheet.id,
+            questionType: 'short_text',
+            position: remixed.position,
+            promptText: 'Remixed Success Prompt',
+          },
+        },
+      }),
+    })
+  })
+
+  await clickRemixQuestion(page, questionRow(page, question.prompt))
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await waitForHydration(page, remixSubmitButton(dialog))
+  await remixSubmitButton(dialog).click()
+
+  await expect(
+    toasterList(page).getByText('Question remixed'),
+  ).toBeVisible()
+  await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(
+    table.locator('tbody tr').filter({ hasText: 'Remixed Success Prompt' }),
+  ).toBeVisible()
+})
+
+test('shows the API error toast and keeps the table unchanged when a remix fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Remix Failure')
+  const worksheet = await createWorksheet(context, 'Remix Failure Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'Remix Failure Prompt',
+  )
+
+  await page.goto(worksheetUrl(worksheet.id))
+  const table = page.getByRole('table')
+  const row = questionRow(page, question.prompt)
+
+  // Publish the worksheet after the page loads. The stale action still
+  // shows, and the API rejects the remix with 400.
+  await publishWorksheet(context, worksheet.id)
+  await clickRemixQuestion(page, row)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await waitForHydration(page, remixSubmitButton(dialog))
+  await remixSubmitButton(dialog).click()
+
+  await expect(
+    toasterList(page).getByText(/published and its questions cannot change/i),
+  ).toBeVisible()
+  // The dialog stays open so the user can retry.
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(row).toBeVisible()
+})
+
+test('hides the remix question action for a published worksheet', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Detail Remix Published')
+  const worksheet = await createWorksheet(context, 'Remix Published Worksheet')
+  const question = await createQuestion(
+    context,
+    worksheet.id,
+    1,
+    'Remix Published Prompt',
+  )
+
+  // A draft shows the remix action, so the next assertion proves the
+  // published state hides it.
+  await page.goto(worksheetUrl(worksheet.id))
+  const row = questionRow(page, question.prompt)
+  await openActionsMenu(page, row)
+  await expect(
+    page
+      .getByRole('menu')
+      .getByRole('menuitem', { name: /remix question/i }),
+  ).toBeVisible()
+  await row.getByRole('button', { name: 'Actions' }).click()
+
+  await publishWorksheet(context, worksheet.id)
+  await page.goto(worksheetUrl(worksheet.id))
+
+  await expect(row).toBeVisible()
+  await openActionsMenu(page, row)
+  await expect(
+    page
+      .getByRole('menu')
+      .getByRole('menuitem', { name: /remix question/i }),
+  ).toHaveCount(0)
 })
