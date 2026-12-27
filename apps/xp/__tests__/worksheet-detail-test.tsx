@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 
 let mockProgressResult: {
@@ -402,7 +403,7 @@ describe("Worksheet detail", () => {
       backgroundColor: "#FEE2E2",
     });
     expect(screen.getByText("✓")).toBeTruthy();
-    expect(screen.getAllByText("✗").at(-1)).toBeTruthy();
+    expect(screen.getByText("✗")).toBeTruthy();
     expect(screen.getByText("Correct answer: Victoria")).toBeTruthy();
     expect(screen.queryByText("Submit")).toBeNull();
   });
@@ -480,7 +481,7 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Because")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.getAllByText("✓").at(-1)).toHaveStyle({ color: "#15803d" });
+    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
     expect(screen.queryByText("Submit")).toBeNull();
   });
@@ -519,22 +520,22 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Correct")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.getAllByText("✓").at(-1)).toHaveStyle({ color: "#15803d" });
+    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
     expect(screen.getByDisplayValue("Wrong")).toHaveStyle({
       backgroundColor: "#FEE2E2",
     });
-    expect(screen.getAllByText("✗").at(-1)).toHaveStyle({ color: "#b91c1c" });
+    expect(screen.getByText("✗")).toHaveStyle({ color: "#b91c1c" });
     expect(screen.getByText("Correct answer: Expected")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Next"));
     const pendingInput = screen.getByDisplayValue("Pending");
     expect(pendingInput).not.toHaveStyle({ backgroundColor: "#DCFCE7" });
     expect(pendingInput).not.toHaveStyle({ backgroundColor: "#FEE2E2" });
-    expect(screen.getAllByText("✓")).toHaveLength(1);
-    expect(screen.getAllByText("✗")).toHaveLength(1);
+    expect(screen.queryByText("✓")).toBeNull();
+    expect(screen.queryByText("✗")).toBeNull();
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
   });
 
@@ -596,8 +597,12 @@ describe("Worksheet detail", () => {
 
     await render(<IdScreen />);
 
-    expect(screen.getByLabelText("Question 1 of 4, correct")).toBeTruthy();
-    expect(screen.getByLabelText("Question 2 of 4, wrong")).toBeTruthy();
+    const correctDot = screen.getByLabelText("Question 1 of 4, correct");
+    const wrongDot = screen.getByLabelText("Question 2 of 4, wrong");
+    expect(correctDot).toBeTruthy();
+    expect(within(correctDot).getByText("G")).toBeTruthy();
+    expect(wrongDot).toBeTruthy();
+    expect(within(wrongDot).getByText("R")).toBeTruthy();
     expect(screen.getByLabelText("Question 3 of 4, current")).toBeTruthy();
     expect(screen.getByLabelText("Question 4 of 4, unanswered")).toBeTruthy();
   });
@@ -646,12 +651,13 @@ describe("Worksheet detail", () => {
 
     await render(<IdScreen />);
 
+    const wrongDot = screen.getByLabelText("Question 2 of 4, wrong");
+    const pendingDot = screen.getByLabelText("Question 3 of 4, pending grade");
+    const correctDot = screen.getByLabelText("Question 4 of 4, correct");
     expect(screen.getByLabelText("Question 1 of 4, current")).toBeTruthy();
-    expect(screen.getByLabelText("Question 2 of 4, wrong")).toBeTruthy();
-    expect(
-      screen.getByLabelText("Question 3 of 4, pending grade"),
-    ).toBeTruthy();
-    expect(screen.getByLabelText("Question 4 of 4, correct")).toBeTruthy();
+    expect(within(wrongDot).getByText("R")).toBeTruthy();
+    expect(within(pendingDot).getByText("?")).toBeTruthy();
+    expect(within(correctDot).getByText("G")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Next"));
 

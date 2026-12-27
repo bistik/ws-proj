@@ -338,7 +338,7 @@ describe("Worksheet completion", () => {
     );
 
     expect(screen.getByText("First prompt")).toBeTruthy();
-    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 2, current")).toBeTruthy();
     expect(screen.queryByText("Second prompt")).toBeNull();
     expect(screen.queryByText(congratsHeading)).toBeNull();
     expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
@@ -392,7 +392,7 @@ describe("Worksheet completion", () => {
       screen.queryByRole("button", { name: "Review answers" }),
     ).toBeNull();
     expect(screen.getByText("First prompt")).toBeTruthy();
-    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 2, current")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
   });
 
@@ -426,7 +426,7 @@ describe("Worksheet completion", () => {
     expect(
       screen.queryByRole("button", { name: "Review answers" }),
     ).toBeNull();
-    expect(screen.getByText("1 of 1")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 1, current")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Home" })).toBeTruthy();
   });
 
@@ -512,7 +512,7 @@ describe("Worksheet completion", () => {
 
     expect(screen.queryByText(congratsHeading)).toBeNull();
     expect(screen.queryByLabelText("New badge")).toBeNull();
-    expect(screen.getByText("1 of 1")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 1, current")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Home" })).toBeTruthy();
   });
 });
