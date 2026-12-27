@@ -23,9 +23,11 @@ export type Bindings = {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 
-  // Large language model settings for question remixing.
-  OPENAI_API_KEY: string;
-  OPENAI_MODEL: string;
+  // OpenCode Go settings for question remixing.
+  OPENCODE_API_KEY: string;
+  // Optional. Defaults are in src/utils/remix-question.ts.
+  OPENCODE_MODEL?: string;
+  OPENCODE_BASE_URL?: string;
 
   // Set to "production" in wrangler.jsonc for the deployed worker.
   // Local dev overrides this to "development" in .dev.vars.

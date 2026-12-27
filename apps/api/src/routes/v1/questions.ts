@@ -77,6 +77,8 @@ import { ErrorSchema } from "../../schemas/v1/worksheet";
 import { insertLlmCall } from "../../db/llm-call/mutate-llm-call";
 import {
   buildRemixMessages,
+  DEFAULT_OPENCODE_BASE_URL,
+  DEFAULT_OPENCODE_MODEL,
   runRemixAttempt,
   type RemixSource,
 } from "../../utils/remix-question";
@@ -517,12 +519,16 @@ questions.post("/worksheets/:worksheetId/questions/:id/remix", async (c) => {
     answerSlots: sourceAnswerSlots,
   };
   const messages = buildRemixMessages(source, input);
-  const model = c.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = c.env.OPENCODE_MODEL || DEFAULT_OPENCODE_MODEL;
+  const baseURL = c.env.OPENCODE_BASE_URL || DEFAULT_OPENCODE_BASE_URL;
+  const session = `ws-proj-remix-${id}`;
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await runRemixAttempt({
-      apiKey: c.env.OPENAI_API_KEY,
+      apiKey: c.env.OPENCODE_API_KEY,
       model,
+      baseURL,
+      session,
       messages,
       source,
     });

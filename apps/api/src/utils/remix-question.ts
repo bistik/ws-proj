@@ -1,5 +1,5 @@
 /**
- * OpenAI call and output validation for the remix question endpoint.
+ * OpenCode Go call and output validation for the remix question endpoint.
  *
  * The system prompt contains no user data. Source question fields and
  * the optional instruction go into the user message as delimited data.
@@ -10,6 +10,12 @@ import OpenAI from "openai";
 import { z } from "zod";
 import type { QuestionAnswerSlotRow, QuestionOptionRow, QuestionRow } from "../db/question/get-question";
 import { AnswerFormatSchema, FieldSizeSchema, QuestionTypeSchema, type QuestionType } from "../schemas/v1/question";
+
+// OpenCode Go settings. OPENCODE_MODEL and OPENCODE_BASE_URL override them.
+export const DEFAULT_OPENCODE_MODEL = "mimo-v2.6-flash";
+export const DEFAULT_OPENCODE_BASE_URL =
+  "https://opencode.ai/inference/go/openai/v1";
+const OPENCODE_USER_AGENT = "ws-proj-api/1.0";
 
 const REMIX_TIMEOUT_MS = 30_000;
 const MAX_PROMPT_TEXT_LENGTH = 2000;
@@ -146,50 +152,20 @@ export function buildRemixMessages(
   ];
 }
 
-// JSON schema for OpenAI structured output.
-const structuredOutputSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    questionType: { type: "string", enum: QuestionTypeSchema.options },
-    promptText: { type: ["string", "null"] },
-    options: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          label: { type: "string" },
-          position: { type: "integer" },
-          isCorrect: { type: "boolean" },
-        },
-        required: ["label", "position", "isCorrect"],
-      },
-    },
-    answerSlots: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          slotIndex: { type: "integer" },
-          slotLabel: { type: ["string", "null"] },
-          expectedAnswer: { type: ["string", "null"] },
-          answerFormat: { type: "string", enum: AnswerFormatSchema.options },
-          fieldSize: { type: "string", enum: FieldSizeSchema.options },
-        },
-        required: [
-          "slotIndex",
-          "slotLabel",
-          "expectedAnswer",
-          "answerFormat",
-          "fieldSize",
-        ],
-      },
-    },
-  },
-  required: ["questionType", "promptText", "options", "answerSlots"],
-} as const;
+// Remove a markdown code fence that a model may wrap around its JSON.
+function extractRemixJson(content: string): unknown {
+  const stripped = content
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "");
+  for (const candidate of [content, stripped]) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  return undefined;
+}
 
 // Validate a parsed LLM question and apply the structural rules.
 export function validateRemixedQuestion(
@@ -315,10 +291,12 @@ function isTimeoutError(error: unknown): boolean {
   return false;
 }
 
-// Run one OpenAI attempt and validate its output.
+// Run one OpenCode Go attempt and validate its output.
 export async function runRemixAttempt(options: {
   apiKey: string;
   model: string;
+  baseURL: string;
+  session: string;
   messages: Array<{ role: "system" | "user"; content: string }>;
   source: RemixSource;
 }): Promise<RemixAttemptResult> {
@@ -326,20 +304,17 @@ export async function runRemixAttempt(options: {
   try {
     const client = new OpenAI({
       apiKey: options.apiKey,
+      baseURL: options.baseURL,
       timeout: REMIX_TIMEOUT_MS,
       maxRetries: 0,
+      defaultHeaders: {
+        "User-Agent": OPENCODE_USER_AGENT,
+        "x-opencode-session": options.session,
+      },
     });
     const completion = await client.chat.completions.create({
       model: options.model,
       messages: options.messages,
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "remixed_question",
-          strict: true,
-          schema: structuredOutputSchema as unknown as Record<string, unknown>,
-        },
-      },
     });
     const durationMs = Date.now() - startedAt;
     const inputTokens = completion.usage?.prompt_tokens ?? null;
@@ -365,19 +340,11 @@ export async function runRemixAttempt(options: {
         durationMs,
       };
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      return {
-        ok: false,
-        status: "invalid_output",
-        inputTokens,
-        outputTokens,
-        durationMs,
-      };
-    }
-    const question = validateRemixedQuestion(parsed, options.source);
+    const parsed = extractRemixJson(content);
+    const question =
+      parsed === undefined
+        ? null
+        : validateRemixedQuestion(parsed, options.source);
     if (!question) {
       return {
         ok: false,

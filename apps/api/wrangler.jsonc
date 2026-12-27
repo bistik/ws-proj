@@ -13,8 +13,9 @@
     // Base URL for public badge image URLs.
     // Local dev overrides this in .dev.vars.
     "PUBLIC_BADGE_IMAGE_BASE_URL": "https://static.icecreambat.com",
-    // Model used by the question remix endpoint. The API key is a secret.
-    "OPENAI_MODEL": "gpt-4o-mini",
+    // OpenCode Go settings for the question remix endpoint. The API key is a secret.
+    "OPENCODE_MODEL": "mimo-v2.6-flash",
+    "OPENCODE_BASE_URL": "https://opencode.ai/inference/go/openai/v1",
   },
   // "kv_namespaces": [
   //   {

@@ -25,6 +25,9 @@ PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8787/api/dev/static
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
-# OpenAI settings for the question remix endpoint.
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-4o-mini
+# OpenCode Go settings for the question remix endpoint.
+# Optional overrides: OPENCODE_MODEL (default mimo-v2.6-flash) and
+# OPENCODE_BASE_URL (default https://opencode.ai/inference/go/openai/v1).
+OPENCODE_API_KEY=
+# OPENCODE_MODEL=mimo-v2.6-flash
+# OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai/v1
