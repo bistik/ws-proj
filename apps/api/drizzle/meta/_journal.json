@@ -141,6 +141,13 @@
       "when": 1798275128033,
       "tag": "0019_add_worksheet_position",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798354970154,
+      "tag": "0020_add_llm_call_table",
+      "breakpoints": true
     }
   ]
 }

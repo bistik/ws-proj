@@ -19,13 +19,17 @@ Requirements: Node.js and pnpm.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.dev.vars`.
    Create them at <https://console.cloud.google.com/apis/credentials>.
    Add this redirect URI in the Google console: `http://localhost:8787/api/auth/callback/google`.
-5. Create the database tables:
+5. Set `OPENCODE_API_KEY` in `.dev.vars` for the remix question endpoint.
+   The OpenCode Go defaults are model `mimo-v2.6-flash` and base URL
+   `https://opencode.ai/inference/go/openai/v1`.
+   Set `OPENCODE_MODEL` or `OPENCODE_BASE_URL` in `.dev.vars` to override them.
+6. Create the database tables:
 
    ```txt
    pnpm db:migrate:local
    ```
 
-6. Start the dev server:
+7. Start the dev server:
 
    ```txt
    pnpm dev
@@ -62,6 +66,23 @@ Start the dev server, then open:
 
 This page uses Scalar. It lists all auth endpoints, and you can test them from the page.
 
+## Question remix
+
+The endpoint `POST /api/v1/worksheets/{worksheetId}/questions/{id}/remix` generates one new question.
+It uses the OpenAI-compatible Chat Completions API of OpenCode Go.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENCODE_API_KEY` | none | OpenCode Go API key. Set it as a secret. |
+| `OPENCODE_MODEL` | `mimo-v2.6-flash` | Model ID. |
+| `OPENCODE_BASE_URL` | `https://opencode.ai/inference/go/openai/v1` | Chat Completions base URL. |
+
+The call sends `User-Agent: ws-proj-api/1.0` and a stable `x-opencode-session` header per source question.
+It uses a 30-second timeout and no SDK retries.
+The endpoint expects JSON, strips a markdown code fence when present, and validates the output with strict zod schemas.
+It retries once when the output is invalid.
+Each attempt writes one row to `llm_call`.
+
 ## Production
 
 Set the secrets before you deploy:
@@ -70,7 +91,11 @@ Set the secrets before you deploy:
 pnpm exec wrangler secret put BETTER_AUTH_SECRET
 pnpm exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
+pnpm exec wrangler secret put OPENCODE_API_KEY
 ```
+
+`OPENCODE_MODEL` and `OPENCODE_BASE_URL` are variables in `wrangler.jsonc`.
+Their defaults are `mimo-v2.6-flash` and `https://opencode.ai/inference/go/openai/v1`.
 
 Set `BETTER_AUTH_URL` to the public URL of the API. Example: `https://api.example.com`.
 Add this redirect URI in the Google console: `https://api.example.com/api/auth/callback/google`.

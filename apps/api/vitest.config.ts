@@ -36,6 +36,10 @@ export default defineConfig({
               "http://localhost:3000,xp://,exp://**",
             // Test-only binding. The setup file applies these migrations.
             TEST_MIGRATIONS: migrations,
+            OPENCODE_API_KEY: "test-opencode-key",
+            OPENCODE_MODEL: "mimo-v2.6-flash",
+            OPENCODE_BASE_URL:
+              "https://opencode.ai/inference/go/openai/v1",
           },
         },
       };

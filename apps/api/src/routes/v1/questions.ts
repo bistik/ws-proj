@@ -11,6 +11,7 @@
  *   DELETE /worksheets/{worksheetId}/questions/{id}
  *   POST   /worksheets/{worksheetId}/questions/{id}/options
  *   DELETE /worksheets/{worksheetId}/questions/{id}/options/{optionId}
+ *   POST   /worksheets/{worksheetId}/questions/{id}/remix
  *
  * Every route requires a Better Auth session. Send the session cookie or
  * an Authorization bearer token. The session middleware of
@@ -67,12 +68,21 @@ import {
   QuestionListSchema,
   QuestionOptionSchema,
   QuestionSchema,
+  RemixQuestionInputSchema,
   type QuestionJson,
   type QuestionType,
   UpdateQuestionInputSchema,
   WorksheetIdParamsSchema,
 } from "../../schemas/v1/question";
 import { ErrorSchema } from "../../schemas/v1/worksheet";
+import { insertLlmCall } from "../../db/llm-call/mutate-llm-call";
+import {
+  buildRemixMessages,
+  DEFAULT_OPENCODE_BASE_URL,
+  DEFAULT_OPENCODE_MODEL,
+  runRemixAttempt,
+  type RemixSource,
+} from "../../utils/remix-question";
 import type { Env } from "./session";
 
 // The maximum number of active questions per worksheet. The number may
@@ -448,6 +458,172 @@ questions.openapi(createQuestionRoute, async (c) => {
   // The creator is the worksheet owner, so the response uses the owner
   // view with the answers.
   return c.json(await loadQuestionJson(db, row, "owner"), 201);
+});
+
+// Write one audit row. A failed audit write is logged and does not fail
+// the request.
+async function writeRemixAudit(
+  db: Db,
+  input: Parameters<typeof insertLlmCall>[1],
+) {
+  try {
+    await insertLlmCall(db, input);
+  } catch (error) {
+    console.error("[Error] Failed to write llm_call audit row:", error);
+  }
+}
+
+const remixQuestionRoute = createRoute({
+  method: "post",
+  path: "/worksheets/{worksheetId}/questions/{id}/remix",
+  tags: ["questions"],
+  summary: "Create a remixed copy of one question of an owned worksheet",
+  description:
+    "Only the worksheet owner may remix questions. The source question " +
+    "must not have an image. The worksheet must be unpublished and hold " +
+    "fewer than 50 active questions. The API calls the LLM, validates " +
+    "the output, and retries once on invalid output. The response is the " +
+    "new question in the owner view.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+    body: {
+      required: true,
+      content: { "application/json": { schema: RemixQuestionInputSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "The remixed question was created.",
+      content: { "application/json": { schema: QuestionSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation, the worksheet is published, the " +
+        "source question has an image, or the worksheet holds 50 questions.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    502: {
+      description: "The LLM could not remix the question.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(remixQuestionRoute, async (c) => {
+  const input = c.req.valid("json");
+  const { worksheetId, id } = c.req.valid("param");
+  const db = c.get("db");
+  const userId = c.get("userId");
+
+  const worksheetRow = await findActiveWorksheet(db, worksheetId, userId);
+  if (!worksheetRow) {
+    throw worksheetNotFound();
+  }
+  if (worksheetRow.isPublished) {
+    throw worksheetPublished();
+  }
+
+  const sourceRow = await findActiveQuestion(db, worksheetId, id);
+  if (!sourceRow) {
+    throw questionNotFound();
+  }
+  if (sourceRow.promptImageUrl) {
+    throw httpError(400, "Image questions cannot be remixed");
+  }
+
+  const count = await countActiveQuestions(db, worksheetId);
+  if (count >= MAX_QUESTIONS_PER_WORKSHEET) {
+    throw tooManyQuestions();
+  }
+
+  const [sourceOptions, sourceAnswerSlots] = await Promise.all([
+    listQuestionOptions(db, id),
+    listQuestionAnswerSlots(db, id),
+  ]);
+  const source: RemixSource = {
+    row: sourceRow,
+    options: sourceOptions,
+    answerSlots: sourceAnswerSlots,
+  };
+  const messages = buildRemixMessages(source, input);
+  const model = c.env.OPENCODE_MODEL || DEFAULT_OPENCODE_MODEL;
+  const baseURL = c.env.OPENCODE_BASE_URL || DEFAULT_OPENCODE_BASE_URL;
+  const session = `ws-proj-remix-${id}`;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await runRemixAttempt({
+      apiKey: c.env.OPENCODE_API_KEY,
+      model,
+      baseURL,
+      session,
+      messages,
+      source,
+    });
+
+    if (result.ok && result.question) {
+      const row = await insertWithNextPosition(db, {
+        id: crypto.randomUUID(),
+        worksheetId,
+        questionType: result.question.questionType,
+        promptText: result.question.promptText,
+        promptImageUrl: result.question.promptImageUrl,
+        options: result.question.options.map((option) => ({
+          id: crypto.randomUUID(),
+          ...option,
+        })),
+        answerSlots: result.question.answerSlots.map((slot) => ({
+          id: crypto.randomUUID(),
+          ...slot,
+        })),
+      });
+      await writeRemixAudit(db, {
+        id: crypto.randomUUID(),
+        userId,
+        kind: "question_remix",
+        worksheetId,
+        sourceQuestionId: id,
+        resultQuestionId: row.id,
+        model,
+        status: result.status,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        durationMs: result.durationMs,
+      });
+      return c.json(await loadQuestionJson(db, row, "owner"), 201);
+    }
+
+    await writeRemixAudit(db, {
+      id: crypto.randomUUID(),
+      userId,
+      kind: "question_remix",
+      worksheetId,
+      sourceQuestionId: id,
+      resultQuestionId: null,
+      model,
+      status: result.status,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      durationMs: result.durationMs,
+    });
+
+    if (result.status === "invalid_output" && attempt === 0) {
+      continue;
+    }
+    throw httpError(502, "The LLM could not remix the question");
+  }
+  throw httpError(502, "The LLM could not remix the question");
 });
 
 const getQuestionRoute = createRoute({
