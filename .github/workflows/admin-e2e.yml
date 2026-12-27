@@ -1,6 +1,6 @@
-# Runs the admin e2e tests on pull requests that change the admin app, the
-# API, or the workflow file. The lockfile is not a trigger, because a change
-# isolated to apps/xp always edits it. A gate job skips OpenAPI-only changes.
+# Runs admin e2e tests for changes to the admin app, API, or this workflow.
+# The lockfile is not a trigger. A gate job skips API-only changes when the
+# admin dependency graph and existing OpenAPI content stay unchanged.
 name: Admin E2E Tests
 
 on:
@@ -17,7 +17,7 @@ jobs:
     outputs:
       # An empty value means that no step made the decision. The e2e tests
       # run then, so a broken gate cannot hide a regression.
-      run-e2e: ${{ steps.files.outputs.run-e2e || steps.decide.outputs.run-e2e || 'true' }}
+      run-e2e: ${{ steps.files.outputs.run-e2e || steps.deps.outputs.run-e2e || steps.decide.outputs.run-e2e || 'true' }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -29,15 +29,15 @@ jobs:
         id: files
         continue-on-error: true
         run: |
-          # Only API files go through the OpenAPI gate. A change to any other
-          # file must run the e2e tests.
-          others=$(git diff --name-only origin/main HEAD | grep -v '^apps/api/' || true)
+          # Only API files and the root lockfile go through the gates below.
+          # A change to any other file must run the e2e tests.
+          others=$(git diff --name-only origin/main HEAD | grep -v -e '^apps/api/' -e '^pnpm-lock\.yaml$' || true)
           if [ -n "$others" ]; then
             echo "Files outside apps/api changed:"
             echo "$others"
             echo "run-e2e=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Only files under apps/api changed."
+            echo "Only files under apps/api and pnpm-lock.yaml changed."
           fi
 
       # Reads the pnpm version from the packageManager field in package.json.
@@ -69,6 +69,35 @@ jobs:
           pnpm --dir "$RUNNER_TEMP/main" install --frozen-lockfile
           node apps/api/scripts/export-openapi.js \
             "$RUNNER_TEMP/main/apps/api" "$RUNNER_TEMP/openapi-main.json"
+
+      - name: Compare the admin dependency graph
+        id: deps
+        if: steps.files.outputs.run-e2e != 'true'
+        run: |
+          set -o pipefail
+          lockfile_changed=$(git diff --name-only origin/main HEAD -- pnpm-lock.yaml)
+          if [ -z "$lockfile_changed" ]; then
+            echo "The lockfile did not change."
+            exit 0
+          fi
+          if ! (
+            pnpm list --filter admin --depth Infinity --json \
+              | jq 'walk(if type == "object" then del(.path) else . end)' \
+              > "$RUNNER_TEMP/admin-head.json" &&
+            pnpm --dir "$RUNNER_TEMP/main" list --filter admin --depth Infinity --json \
+              | jq 'walk(if type == "object" then del(.path) else . end)' \
+              > "$RUNNER_TEMP/admin-main.json"
+          ); then
+            echo "The admin dependency check failed. Run the e2e tests."
+            echo "run-e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! diff -q "$RUNNER_TEMP/admin-main.json" "$RUNNER_TEMP/admin-head.json" >/dev/null; then
+            echo "The admin dependency graph changed."
+            echo "run-e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The admin dependency graph is unchanged."
+          fi
 
       - name: Compare the OpenAPI documents
         id: decide
