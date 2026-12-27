@@ -402,7 +402,7 @@ describe("Worksheet detail", () => {
       backgroundColor: "#FEE2E2",
     });
     expect(screen.getByText("✓")).toBeTruthy();
-    expect(screen.getByText("✗")).toBeTruthy();
+    expect(screen.getAllByText("✗").at(-1)).toBeTruthy();
     expect(screen.getByText("Correct answer: Victoria")).toBeTruthy();
     expect(screen.queryByText("Submit")).toBeNull();
   });
@@ -466,21 +466,21 @@ describe("Worksheet detail", () => {
 
     await render(<IdScreen />);
 
-    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 2, current")).toBeTruthy();
     expect(screen.queryByText("Correct")).toBeNull();
     expect(screen.queryByText(/Score:/)).toBeNull();
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
 
-    expect(screen.getByText("2 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 2, current")).toBeTruthy();
     expect(screen.getByText("Explain your answer")).toBeTruthy();
     expect(screen.getByDisplayValue("Because")).toBeTruthy();
     expect(screen.getByDisplayValue("Because")).toHaveProp("editable", false);
     expect(screen.getByDisplayValue("Because")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
+    expect(screen.getAllByText("✓").at(-1)).toHaveStyle({ color: "#15803d" });
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
     expect(screen.queryByText("Submit")).toBeNull();
   });
@@ -519,22 +519,22 @@ describe("Worksheet detail", () => {
     expect(screen.getByDisplayValue("Correct")).toHaveStyle({
       backgroundColor: "#DCFCE7",
     });
-    expect(screen.getByText("✓")).toHaveStyle({ color: "#15803d" });
+    expect(screen.getAllByText("✓").at(-1)).toHaveStyle({ color: "#15803d" });
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
     expect(screen.getByDisplayValue("Wrong")).toHaveStyle({
       backgroundColor: "#FEE2E2",
     });
-    expect(screen.getByText("✗")).toHaveStyle({ color: "#b91c1c" });
+    expect(screen.getAllByText("✗").at(-1)).toHaveStyle({ color: "#b91c1c" });
     expect(screen.getByText("Correct answer: Expected")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Next"));
     const pendingInput = screen.getByDisplayValue("Pending");
     expect(pendingInput).not.toHaveStyle({ backgroundColor: "#DCFCE7" });
     expect(pendingInput).not.toHaveStyle({ backgroundColor: "#FEE2E2" });
-    expect(screen.queryByText("✓")).toBeNull();
-    expect(screen.queryByText("✗")).toBeNull();
+    expect(screen.getAllByText("✓")).toHaveLength(1);
+    expect(screen.getAllByText("✗")).toHaveLength(1);
     expect(screen.queryByText(/Correct answer:/)).toBeNull();
   });
 
@@ -551,8 +551,112 @@ describe("Worksheet detail", () => {
     await render(<IdScreen />);
 
     expect(screen.getByText("First prompt")).toBeTruthy();
-    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 2, current")).toBeTruthy();
     expect(screen.queryByText("Second prompt")).toBeNull();
+  });
+
+  test("shows dot states in answer mode", async () => {
+    const correctQuestion = makeAnsweredQuestion({
+      id: "question-1",
+      position: 1,
+    });
+    const wrongQuestion = makeQuestion({
+      id: "question-2",
+      position: 2,
+      options: [{ id: "option-a", label: "A", position: 1 }],
+      answer: {
+        selectedOptionIds: ["option-a"],
+        answers: [],
+        isCorrect: false,
+        correctOptionIds: ["option-a"],
+        expectedAnswers: [],
+      },
+    });
+    const currentQuestion = makeQuestion({
+      id: "question-3",
+      position: 3,
+      options: [{ id: "option-a", label: "A", position: 1 }],
+    });
+    const emptyQuestion = makeQuestion({
+      id: "question-4",
+      position: 4,
+      options: [{ id: "option-a", label: "A", position: 1 }],
+    });
+    mockWorksheet(
+      makeWorksheet(
+        [correctQuestion, wrongQuestion, currentQuestion, emptyQuestion],
+        {
+          status: "in_progress",
+          correctCount: 1,
+          answeredCount: 2,
+          questionCount: 4,
+        },
+      ),
+    );
+
+    await render(<IdScreen />);
+
+    expect(screen.getByLabelText("Question 1 of 4, correct")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 4, wrong")).toBeTruthy();
+    expect(screen.getByLabelText("Question 3 of 4, current")).toBeTruthy();
+    expect(screen.getByLabelText("Question 4 of 4, unanswered")).toBeTruthy();
+  });
+
+  test("shows dot states in review mode", async () => {
+    const correctQuestion = makeAnsweredQuestion({
+      id: "question-1",
+      position: 1,
+    });
+    const wrongQuestion = makeQuestion({
+      id: "question-2",
+      position: 2,
+      options: [{ id: "option-a", label: "A", position: 1 }],
+      answer: {
+        selectedOptionIds: ["option-a"],
+        answers: [],
+        isCorrect: false,
+        correctOptionIds: ["option-a"],
+        expectedAnswers: [],
+      },
+    });
+    const pendingQuestion = makeQuestion({
+      id: "question-3",
+      position: 3,
+      options: [{ id: "option-a", label: "A", position: 1 }],
+      answer: {
+        selectedOptionIds: ["option-a"],
+        answers: [],
+        isCorrect: null,
+        correctOptionIds: ["option-a"],
+        expectedAnswers: [],
+      },
+    });
+    const lastCorrectQuestion = makeAnsweredQuestion({
+      id: "question-4",
+      position: 4,
+    });
+    mockWorksheet(
+      makeReviewedWorksheet([
+        correctQuestion,
+        wrongQuestion,
+        pendingQuestion,
+        lastCorrectQuestion,
+      ]),
+    );
+
+    await render(<IdScreen />);
+
+    expect(screen.getByLabelText("Question 1 of 4, current")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 4, wrong")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Question 3 of 4, pending grade"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Question 4 of 4, correct")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("Next"));
+
+    expect(screen.getByLabelText("Question 1 of 4, correct")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 4, current")).toBeTruthy();
   });
 
   test("resets the review position when the screen gains focus", async () => {
@@ -572,13 +676,13 @@ describe("Worksheet detail", () => {
     await render(<IdScreen />);
 
     await fireEvent.press(screen.getByText("Next"));
-    expect(screen.getByText("2 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 2, current")).toBeTruthy();
 
     await act(async () => {
       mockFocusEffect?.();
     });
 
-    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 2, current")).toBeTruthy();
     expect(screen.getByText("First prompt")).toBeTruthy();
   });
 
@@ -599,13 +703,13 @@ describe("Worksheet detail", () => {
     await render(<IdScreen />);
 
     expect(screen.getByText("First prompt")).toBeTruthy();
-    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 1 of 2, current")).toBeTruthy();
     expect(screen.queryByText("Second prompt")).toBeNull();
 
     await fireEvent.press(screen.getByText("Next"));
 
     expect(screen.getByText("Second prompt")).toBeTruthy();
-    expect(screen.getByText("2 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 2, current")).toBeTruthy();
     expect(screen.queryByText("First prompt")).toBeNull();
   });
 
@@ -655,7 +759,7 @@ describe("Worksheet detail", () => {
     await render(<IdScreen />);
 
     expect(screen.getByText("New prompt")).toBeTruthy();
-    expect(screen.getByText("2 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Question 2 of 2, current")).toBeTruthy();
     expect(screen.queryByText("Old prompt")).toBeNull();
     expect(screen.getByText("Submit")).toBeTruthy();
     expect(screen.queryByText("Not answered")).toBeNull();

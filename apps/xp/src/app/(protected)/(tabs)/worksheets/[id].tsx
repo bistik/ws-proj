@@ -1,12 +1,12 @@
 import { ApiError } from "@/api/client";
 import { AppButton } from "@/components/AppButton";
-import { AppText } from "@/components/AppText";
 import {
   CompletionResult,
   WorksheetCompletion,
 } from "@/components/badges/WorksheetCompletion";
 import { MultiChoiceQuestion } from "@/components/questions/MultiChoiceQuestion";
 import { MultiTextQuestion } from "@/components/questions/MultiTextQuestion";
+import { ProgressDots } from "@/components/questions/ProgressDots";
 import { questionStyles } from "@/components/questions/questionStyles";
 import { SingleChoiceQuestion } from "@/components/questions/SingleChoiceQuestion";
 import { SingleTextQuestion } from "@/components/questions/SingleTextQuestion";
@@ -229,19 +229,12 @@ export default function IdScreen() {
     );
   }
   if (mode === "answer" && currentQuestion) {
-    const currentIndex = Math.max(
-      orderedQuestions.findIndex((q) => q.id === currentQuestion.id),
-      0,
-    );
-    const position = (
-      <AppText style={styles.position}>
-        {currentIndex + 1} of {orderedQuestions.length}
-      </AppText>
-    );
-
     return (
       <SafeAreaView style={questionStyles.screen}>
-        {position}
+        <ProgressDots
+          currentQuestionId={currentQuestion.id}
+          questions={orderedQuestions}
+        />
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={questionStyles.container}
@@ -259,9 +252,10 @@ export default function IdScreen() {
 
     return (
       <SafeAreaView style={questionStyles.screen}>
-        <AppText style={styles.position}>
-          {currentIndex + 1} of {orderedQuestions.length}
-        </AppText>
+        <ProgressDots
+          currentQuestionId={reviewQuestion?.id}
+          questions={orderedQuestions}
+        />
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={questionStyles.container}
@@ -282,12 +276,6 @@ export default function IdScreen() {
 }
 
 const styles = StyleSheet.create({
-  position: {
-    paddingTop: 12,
-    textAlign: "center",
-    fontSize: 16,
-    color: "#6B7280",
-  },
   scroll: {
     flex: 1,
   },
