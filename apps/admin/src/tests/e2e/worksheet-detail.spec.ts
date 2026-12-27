@@ -904,7 +904,7 @@ test('shows a copy question action in the actions menu of each question row', as
     await expect(
       menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
     ).toBeVisible()
-    // The copy item follows the edit, move, and remix items in the menu.
+    // The copy item follows the edit and move items and precedes remix.
     const items = menu.getByRole('menuitem')
     const expected =
       index === 0
@@ -1668,6 +1668,10 @@ test('shows the API error toast and keeps the table unchanged when a remix fails
   await expect(
     toasterList(page).getByText(/published and its questions cannot change/i),
   ).toBeVisible()
+  // The dialog stays open so the user can retry.
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
   await expect(table.locator('tbody tr')).toHaveCount(1)
   await expect(row).toBeVisible()
 })

@@ -172,11 +172,10 @@ function QuestionRow({
         await router.invalidate()
         return
       }
-      setRemixOpen(false)
+      // Keep the dialog open on error so the user can retry.
       toast.error(result.message ?? 'Remix question failed. Try again.')
     } catch (error) {
       console.error('remix question failed: the request threw', error)
-      setRemixOpen(false)
       toast.error('Remix question failed. Try again.')
     } finally {
       setRemixing(false)
@@ -327,7 +326,13 @@ function QuestionRow({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <Dialog open={remixOpen} onOpenChange={setRemixOpen}>
+        <Dialog
+          open={remixOpen}
+          onOpenChange={(open) => {
+            // Block close actions while the request is in flight.
+            if (!remixing) setRemixOpen(open)
+          }}
+        >
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Remix question</DialogTitle>
@@ -389,6 +394,7 @@ function QuestionRow({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={remixing}
                   onClick={() => setRemixOpen(false)}
                 >
                   Cancel
