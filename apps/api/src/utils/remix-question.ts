@@ -52,7 +52,7 @@ const LlmQuestionSchema = z
   })
   .strict();
 
-export type RemixedQuestion = {
+type RemixedQuestion = {
   questionType: QuestionType;
   promptText: string | null;
   promptImageUrl: null;
@@ -76,13 +76,13 @@ export type RemixSource = {
   answerSlots: QuestionAnswerSlotRow[];
 };
 
-export type RemixInput = {
+type RemixInput = {
   difficulty: "easier" | "same" | "harder";
   change: "wording" | "values" | "context" | "all";
   instruction?: string;
 };
 
-export type RemixAttemptResult = {
+type RemixAttemptResult = {
   ok: boolean;
   status: string;
   question?: RemixedQuestion;
