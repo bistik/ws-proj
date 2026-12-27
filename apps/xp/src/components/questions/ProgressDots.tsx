@@ -33,9 +33,9 @@ export function ProgressDots({
         const stateLabel = state === "pending" ? "pending grade" : state;
         const letter =
           state === "correct"
-            ? "G"
+            ? "✓"
             : state === "wrong"
-              ? "R"
+              ? "✗"
               : state === "pending"
                 ? "?"
                 : null;
