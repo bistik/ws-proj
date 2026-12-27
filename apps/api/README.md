@@ -19,13 +19,15 @@ Requirements: Node.js and pnpm.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.dev.vars`.
    Create them at <https://console.cloud.google.com/apis/credentials>.
    Add this redirect URI in the Google console: `http://localhost:8787/api/auth/callback/google`.
-5. Create the database tables:
+5. Set `OPENAI_API_KEY` in `.dev.vars` for the remix question endpoint.
+   Set `OPENAI_MODEL` in `.dev.vars` when you need another model. The default is `gpt-4o-mini`.
+6. Create the database tables:
 
    ```txt
    pnpm db:migrate:local
    ```
 
-6. Start the dev server:
+7. Start the dev server:
 
    ```txt
    pnpm dev
@@ -70,7 +72,10 @@ Set the secrets before you deploy:
 pnpm exec wrangler secret put BETTER_AUTH_SECRET
 pnpm exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
+pnpm exec wrangler secret put OPENAI_API_KEY
 ```
+
+`OPENAI_MODEL` is a variable in `wrangler.jsonc`. The default is `gpt-4o-mini`.
 
 Set `BETTER_AUTH_URL` to the public URL of the API. Example: `https://api.example.com`.
 Add this redirect URI in the Google console: `https://api.example.com/api/auth/callback/google`.
