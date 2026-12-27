@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import type { MouseEvent } from 'react'
-import { useState } from 'react'
+import type { FormEvent, MouseEvent } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 
 import { getUnit } from '@/server/units/get-unit'
@@ -8,6 +8,7 @@ import { getWorksheet } from '@/server/worksheets/get-worksheet'
 import { listQuestions } from '@/server/questions/list-questions'
 import { deleteQuestion } from '@/server/questions/delete-question'
 import { copyQuestion } from '@/server/questions/copy-question'
+import { remixQuestion } from '@/server/questions/remix-question'
 import { moveQuestion } from '@/server/questions/move-question'
 import type { Question } from '@/server/questions/create-short-text-question'
 import {
@@ -20,6 +21,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,9 +83,9 @@ function questionTypeLabel(question: Question) {
   return question.questionType.replaceAll('_', ' ')
 }
 
-// One table row. The prompt text links to the question view page and
-// the Actions menu holds the edit, move, copy, and delete actions.
-// They hide while the worksheet is published.
+// One table row. The prompt links to the question view page. The
+// Actions menu holds the draft edit, move, copy, remix, and delete
+// actions. All actions hide while the worksheet is published.
 function QuestionRow({
   worksheetId,
   question,
@@ -88,14 +100,32 @@ function QuestionRow({
   canMoveDown: boolean
 }) {
   const router = useRouter()
+  const remixId = useId()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [copying, setCopying] = useState(false)
   const [moving, setMoving] = useState<'up' | 'down' | null>(null)
+  const [remixOpen, setRemixOpen] = useState(false)
+  const [remixing, setRemixing] = useState(false)
+  const [difficulty, setDifficulty] = useState<'easier' | 'same' | 'harder'>(
+    'same',
+  )
+  const [change, setChange] = useState<
+    'wording' | 'values' | 'context' | 'all'
+  >('all')
+  const [instruction, setInstruction] = useState('')
 
   function openConfirm() {
     // Selecting the item already closes the menu.
     setConfirmOpen(true)
+  }
+
+  function openRemix() {
+    // Selecting the item already closes the menu.
+    setDifficulty('same')
+    setChange('all')
+    setInstruction('')
+    setRemixOpen(true)
   }
 
   async function handleCopy() {
@@ -118,6 +148,38 @@ function QuestionRow({
       toast.error('Copy question failed. Try again.')
     } finally {
       setCopying(false)
+    }
+  }
+
+  async function handleRemix(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    // Ignore a second submit while the request is in flight.
+    if (remixing) return
+    setRemixing(true)
+    try {
+      const result = await remixQuestion({
+        data: {
+          worksheetId,
+          questionId: question.id,
+          difficulty,
+          change,
+          instruction: instruction.trim() ? instruction : undefined,
+        },
+      })
+      if (result.status === 'ok') {
+        toast.success('Question remixed')
+        setRemixOpen(false)
+        await router.invalidate()
+        return
+      }
+      setRemixOpen(false)
+      toast.error(result.message ?? 'Remix question failed. Try again.')
+    } catch (error) {
+      console.error('remix question failed: the request threw', error)
+      setRemixOpen(false)
+      toast.error('Remix question failed. Try again.')
+    } finally {
+      setRemixing(false)
     }
   }
 
@@ -232,6 +294,14 @@ function QuestionRow({
             ) : null}
             {!isPublished ? (
               <DropdownMenuItem
+                onSelect={openRemix}
+                className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+              >
+                Remix question…
+              </DropdownMenuItem>
+            ) : null}
+            {!isPublished ? (
+              <DropdownMenuItem
                 onSelect={openConfirm}
                 className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
               >
@@ -257,6 +327,79 @@ function QuestionRow({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        <Dialog open={remixOpen} onOpenChange={setRemixOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Remix question</DialogTitle>
+              <DialogDescription>
+                Generate a new version of “
+                {question.promptText ?? 'Untitled question'}”.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={(event) => void handleRemix(event)}>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label htmlFor={`${remixId}-difficulty`}>Difficulty</Label>
+                  <select
+                    id={`${remixId}-difficulty`}
+                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    value={difficulty}
+                    onChange={(event) =>
+                      setDifficulty(
+                        event.target.value as 'easier' | 'same' | 'harder',
+                      )
+                    }
+                  >
+                    <option value="easier">Easier</option>
+                    <option value="same">Same</option>
+                    <option value="harder">Harder</option>
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`${remixId}-change`}>Change</Label>
+                  <select
+                    id={`${remixId}-change`}
+                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    value={change}
+                    onChange={(event) =>
+                      setChange(
+                        event.target.value as
+                          'wording' | 'values' | 'context' | 'all',
+                      )
+                    }
+                  >
+                    <option value="wording">Wording</option>
+                    <option value="values">Values</option>
+                    <option value="context">Context</option>
+                    <option value="all">All</option>
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`${remixId}-instruction`}>Instruction</Label>
+                  <Input
+                    id={`${remixId}-instruction`}
+                    maxLength={200}
+                    value={instruction}
+                    onChange={(event) => setInstruction(event.target.value)}
+                    placeholder="Optional instruction"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setRemixOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={remixing}>
+                  {remixing ? 'Remixing…' : 'Remix question'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </td>
     </tr>
   )

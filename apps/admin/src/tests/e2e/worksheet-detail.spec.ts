@@ -904,12 +904,24 @@ test('shows a copy question action in the actions menu of each question row', as
     await expect(
       menu.getByRole('menuitem', { name: 'Copy question', exact: true }),
     ).toBeVisible()
-    // The copy item follows the edit and move items in the menu.
+    // The copy item follows the edit, move, and remix items in the menu.
     const items = menu.getByRole('menuitem')
     const expected =
       index === 0
-        ? ['Edit question', 'Move down', 'Copy question', 'Delete question']
-        : ['Edit question', 'Move up', 'Copy question', 'Delete question']
+        ? [
+            'Edit question',
+            'Move down',
+            'Copy question',
+            'Remix question…',
+            'Delete question',
+          ]
+        : [
+            'Edit question',
+            'Move up',
+            'Copy question',
+            'Remix question…',
+            'Delete question',
+          ]
     await expect(items).toHaveText(expected)
     // Close the menu, so it does not overlap the next row.
     await row.getByRole('button', { name: 'Actions' }).click()
