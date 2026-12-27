@@ -18,4 +18,5 @@ CREATE TABLE `llm_call` (
 );--> statement-breakpoint
 
 CREATE INDEX `llm_call_source_question_id_idx` ON `llm_call` (`source_question_id`);--> statement-breakpoint
+
 CREATE INDEX `llm_call_user_id_created_at_idx` ON `llm_call` (`user_id`,`created_at`);

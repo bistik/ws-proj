@@ -11,6 +11,7 @@
  *   DELETE /worksheets/{worksheetId}/questions/{id}
  *   POST   /worksheets/{worksheetId}/questions/{id}/options
  *   DELETE /worksheets/{worksheetId}/questions/{id}/options/{optionId}
+ *   POST   /worksheets/{worksheetId}/questions/{id}/remix
  *
  * Every route requires a Better Auth session. Send the session cookie or
  * an Authorization bearer token. The session middleware of
@@ -472,19 +473,57 @@ async function writeRemixAudit(
   }
 }
 
-questions.post("/worksheets/:worksheetId/questions/:id/remix", async (c) => {
-  const { worksheetId, id } = c.req.param();
-  let rawBody: unknown;
-  try {
-    rawBody = await c.req.json();
-  } catch {
-    throw httpError(400, "Invalid JSON body");
-  }
-  const parsedInput = RemixQuestionInputSchema.safeParse(rawBody);
-  if (!parsedInput.success) {
-    throw httpError(400, "Invalid remix question body");
-  }
-  const input = parsedInput.data;
+const remixQuestionRoute = createRoute({
+  method: "post",
+  path: "/worksheets/{worksheetId}/questions/{id}/remix",
+  tags: ["questions"],
+  summary: "Create a remixed copy of one question of an owned worksheet",
+  description:
+    "Only the worksheet owner may remix questions. The source question " +
+    "must not have an image. The worksheet must be unpublished and hold " +
+    "fewer than 50 active questions. The API calls the LLM, validates " +
+    "the output, and retries once on invalid output. The response is the " +
+    "new question in the owner view.",
+  security,
+  request: {
+    params: WorksheetIdParamsSchema.extend(QuestionIdParamsSchema.shape),
+    body: {
+      required: true,
+      content: { "application/json": { schema: RemixQuestionInputSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "The remixed question was created.",
+      content: { "application/json": { schema: QuestionSchema } },
+    },
+    400: {
+      description:
+        "The body fails validation, the worksheet is published, the " +
+        "source question has an image, or the worksheet holds 50 questions.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Worksheet not found. The worksheet is unknown, soft-deleted, or " +
+        "owned by another user. Question not found. The question is " +
+        "unknown, soft-deleted, or outside the given worksheet.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    502: {
+      description: "The LLM could not remix the question.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+questions.openapi(remixQuestionRoute, async (c) => {
+  const input = c.req.valid("json");
+  const { worksheetId, id } = c.req.valid("param");
   const db = c.get("db");
   const userId = c.get("userId");
 

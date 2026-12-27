@@ -211,6 +211,7 @@ describe("documentation", () => {
         "/api/v1/worksheets/{worksheetId}/questions/{id}/move",
         "/api/v1/worksheets/{worksheetId}/questions/{id}/options",
         "/api/v1/worksheets/{worksheetId}/questions/{id}/options/{optionId}",
+        "/api/v1/worksheets/{worksheetId}/questions/{id}/remix",
         "/api/v1/worksheets/{worksheetId}/progress",
         "/api/v1/worksheets/{worksheetId}/questions/{questionId}/answer",
         "/api/v1/worksheets/{worksheetId}/submissions",

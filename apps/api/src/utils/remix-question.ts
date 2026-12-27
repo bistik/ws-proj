@@ -1,9 +1,7 @@
 /**
- * OpenCode Go call and output validation for the remix question endpoint.
- *
- * The system prompt contains no user data. Source question fields and
- * the optional instruction go into the user message as delimited data.
- * The output schema rejects extra keys and bounded fields.
+ * OpenCode Go call and output validation. Source question fields and the
+ * optional instruction go into the user message as delimited data.
+ * The output schema rejects extra keys and bounds field sizes.
  */
 
 import OpenAI from "openai";
