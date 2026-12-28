@@ -473,7 +473,7 @@ describe("role and ownership enforcement", () => {
     expect(repeatedAnswer.status).toBe(409);
   });
 
-  test.each(["teacher", "admin"] as Role[])(
+  test.each(["teacher"] as Role[])(
     "keeps submission writes scoped to the learner for a %s",
     async (role) => {
       const owner = await signUp("teacher");

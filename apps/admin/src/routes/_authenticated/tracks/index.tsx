@@ -33,6 +33,10 @@ function TrackRow({ track }: { track: TrackWithUnits }) {
         </Link>
       </td>
       <td className="px-4 py-2">{track.unitCount}</td>
+      <td className="px-4 py-2">
+        <div>{track.ownerName}</div>
+        <div className="text-neutral-500">{track.ownerEmail}</div>
+      </td>
       <td className="px-4 py-2">{track.isPrimary ? 'Yes' : null}</td>
       <td className="px-4 py-2">{isoDatePrefix(track.createdAt)}</td>
       <td className="px-4 py-2">
@@ -111,6 +115,7 @@ function Tracks() {
           <tr>
             <th className="border-b px-4 py-2">Title</th>
             <th className="border-b px-4 py-2">Units</th>
+            <th className="border-b px-4 py-2">Owner</th>
             <th className="border-b px-4 py-2">Primary</th>
             <th className="border-b px-4 py-2">Created</th>
             <th className="border-b px-4 py-2">Actions</th>
@@ -119,7 +124,7 @@ function Tracks() {
         <tbody>
           {tracks.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={5}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={6}>
                 No tracks yet.{' '}
                 <Link to="/tracks/new" className="underline">
                   Add track

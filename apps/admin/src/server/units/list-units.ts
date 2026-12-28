@@ -13,9 +13,11 @@ export type Unit = {
   updatedAt: string
 }
 
-// One row of the list, with the worksheet count of the unit.
+// One row of the list, with the worksheet count and owner fields of the unit.
 export type UnitWithWorksheets = Unit & {
   worksheetCount: number
+  ownerName: string
+  ownerEmail: string
 }
 
 export type ListUnitsInput = {

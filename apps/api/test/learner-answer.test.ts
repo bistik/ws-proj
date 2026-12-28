@@ -153,7 +153,7 @@ function authRequest(
 }
 
 // Sign up a user. Return the bearer token and the user id.
-async function signUp() {
+async function signUp(role = "teacher") {
   const email = `test-${crypto.randomUUID()}@example.com`;
   const res = await app.request(
     jsonRequest("/api/auth/sign-up/email", "POST", {
@@ -167,7 +167,7 @@ async function signUp() {
   expect(res.status, "sign-up must succeed").toBe(200);
   const body = await res.json<{ token: string; user: { id: string } }>();
   await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
-    .bind("admin", body.user.id)
+    .bind(role, body.user.id)
     .run();
   return { token: body.token, userId: body.user.id };
 }
@@ -1315,7 +1315,7 @@ describe("learner answer", () => {
   });
 
   test("returns the correct answer, updated tally, and earned badges", async () => {
-    const owner = await signUp();
+    const owner = await signUp("admin");
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Response worksheet");
     const choice = await createSingleChoice(

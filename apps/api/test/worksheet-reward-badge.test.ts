@@ -150,7 +150,7 @@ function authRequest(
 }
 
 // Sign up a user. Return the bearer token and the user id.
-async function signUp() {
+async function signUp(role = "admin") {
   const email = `test-${crypto.randomUUID()}@example.com`;
   const res = await app.request(
     jsonRequest("/api/auth/sign-up/email", "POST", {
@@ -164,7 +164,7 @@ async function signUp() {
   expect(res.status, "sign-up must succeed").toBe(200);
   const body = await res.json<{ token: string; user: { id: string } }>();
   await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
-    .bind("admin", body.user.id)
+    .bind(role, body.user.id)
     .run();
   return { token: body.token, userId: body.user.id };
 }
@@ -501,7 +501,7 @@ function collectProperties(
 describe("worksheet reward badge tiers", () => {
   test("awards Gold for a 4 of 5 result with one wrong answer", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -516,7 +516,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("awards Completion for a 3 of 5 result with two wrong answers", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -531,7 +531,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("awards Gold for a 9 of 10 result", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -546,7 +546,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("awards Silver for an 8 of 10 result", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -561,7 +561,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("rounds 179 of 200 to 90 percent and awards Gold", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -576,7 +576,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("rounds 17 of 19 to 89 percent and awards Silver", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -591,7 +591,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("awards Completion for a 7 of 10 result below 80 percent", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -606,7 +606,7 @@ describe("worksheet reward badge tiers", () => {
 
   test("uses only the percent rule with fewer than 5 questions", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
 
     const result = await completeRatedWorksheet(
@@ -624,7 +624,7 @@ describe("worksheet reward badge award", () => {
   test("awards the shared global badge for a worksheet from another admin", async () => {
     const alice = await signUp();
     const bob = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(alice.token);
 
     const result = await completeRatedWorksheet(
@@ -642,7 +642,7 @@ describe("worksheet reward badge award", () => {
 
   test("completes without an award when no global setting exists", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const completion = await createBadge(owner.token, "Completion");
     const silver = await createBadge(owner.token, "Silver");
     const gold = await createBadge(owner.token, "Gold");
@@ -681,7 +681,7 @@ describe("worksheet reward badge award", () => {
 
   test("leaves the submission submitted with no award when a question grade is null", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     await createSharedSetting(owner.token);
     const worksheet = await createWorksheet(owner.token, "Manual grade");
     const gradable = await seedTextQuestions(worksheet.id, 1);
@@ -739,7 +739,7 @@ describe("worksheet reward badge award", () => {
 
   test("returns award null on an earlier answer", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     await createSharedSetting(owner.token);
     const worksheet = await createWorksheet(owner.token, "Earlier answer");
     const questions = await seedTextQuestions(worksheet.id, 2);
@@ -760,7 +760,7 @@ describe("worksheet reward badge award", () => {
 
   test("writes one earn with the learner, badge, submission, and completion time", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badges = await createSharedSetting(owner.token);
     const result = await completeRatedWorksheet(
       owner.token,
@@ -817,7 +817,7 @@ describe("worksheet reward badge award", () => {
 
   test("returns 409 on a repeat answer and keeps one earn", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     await createSharedSetting(owner.token);
     const result = await completeRatedWorksheet(
       owner.token,
@@ -857,7 +857,7 @@ describe("worksheet reward badge award", () => {
 
   test("rejects a second earn for the same submission and allows null submission ids", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const badge = await createBadge(owner.token, "Gold");
     const worksheet = await createWorksheet(owner.token, "Unique earn");
     const submission = await startSubmission(learner.token, worksheet.id);
@@ -889,7 +889,7 @@ describe("worksheet reward badge award", () => {
 
   test("rolls back the closing answer when the award write fails", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     await createSharedSetting(owner.token);
     const worksheet = await createWorksheet(owner.token, "Failed award");
     const questions = await seedTextQuestions(worksheet.id, 1);
@@ -924,7 +924,7 @@ describe("worksheet reward badge award", () => {
 
   test("does not award an old completed submission after the setting is created", async () => {
     const owner = await signUp();
-    const learner = await signUp();
+    const learner = await signUp("user");
     const worksheet = await createWorksheet(owner.token, "Old completion");
     const questions = await seedTextQuestions(worksheet.id, 1);
     const question = questions[0]!;

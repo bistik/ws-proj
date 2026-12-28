@@ -83,7 +83,7 @@ import {
   runRemixAttempt,
   type RemixSource,
 } from "../../utils/remix-question";
-import { assertPermission, type Env } from "./session";
+import { assertPermission, ownerScope, type Env } from "./session";
 
 // The maximum number of active questions per worksheet. The number may
 // change later.
@@ -339,7 +339,10 @@ questions.openapi(listQuestionsRoute, async (c) => {
     throw worksheetNotFound();
   }
 
-  const view: View = worksheetRow.userId === c.get("userId") ? "owner" : "student";
+  const view: View =
+    worksheetRow.userId === c.get("userId") || c.get("isAdmin")
+      ? "owner"
+      : "student";
   const rows = await listActiveQuestions(db, worksheetId);
   const items = await Promise.all(
     rows.map((row) => loadQuestionJson(db, row, view)),
@@ -412,7 +415,7 @@ questions.openapi(createQuestionRoute, async (c) => {
   const worksheetRow = await findActiveWorksheet(
     db,
     worksheetId,
-    c.get("userId"),
+    ownerScope(c),
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
@@ -530,8 +533,13 @@ questions.openapi(remixQuestionRoute, async (c) => {
   const { worksheetId, id } = c.req.valid("param");
   const db = c.get("db");
   const userId = c.get("userId");
+  // The audit row records the actor, not the worksheet owner.
 
-  const worksheetRow = await findActiveWorksheet(db, worksheetId, userId);
+  const worksheetRow = await findActiveWorksheet(
+    db,
+    worksheetId,
+    ownerScope(c),
+  );
   if (!worksheetRow) {
     throw worksheetNotFound();
   }
@@ -676,7 +684,10 @@ questions.openapi(getQuestionRoute, async (c) => {
     throw questionNotFound();
   }
 
-  const view: View = worksheetRow.userId === c.get("userId") ? "owner" : "student";
+  const view: View =
+    worksheetRow.userId === c.get("userId") || c.get("isAdmin")
+      ? "owner"
+      : "student";
   return c.json(await loadQuestionJson(db, row, view), 200);
 });
 
@@ -767,7 +778,7 @@ questions.openapi(patchQuestionRoute, async (c) => {
   const worksheetRow = await findActiveWorksheet(
     db,
     worksheetId,
-    c.get("userId"),
+    ownerScope(c),
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
@@ -1027,7 +1038,7 @@ questions.openapi(moveQuestionRoute, async (c) => {
   const worksheetRow = await findActiveWorksheet(
     db,
     worksheetId,
-    c.get("userId"),
+    ownerScope(c),
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
@@ -1126,7 +1137,7 @@ questions.openapi(deleteQuestionRoute, async (c) => {
   const worksheetRow = await findActiveWorksheet(
     db,
     worksheetId,
-    c.get("userId"),
+    ownerScope(c),
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
@@ -1205,7 +1216,7 @@ questions.openapi(addQuestionOptionRoute, async (c) => {
   const worksheetRow = await findActiveWorksheet(
     db,
     worksheetId,
-    c.get("userId"),
+    ownerScope(c),
   );
   if (!worksheetRow) {
     throw worksheetNotFound();
@@ -1315,7 +1326,7 @@ questions.openapi(deleteQuestionOptionRoute, async (c) => {
   const worksheetRow = await findActiveWorksheet(
     db,
     worksheetId,
-    c.get("userId"),
+    ownerScope(c),
   );
   if (!worksheetRow) {
     throw worksheetNotFound();

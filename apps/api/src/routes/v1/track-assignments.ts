@@ -23,7 +23,7 @@ import {
   updateTrackAssignment,
 } from "../../db/track-assignment/mutate-track-assignment";
 import { httpError } from "../../http-error";
-import type { Env } from "./session";
+import { ownerScope, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   CreateTrackAssignmentInputSchema,
@@ -103,7 +103,7 @@ const listRoute = createRoute({
 assignments.openapi(listRoute, async (c) => {
   const { page, limit, order, isActive } = c.req.valid("query");
   const db = c.get("db");
-  const { rows, total } = await listActiveAssignments(db, c.get("userId"), {
+  const { rows, total } = await listActiveAssignments(db, ownerScope(c), {
     page,
     limit,
     order,
@@ -167,7 +167,7 @@ assignments.openapi(createAssignmentRoute, async (c) => {
   const { trackId, isActive } = c.req.valid("json");
   const db = c.get("db");
   const userId = c.get("userId");
-  const track = await findActiveTrack(db, trackId, userId);
+  const track = await findActiveTrack(db, trackId, ownerScope(c));
   if (!track) {
     throw httpError(404, "Track not found");
   }
@@ -258,7 +258,7 @@ const getRoute = createRoute({
 assignments.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await findActiveAssignment(db, id, c.get("userId"));
+  const row = await findActiveAssignment(db, id, ownerScope(c));
   if (!row) {
     throw notFound();
   }
@@ -309,14 +309,17 @@ assignments.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { isActive } = c.req.valid("json");
   const db = c.get("db");
-  const userId = c.get("userId");
   // Load the row first. The unset of the previous active assignment
   // must not run when the target row does not exist.
-  const current = await findActiveAssignment(db, id, userId);
+  const current = await findActiveAssignment(db, id, ownerScope(c));
   if (!current) {
     throw notFound();
   }
-  const row = await updateTrackAssignment(db, { id, userId, isActive });
+  const row = await updateTrackAssignment(db, {
+    id,
+    userId: current.userId,
+    isActive,
+  });
   if (!row) {
     throw notFound();
   }
@@ -351,12 +354,14 @@ const deleteRoute = createRoute({
 assignments.openapi(deleteRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const userId = c.get("userId");
-  const current = await findActiveAssignment(db, id, userId);
+  const current = await findActiveAssignment(db, id, ownerScope(c));
   if (!current) {
     throw notFound();
   }
-  const row = await softDeleteTrackAssignment(db, { id, userId });
+  const row = await softDeleteTrackAssignment(db, {
+    id,
+    userId: current.userId,
+  });
   if (!row) {
     throw notFound();
   }

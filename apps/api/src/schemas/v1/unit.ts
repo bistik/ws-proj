@@ -117,6 +117,8 @@ export const UnitWithWorksheetsSchema = UnitSchema.extend({
     example: 2,
     description: "Active worksheets linked to the unit.",
   }),
+  ownerName: z.string().openapi({ example: "Owner Name" }),
+  ownerEmail: z.string().openapi({ example: "owner@example.com" }),
 }).openapi("UnitWithWorksheets");
 
 // Body of the list response.

@@ -13,9 +13,11 @@ export type Track = {
   updatedAt: string
 }
 
-// One row of the list, with the unit count of the track.
+// One row of the list, with the unit count and owner fields of the track.
 export type TrackWithUnits = Track & {
   unitCount: number
+  ownerName: string
+  ownerEmail: string
 }
 
 export type ListTracksInput = {

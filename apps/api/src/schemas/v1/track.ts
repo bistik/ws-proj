@@ -91,6 +91,8 @@ export const TrackWithUnitCountSchema = TrackSchema.extend({
     example: 2,
     description: "Active units linked to the track.",
   }),
+  ownerName: z.string().openapi({ example: "Owner Name" }),
+  ownerEmail: z.string().openapi({ example: "owner@example.com" }),
 }).openapi("TrackWithUnitCount");
 
 // Body of the list response.

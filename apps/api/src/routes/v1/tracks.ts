@@ -34,7 +34,7 @@ import {
   insertTrackAssignment,
   softDeleteTrackAssignmentFromTrack,
 } from "../../db/track-assignment/mutate-track-assignment";
-import { assertPermission, type Env } from "./session";
+import { assertPermission, ownerScope, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   AddTrackUnitInputSchema,
@@ -147,7 +147,7 @@ const listRoute = createRoute({
 tracks.openapi(listRoute, async (c) => {
   const { page, limit, order } = c.req.valid("query");
   const db = c.get("db");
-  const { rows, total } = await listActiveTracks(db, c.get("userId"), {
+  const { rows, total } = await listActiveTracks(db, ownerScope(c), {
     page,
     limit,
     order,
@@ -157,6 +157,8 @@ tracks.openapi(listRoute, async (c) => {
       tracks: rows.map((row) => ({
         ...toTrackJson(row),
         unitCount: row.unitCount,
+        ownerName: row.ownerName,
+        ownerEmail: row.ownerEmail,
       })),
       page,
       limit,
@@ -237,7 +239,7 @@ const getRoute = createRoute({
 tracks.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await findActiveTrack(db, id, c.get("userId"));
+  const row = await findActiveTrack(db, id, ownerScope(c));
   if (!row) {
     throw notFound();
   }
@@ -290,14 +292,18 @@ tracks.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title, isPrimary } = c.req.valid("json");
   const db = c.get("db");
-  const userId = c.get("userId");
   // Load the row first. The unset of the previous primary track must
   // not run when the target row does not exist.
-  const track = await findActiveTrack(db, id, userId);
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
-  const row = await updateTrack(db, { id, userId, title, isPrimary });
+  const row = await updateTrack(db, {
+    id,
+    userId: track.userId,
+    title,
+    isPrimary,
+  });
   if (!row) {
     throw notFound();
   }
@@ -333,14 +339,13 @@ tracks.openapi(deleteRoute, async (c) => {
   assertPermission(c, { track: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const userId = c.get("userId");
   // Load the row first. The detach of the units must not run when
-  // the target row is missing, soft-deleted, or foreign.
-  const track = await findActiveTrack(db, id, userId);
+  // the target row is missing, soft-deleted, or out of scope.
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
-  const row = await softDeleteTrack(db, { id, userId });
+  const row = await softDeleteTrack(db, { id, userId: track.userId });
   if (!row) {
     throw notFound();
   }
@@ -375,12 +380,11 @@ const listUnitsRoute = createRoute({
 tracks.openapi(listUnitsRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const userId = c.get("userId");
-  const track = await findActiveTrack(db, id, userId);
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
-  const units = await listTrackUnits(db, id, userId);
+  const units = await listTrackUnits(db, id);
   return c.json({ units }, 200);
 });
 
@@ -432,12 +436,14 @@ tracks.openapi(addUnitRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { unitId } = c.req.valid("json");
   const db = c.get("db");
-  const userId = c.get("userId");
-  const track = await findActiveTrack(db, id, userId);
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
-  const unit = await findActiveUnit(db, unitId, userId);
+  const unit = await findActiveUnit(db, unitId, {
+    userId: track.userId,
+    allOwners: false,
+  });
   if (!unit) {
     throw httpError(404, "Unit not found");
   }
@@ -498,8 +504,7 @@ tracks.openapi(reorderUnitsRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { unitIds } = c.req.valid("json");
   const db = c.get("db");
-  const userId = c.get("userId");
-  const track = await findActiveTrack(db, id, userId);
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
@@ -509,7 +514,7 @@ tracks.openapi(reorderUnitsRoute, async (c) => {
     throw httpError(400, "The unitIds array holds a duplicate id");
   }
   await reorderTrackUnits(db, { trackId: id, unitIds });
-  const units = await listTrackUnits(db, id, userId);
+  const units = await listTrackUnits(db, id);
   return c.json({ units }, 200);
 });
 
@@ -542,8 +547,7 @@ tracks.openapi(removeUnitRoute, async (c) => {
   assertPermission(c, { track: ["update"] });
   const { id, unitId } = c.req.valid("param");
   const db = c.get("db");
-  const userId = c.get("userId");
-  const track = await findActiveTrack(db, id, userId);
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
@@ -597,7 +601,7 @@ tracks.openapi(listAssignmentsRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { page, limit, order } = c.req.valid("query");
   const db = c.get("db");
-  const track = await findActiveTrack(db, id, c.get("userId"));
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
@@ -666,7 +670,7 @@ tracks.openapi(assignUserRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { userId, isActive } = c.req.valid("json");
   const db = c.get("db");
-  const track = await findActiveTrack(db, id, c.get("userId"));
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }
@@ -729,7 +733,7 @@ tracks.openapi(unassignUserRoute, async (c) => {
   assertPermission(c, { track: ["update"] });
   const { id, assignmentId } = c.req.valid("param");
   const db = c.get("db");
-  const track = await findActiveTrack(db, id, c.get("userId"));
+  const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
     throw notFound();
   }

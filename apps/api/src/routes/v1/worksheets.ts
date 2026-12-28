@@ -32,7 +32,7 @@ import {
   swapWorksheetPositions,
   updateWorksheet,
 } from "../../db/worksheet/mutate-worksheet";
-import { assertPermission, type Env } from "./session";
+import { assertPermission, ownerScope, type Env } from "./session";
 import {
   CreateWorksheetInputSchema,
   ErrorSchema,
@@ -76,7 +76,10 @@ function toWorksheetJson(row: WorksheetRow) {
 // Check that the unit id names an active unit of the given user. Throw
 // 400 when it does not.
 async function assertActiveUnit(db: Db, unitId: string, userId: string) {
-  const unit = await findActiveUnit(db, unitId, userId);
+  const unit = await findActiveUnit(db, unitId, {
+    userId,
+    allOwners: false,
+  });
   if (!unit) {
     throw httpError(400, "Unit not found");
   }
@@ -107,7 +110,7 @@ worksheets.openapi(listRoute, async (c) => {
     throw httpError(400, "unitId is required when order is position");
   }
   const db = c.get("db");
-  const { rows, total } = await listActiveWorksheets(db, c.get("userId"), {
+  const { rows, total } = await listActiveWorksheets(db, ownerScope(c), {
     page,
     limit,
     order,
@@ -123,6 +126,8 @@ worksheets.openapi(listRoute, async (c) => {
           row.latestSubmissionAt === null
             ? null
             : new Date(row.latestSubmissionAt * 1000).toISOString(),
+        ownerName: row.ownerName,
+        ownerEmail: row.ownerEmail,
       })),
       page,
       limit,
@@ -215,7 +220,7 @@ const getRoute = createRoute({
 worksheets.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await findActiveWorksheet(db, id, c.get("userId"));
+  const row = await findActiveWorksheet(db, id, ownerScope(c));
   if (!row) {
     throw notFound();
   }
@@ -274,12 +279,16 @@ worksheets.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title, isPublished, unitId } = c.req.valid("json");
   const db = c.get("db");
+  const existing = await findActiveWorksheet(db, id, ownerScope(c));
+  if (!existing) {
+    throw notFound();
+  }
   if (unitId != null) {
-    await assertActiveUnit(db, unitId, c.get("userId"));
+    await assertActiveUnit(db, unitId, existing.userId);
   }
   const row = await updateWorksheet(db, {
     id,
-    userId: c.get("userId"),
+    userId: existing.userId,
     title,
     isPublished,
     unitId,
@@ -336,7 +345,7 @@ worksheets.openapi(moveRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { direction } = c.req.valid("json");
   const db = c.get("db");
-  const row = await findActiveWorksheet(db, id, c.get("userId"));
+  const row = await findActiveWorksheet(db, id, ownerScope(c));
   if (!row) {
     throw notFound();
   }
@@ -418,7 +427,14 @@ worksheets.openapi(deleteRoute, async (c) => {
   assertPermission(c, { worksheet: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await softDeleteWorksheet(db, { id, userId: c.get("userId") });
+  const existing = await findActiveWorksheet(db, id, ownerScope(c));
+  if (!existing) {
+    throw notFound();
+  }
+  const row = await softDeleteWorksheet(db, {
+    id,
+    userId: existing.userId,
+  });
   if (!row) {
     throw notFound();
   }
@@ -459,7 +475,7 @@ worksheets.openapi(copyRoute, async (c) => {
   assertPermission(c, { worksheet: ["create"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const source = await findActiveWorksheet(db, id, c.get("userId"));
+  const source = await findActiveWorksheet(db, id, ownerScope(c));
   if (!source) {
     throw notFound();
   }

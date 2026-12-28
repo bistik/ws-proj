@@ -8,6 +8,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { buildAuth } from "../../auth";
 import type { Bindings } from "../../bindings";
 import { createDb, type Db } from "../../db/db";
+import type { OwnerScope } from "../../db/scope";
 import { httpError } from "../../http-error";
 
 // Hono environment of the version 1 API. Bindings come from the
@@ -43,6 +44,11 @@ export const requireSession: MiddlewareHandler<Env> = async (c, next) => {
   c.set("db", createDb(c.env.DB));
   await next();
 };
+
+// Build the owner scope of the authenticated actor.
+export function ownerScope(c: Context<Env>): OwnerScope {
+  return { userId: c.get("userId"), allOwners: c.get("isAdmin") };
+}
 
 // Check one permission request against the shared role definition.
 export function hasPermission(role: string, permission: Permission): boolean {
