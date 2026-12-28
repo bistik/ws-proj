@@ -34,7 +34,7 @@ import {
   validateBadgeImage,
   type BadgeImageType,
 } from "../../utils/badge-image";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   BadgeInputSchema,
@@ -88,6 +88,7 @@ const listRoute = createRoute({
   path: "/",
   tags: ["badges"],
   summary: "List all active shared badges",
+  description: "Admin only.",
   security,
   request: { query: BadgeListQuerySchema },
   responses: {
@@ -107,6 +108,7 @@ const listRoute = createRoute({
 });
 
 badges.openapi(listRoute, async (c) => {
+  assertPermission(c, { badge: ["read"] });
   const { page, limit, order } = c.req.valid("query");
   const db = c.get("db");
   const { rows, total } = await listActiveBadges(db, {
@@ -130,7 +132,8 @@ const createBadgeRoute = createRoute({
   path: "/",
   tags: ["badges"],
   summary: "Create a shared badge",
-  description: "The authenticated user becomes the creator.",
+  description:
+    "Admin only. The authenticated user becomes the creator.",
   security,
   request: {
     body: {
@@ -156,6 +159,7 @@ const createBadgeRoute = createRoute({
 });
 
 badges.openapi(createBadgeRoute, async (c) => {
+  assertPermission(c, { badge: ["create"] });
   const { title, image } = c.req.valid("form");
 
   let imageData: { bytes: Uint8Array; type: BadgeImageType };
@@ -197,6 +201,7 @@ const getRoute = createRoute({
   path: "/{id}",
   tags: ["badges"],
   summary: "Return one badge",
+  description: "Admin only.",
   security,
   request: { params: IdParamsSchema },
   responses: {
@@ -217,6 +222,7 @@ const getRoute = createRoute({
 });
 
 badges.openapi(getRoute, async (c) => {
+  assertPermission(c, { badge: ["read"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const row = await findActiveBadge(db, id);
@@ -232,7 +238,7 @@ const patchRoute = createRoute({
   tags: ["badges"],
   summary: "Update the title and the image of one badge",
   description:
-    "Each field is optional, but the body needs at least one. An " +
+    "Admin only. Each field is optional, but the body needs at least one. An " +
     "absent field stays unchanged.",
   security,
   request: {
@@ -265,6 +271,7 @@ const patchRoute = createRoute({
 });
 
 badges.openapi(patchRoute, async (c) => {
+  assertPermission(c, { badge: ["update"] });
   const { id } = c.req.valid("param");
   const { title, image } = c.req.valid("form");
   const db = c.get("db");
@@ -335,7 +342,7 @@ const deleteRoute = createRoute({
   tags: ["badges"],
   summary: "Soft delete one badge",
   description:
-    "Sets deleted_at. The badge disappears from all responses. The " +
+    "Admin only. Sets deleted_at. The badge disappears from all responses. The " +
     "row stays in the database, so a future restore stays possible.",
   security,
   request: { params: IdParamsSchema },
@@ -359,6 +366,7 @@ const deleteRoute = createRoute({
 });
 
 badges.openapi(deleteRoute, async (c) => {
+  assertPermission(c, { badge: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const existing = await findActiveBadge(db, id);

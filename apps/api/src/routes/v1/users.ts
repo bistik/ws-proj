@@ -7,7 +7,7 @@
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import { listUsers } from "../../db/user/list-users";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 import { ErrorSchema } from "../../schemas/v1/worksheet";
 import {
   UserListQuerySchema,
@@ -29,8 +29,8 @@ const listRoute = createRoute({
   tags: ["users"],
   summary: "List users for the assignment picker",
   description:
-    "Search matches the name or the email, case-insensitively. " +
-    "The default sort is by name, then id.",
+    "Admin only. Search matches the name or the email, " +
+    "case-insensitively. The default sort is by name, then id.",
   security,
   request: { query: UserListQuerySchema },
   responses: {
@@ -50,6 +50,7 @@ const listRoute = createRoute({
 });
 
 users.openapi(listRoute, async (c) => {
+  assertPermission(c, { user: ["list"] });
   const { page, limit, search } = c.req.valid("query");
   const db = c.get("db");
   const { rows, total } = await listUsers(db, { page, limit, search });

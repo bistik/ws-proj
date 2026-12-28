@@ -34,7 +34,7 @@ import {
   insertTrackAssignment,
   softDeleteTrackAssignmentFromTrack,
 } from "../../db/track-assignment/mutate-track-assignment";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   AddTrackUnitInputSchema,
@@ -171,7 +171,9 @@ const createTrackRoute = createRoute({
   path: "/",
   tags: ["tracks"],
   summary: "Create a track",
-  description: "The authenticated user becomes the owner.",
+  description:
+    "Requires the teacher or admin role. The authenticated user " +
+    "becomes the owner.",
   security,
   request: {
     body: {
@@ -197,6 +199,7 @@ const createTrackRoute = createRoute({
 });
 
 tracks.openapi(createTrackRoute, async (c) => {
+  assertPermission(c, { track: ["create"] });
   const { title } = c.req.valid("json");
   const db = c.get("db");
   const row = await insertTrack(db, {
@@ -247,6 +250,7 @@ const patchRoute = createRoute({
   tags: ["tracks"],
   summary: "Update one track",
   description:
+    "Requires the teacher or admin role on an owned track. " +
     "Updates the title, the primary flag, or both. Setting " +
     "isPrimary to true unsets the previous primary track of the user " +
     "in the same write.",
@@ -282,6 +286,7 @@ const patchRoute = createRoute({
 });
 
 tracks.openapi(patchRoute, async (c) => {
+  assertPermission(c, { track: ["update"] });
   const { id } = c.req.valid("param");
   const { title, isPrimary } = c.req.valid("json");
   const db = c.get("db");
@@ -305,6 +310,7 @@ const deleteRoute = createRoute({
   tags: ["tracks"],
   summary: "Soft delete one track",
   description:
+    "Requires the teacher or admin role on an owned track. " +
     "Sets deleted_at and detaches the units of the track. The " +
     "units keep living without a track link.",
   security,
@@ -324,6 +330,7 @@ const deleteRoute = createRoute({
 });
 
 tracks.openapi(deleteRoute, async (c) => {
+  assertPermission(c, { track: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const userId = c.get("userId");
@@ -383,6 +390,7 @@ const addUnitRoute = createRoute({
   tags: ["tracks"],
   summary: "Add one unit to the track",
   description:
+    "Requires the teacher or admin role on an owned track. " +
     "The unit must be active and belong to the same user. The new " +
     "unit goes to the end of the track.",
   security,
@@ -420,6 +428,7 @@ const addUnitRoute = createRoute({
 });
 
 tracks.openapi(addUnitRoute, async (c) => {
+  assertPermission(c, { track: ["update"] });
   const { id } = c.req.valid("param");
   const { unitId } = c.req.valid("json");
   const db = c.get("db");
@@ -449,6 +458,7 @@ const reorderUnitsRoute = createRoute({
   tags: ["tracks"],
   summary: "Reorder the units of the track",
   description:
+    "Requires the teacher or admin role on an owned track. " +
     "The body holds every unit of the track, in the new order, with " +
     "at most 20 unit ids and no duplicate id. The positions run " +
     "from 1 to n, in the array order.",
@@ -484,6 +494,7 @@ const reorderUnitsRoute = createRoute({
 });
 
 tracks.openapi(reorderUnitsRoute, async (c) => {
+  assertPermission(c, { track: ["update"] });
   const { id } = c.req.valid("param");
   const { unitIds } = c.req.valid("json");
   const db = c.get("db");
@@ -507,7 +518,9 @@ const removeUnitRoute = createRoute({
   path: "/{id}/units/{unitId}",
   tags: ["tracks"],
   summary: "Remove one unit from the track",
-  description: "The unit keeps living without a track link.",
+  description:
+    "Requires the teacher or admin role on an owned track. " +
+    "The unit keeps living without a track link.",
   security,
   request: { params: TrackUnitParamsSchema },
   responses: {
@@ -526,6 +539,7 @@ const removeUnitRoute = createRoute({
 });
 
 tracks.openapi(removeUnitRoute, async (c) => {
+  assertPermission(c, { track: ["update"] });
   const { id, unitId } = c.req.valid("param");
   const db = c.get("db");
   const userId = c.get("userId");
@@ -545,7 +559,9 @@ const listAssignmentsRoute = createRoute({
   path: "/{id}/assignments",
   tags: ["tracks"],
   summary: "List the assignments of one track",
-  description: "Returns every non-deleted assignment row of the track.",
+  description:
+    "Requires the teacher or admin role on an owned track. " +
+    "Returns every non-deleted assignment row of the track.",
   security,
   request: {
     params: IdParamsSchema,
@@ -577,6 +593,7 @@ const listAssignmentsRoute = createRoute({
 });
 
 tracks.openapi(listAssignmentsRoute, async (c) => {
+  assertPermission(c, { track: ["read"] });
   const { id } = c.req.valid("param");
   const { page, limit, order } = c.req.valid("query");
   const db = c.get("db");
@@ -606,6 +623,7 @@ const assignUserRoute = createRoute({
   tags: ["tracks"],
   summary: "Assign a user to the track",
   description:
+    "Requires the teacher or admin role on an owned track. " +
     "The track must be active and owned by the caller. The target " +
     "user must exist. An active assignment becomes the only active " +
     "assignment of the target user.",
@@ -644,6 +662,7 @@ const assignUserRoute = createRoute({
 });
 
 tracks.openapi(assignUserRoute, async (c) => {
+  assertPermission(c, { track: ["update"] });
   const { id } = c.req.valid("param");
   const { userId, isActive } = c.req.valid("json");
   const db = c.get("db");
@@ -688,6 +707,7 @@ const unassignUserRoute = createRoute({
   path: "/{id}/assignments/{assignmentId}",
   tags: ["tracks"],
   summary: "Un-assign a user from the track",
+  description: "Requires the teacher or admin role on an owned track.",
   security,
   request: { params: TrackAssignmentParamsSchema },
   responses: {
@@ -706,6 +726,7 @@ const unassignUserRoute = createRoute({
 });
 
 tracks.openapi(unassignUserRoute, async (c) => {
+  assertPermission(c, { track: ["update"] });
   const { id, assignmentId } = c.req.valid("param");
   const db = c.get("db");
   const track = await findActiveTrack(db, id, c.get("userId"));

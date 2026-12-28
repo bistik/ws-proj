@@ -27,7 +27,7 @@ import {
   softDeleteUnit,
   updateUnit,
 } from "../../db/unit/mutate-unit";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   UnitListQuerySchema,
@@ -116,7 +116,9 @@ const createUnitRoute = createRoute({
   path: "/",
   tags: ["units"],
   summary: "Create a unit",
-  description: "The authenticated user becomes the owner.",
+  description:
+    "Requires the teacher or admin role. The authenticated user " +
+    "becomes the owner.",
   security,
   request: {
     body: {
@@ -142,6 +144,7 @@ const createUnitRoute = createRoute({
 });
 
 units.openapi(createUnitRoute, async (c) => {
+  assertPermission(c, { unit: ["create"] });
   const { title } = c.req.valid("json");
   const db = c.get("db");
   const row = await insertUnit(db, {
@@ -192,6 +195,7 @@ const patchRoute = createRoute({
   tags: ["units"],
   summary: "Update one unit",
   description:
+    "Requires the teacher or admin role on an owned unit. " +
     "Accepts an optional title and an optional trackId. At least one " +
     "field must be present. A null trackId removes the assignment. A " +
     "set trackId must name an active track of the same user.",
@@ -228,6 +232,7 @@ const patchRoute = createRoute({
 });
 
 units.openapi(patchRoute, async (c) => {
+  assertPermission(c, { unit: ["update"] });
   const { id } = c.req.valid("param");
   const { title, trackId } = c.req.valid("json");
   const db = c.get("db");
@@ -262,6 +267,7 @@ const deleteRoute = createRoute({
   tags: ["units"],
   summary: "Soft delete one unit",
   description:
+    "Requires the teacher or admin role on an owned unit. " +
     "Sets deleted_at and detaches the active worksheets of the unit. " +
     "The worksheets keep living without a unit link.",
   security,
@@ -281,6 +287,7 @@ const deleteRoute = createRoute({
 });
 
 units.openapi(deleteRoute, async (c) => {
+  assertPermission(c, { unit: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const userId = c.get("userId");
