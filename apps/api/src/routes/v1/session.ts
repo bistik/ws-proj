@@ -1,10 +1,6 @@
 /**
- * The session middleware of the version 1 API.
- *
- * The middleware runs once per request before every version 1 handler. It
- * rejects a request without a Better Auth session, stores the user id, the
- * role, the admin flag, and the Drizzle instance in the Hono context, and
- * exposes the permission helper used by the authoring and admin routes.
+ * Session middleware and permission checks of the version 1 API.
+ * It stores the user id, role, admin flag, and database in the context.
  */
 
 import { roles } from "@ws-proj/auth-permissions";

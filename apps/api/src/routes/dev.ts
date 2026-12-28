@@ -1,20 +1,22 @@
-/**
- * Development-only static files from the public R2 bucket.
- *
- * Serves /api/dev/static/<key> when ENVIRONMENT is "development" or
- * "test". Returns 404 in production.
- */
+// Development-only helpers for static files, badge reset, and user roles.
+// Each helper answers 404 unless ENVIRONMENT is development or test.
 
+import { roles } from "@ws-proj/auth-permissions";
 import { Hono } from "hono";
 import type { Bindings } from "../bindings";
 import { httpError } from "../http-error";
 
 const devRoutes = new Hono<{ Bindings: Bindings }>();
 
-devRoutes.post("/api/dev/reset-badges", async (c) => {
-  if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
+// Reject every helper outside development and test.
+function assertDev(env: Bindings) {
+  if (env.ENVIRONMENT !== "development" && env.ENVIRONMENT !== "test") {
     throw httpError(404, "Not Found");
   }
+}
+
+devRoutes.post("/api/dev/reset-badges", async (c) => {
+  assertDev(c.env);
   // Child tables first, so the foreign keys stay valid.
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM badge_setting"),
@@ -24,10 +26,35 @@ devRoutes.post("/api/dev/reset-badges", async (c) => {
   return c.body(null, 204);
 });
 
-devRoutes.get("/api/dev/static/*", async (c) => {
-  if (c.env.ENVIRONMENT !== "development" && c.env.ENVIRONMENT !== "test") {
-    throw httpError(404, "Not Found");
+// Set the role of one user, so e2e tests can use privileged routes.
+devRoutes.post("/api/dev/set-user-role", async (c) => {
+  assertDev(c.env);
+  let body: { userId?: unknown; role?: unknown };
+  try {
+    body = await c.req.json<{ userId?: unknown; role?: unknown }>();
+  } catch {
+    throw httpError(400, "Invalid JSON body");
   }
+  if (
+    typeof body.userId !== "string" ||
+    typeof body.role !== "string" ||
+    !Object.hasOwn(roles, body.role)
+  ) {
+    throw httpError(400, "Invalid user id or role");
+  }
+  const result = await c.env.DB.prepare(
+    "UPDATE user SET role = ? WHERE id = ?",
+  )
+    .bind(body.role, body.userId)
+    .run();
+  if (!result.meta.changes) {
+    throw httpError(404, "User not found");
+  }
+  return c.body(null, 204);
+});
+
+devRoutes.get("/api/dev/static/*", async (c) => {
+  assertDev(c.env);
   const key = c.req.path.slice("/api/dev/static/".length);
   if (!key) {
     throw httpError(404, "Not Found");

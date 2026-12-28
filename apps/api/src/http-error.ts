@@ -9,7 +9,10 @@
 import { HTTPException } from "hono/http-exception";
 
 // Build an HTTPException with a JSON error body.
-export function httpError(status: 400 | 401 | 404 | 409 | 502, message: string) {
+export function httpError(
+  status: 400 | 401 | 403 | 404 | 409 | 502,
+  message: string,
+) {
   return new HTTPException(status, {
     res: Response.json({ error: message }, { status }),
   });
