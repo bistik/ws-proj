@@ -67,7 +67,7 @@ wrangler d1 execute ws_prod --local --command "UPDATE user SET role = 'admin' WH
 
 Use `--remote` for production. You can also create the first admin with `npx auth@latest create-admin`.
 
-Tests promote a user to `admin` or `teacher` with the same SQL update through `env.DB`:
+Future tests that promote a user to `admin` or `teacher` can use the same SQL update through `env.DB`:
 
 ```txt
 await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?").bind("admin", userId).run();
