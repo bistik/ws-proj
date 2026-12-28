@@ -702,6 +702,70 @@ describe("admin cross-owner access", () => {
     });
   });
 
+  test("filters admin lists by owner id and keeps other roles scoped", async () => {
+    const owner = await signUp("teacher", "Filter Owner");
+    const other = await signUp("teacher", "Filter Other");
+    const admin = await signUp("admin", "Filter Admin");
+    const content = await createOwnerContent(owner);
+    const otherContent = await createOwnerContent(other);
+
+    const tracksRes = await app.request(
+      authRequest(
+        `/api/v1/tracks?limit=100&userId=${owner.userId}`,
+        "GET",
+        admin.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(tracksRes.status).toBe(200);
+    const tracksBody = await tracksRes.json<{
+      tracks: Array<{ id: string; userId: string }>;
+    }>();
+    expect(
+      tracksBody.tracks.every((row) => row.userId === owner.userId),
+    ).toBe(true);
+    expect(tracksBody.tracks.map((row) => row.id)).toContain(content.track.id);
+    expect(tracksBody.tracks.map((row) => row.id)).not.toContain(
+      otherContent.track.id,
+    );
+
+    const unitsRes = await app.request(
+      authRequest(
+        `/api/v1/units?limit=100&userId=${owner.userId}`,
+        "GET",
+        admin.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(unitsRes.status).toBe(200);
+    const unitsBody = await unitsRes.json<{
+      units: Array<{ id: string; userId: string }>;
+    }>();
+    expect(unitsBody.units.every((row) => row.userId === owner.userId)).toBe(
+      true,
+    );
+    expect(unitsBody.units.map((row) => row.id)).toContain(content.unit.id);
+    expect(unitsBody.units.map((row) => row.id)).not.toContain(
+      otherContent.unit.id,
+    );
+
+    const scopedRes = await app.request(
+      authRequest(
+        `/api/v1/units?limit=100&userId=${owner.userId}`,
+        "GET",
+        other.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(scopedRes.status).toBe(200);
+    const scopedBody = await scopedRes.json<{ units: unknown[]; total: number }>();
+    expect(scopedBody.units).toHaveLength(0);
+    expect(scopedBody.total).toBe(0);
+  });
+
   test("keeps teacher and user rows scoped to their owner", async () => {
     const owner = await signUp("teacher", "Scoped Owner");
     const content = await createOwnerContent(owner);

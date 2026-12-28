@@ -70,6 +70,8 @@ export type ListOptions = {
   page: number;
   limit: number;
   order: "asc" | "desc";
+  // Keep only units of this owner. The actor scope still applies.
+  userId?: string;
 };
 
 // One row of the list query. worksheetCount comes from the left join
@@ -90,6 +92,7 @@ export async function listActiveUnits(
 ): Promise<{ rows: UnitListRow[]; total: number }> {
   const active = and(
     scope.allOwners ? undefined : eq(unit.userId, scope.userId),
+    options.userId === undefined ? undefined : eq(unit.userId, options.userId),
     isNull(unit.deletedAt),
   );
 

@@ -76,6 +76,15 @@ export const UnitListQuerySchema = z.object({
       example: "desc",
       description: "Sort order by creation date.",
     }),
+  userId: z
+    .string()
+    .optional()
+    .openapi({
+      example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d",
+      description:
+        "Keep only units of this owner. An admin can filter by another " +
+        "user. Other roles see only their own rows.",
+    }),
 });
 
 // One unit in a JSON response. deleted_at is internal. It is not

@@ -36,6 +36,8 @@ export type ListOptions = {
   page: number;
   limit: number;
   order: "asc" | "desc";
+  // Keep only tracks of this owner. The actor scope still applies.
+  userId?: string;
 };
 
 // One row of the list query. unitCount comes from the left join on
@@ -56,6 +58,7 @@ export async function listActiveTracks(
 ): Promise<{ rows: TrackListRow[]; total: number }> {
   const active = and(
     scope.allOwners ? undefined : eq(track.userId, scope.userId),
+    options.userId === undefined ? undefined : eq(track.userId, options.userId),
     isNull(track.deletedAt),
   );
 

@@ -129,6 +129,28 @@ test('shows a unit select with the active units of the user', async ({
   await expect(unitSelect(page)).toContainText('Geometry Select Unit')
 })
 
+test('shows an admin only the units of the worksheet owner', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page.context(), 'Admin Unit Select Admin', 'admin')
+  await createUnit(page.context(), 'Admin Owned Select Unit')
+  const otherContext = await browser.newContext()
+  await signUp(otherContext, 'Owner Unit Select Owner')
+  await createUnit(otherContext, 'Owner Owned Select Unit')
+  const worksheet = await createWorksheet(
+    otherContext,
+    'Owner Select Worksheet',
+  )
+  await otherContext.close()
+
+  await page.goto(editUrl(worksheet.id))
+  await waitForHydration(page)
+
+  await expect(unitSelect(page)).toContainText('Owner Owned Select Unit')
+  await expect(unitSelect(page)).not.toContainText('Admin Owned Select Unit')
+})
+
 test('preselects the unit of the worksheet', async ({ context, page }) => {
   await signUp(context, 'Unit Preselect User')
   const unit = await createUnit(context, 'Preselect Unit')

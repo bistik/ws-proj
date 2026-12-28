@@ -145,12 +145,13 @@ const listRoute = createRoute({
 });
 
 tracks.openapi(listRoute, async (c) => {
-  const { page, limit, order } = c.req.valid("query");
+  const { page, limit, order, userId } = c.req.valid("query");
   const db = c.get("db");
   const { rows, total } = await listActiveTracks(db, ownerScope(c), {
     page,
     limit,
     order,
+    userId,
   });
   return c.json(
     {

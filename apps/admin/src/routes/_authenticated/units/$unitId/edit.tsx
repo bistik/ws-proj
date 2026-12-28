@@ -19,12 +19,20 @@ import { pageTitle } from '@/lib/page-title'
 export const Route = createFileRoute('/_authenticated/units/$unitId/edit')({
   head: () => ({ meta: [pageTitle('Units')] }),
   loader: async ({ params }) => {
-    // Both calls run together, so the page opens without a second
-    // round trip. A null track list leaves the form usable.
-    const [unit, tracks] = await Promise.all([
-      getUnit({ data: { unitId: params.unitId } }),
-      listTracks({ data: { page: 1, limit: 100, order: 'asc' } }),
-    ])
+    const unit = await getUnit({ data: { unitId: params.unitId } })
+    // Load the tracks of the unit owner, so an admin sees only tracks
+    // the unit accepts. A null list leaves the form usable.
+    const tracks =
+      unit.status === 'ok'
+        ? await listTracks({
+            data: {
+              page: 1,
+              limit: 100,
+              order: 'asc',
+              userId: unit.unit.userId,
+            },
+          })
+        : null
     return { unit, tracks }
   },
   component: EditUnit,
@@ -54,11 +62,17 @@ function UnitEditForm({
   // The track the unit stores. The empty string means no track. It
   // maps to the No track option.
   const loadedTrackId = unit.trackId ?? ''
+  // Admin lists return every owner's tracks. The unit accepts only
+  // tracks of its own owner.
+  const ownerTracks = tracks.filter(
+    (track) => track.userId === unit.userId,
+  )
   // The stored track is missing from the loaded list when it was
   // soft-deleted or falls beyond the 100-track list cap. One extra
   // option shows the stored track id without guessing the cause.
   const staleTrackId =
-    unit.trackId !== null && !tracks.some((track) => track.id === unit.trackId)
+    unit.trackId !== null &&
+    !ownerTracks.some((track) => track.id === unit.trackId)
       ? unit.trackId
       : null
 
@@ -169,7 +183,7 @@ function UnitEditForm({
               onChange={(event) => field.handleChange(event.target.value)}
             >
               <option value="">No track</option>
-              {tracks.map((track) => (
+              {ownerTracks.map((track) => (
                 <option key={track.id} value={track.id}>
                   {track.title}
                 </option>
