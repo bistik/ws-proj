@@ -21,12 +21,22 @@ export const Route = createFileRoute(
 )({
   head: () => ({ meta: [pageTitle('Worksheets')] }),
   loader: async ({ params }) => {
-    // Both calls run together, so the page opens without a second
-    // round trip. A null unit list leaves the form usable.
-    const [worksheet, units] = await Promise.all([
-      getWorksheet({ data: { worksheetId: params.worksheetId } }),
-      listUnits({ data: { page: 1, limit: 100, order: 'asc' } }),
-    ])
+    const worksheet = await getWorksheet({
+      data: { worksheetId: params.worksheetId },
+    })
+    // Load the units of the worksheet owner, so an admin sees only
+    // units the worksheet accepts. A null list leaves the form usable.
+    const units =
+      worksheet.status === 'ok'
+        ? await listUnits({
+            data: {
+              page: 1,
+              limit: 100,
+              order: 'asc',
+              userId: worksheet.worksheet.userId,
+            },
+          })
+        : null
     return { worksheet, units }
   },
   component: EditWorksheet,
@@ -56,12 +66,17 @@ function WorksheetEditForm({
   // The unit the worksheet stores. The empty string means no unit.
   // It maps to the No unit option.
   const loadedUnitId = worksheet.unitId ?? ''
+  // Admin lists return every owner's units. The worksheet accepts only
+  // units of its own owner.
+  const ownerUnits = units.filter(
+    (unit) => unit.userId === worksheet.userId,
+  )
   // The stored unit is missing from the loaded list when it was
   // soft-deleted or falls beyond the 100-unit list cap. One extra
   // option keeps the select showing the true state.
   const staleUnitId =
     worksheet.unitId !== null &&
-    !units.some((unit) => unit.id === worksheet.unitId)
+    !ownerUnits.some((unit) => unit.id === worksheet.unitId)
       ? worksheet.unitId
       : null
 
@@ -178,7 +193,7 @@ function WorksheetEditForm({
               onChange={(event) => field.handleChange(event.target.value)}
             >
               <option value="">No unit</option>
-              {units.map((unit) => (
+              {ownerUnits.map((unit) => (
                 <option key={unit.id} value={unit.id}>
                   {unit.title}
                 </option>

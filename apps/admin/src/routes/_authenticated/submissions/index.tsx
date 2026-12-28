@@ -78,6 +78,9 @@ function WorksheetRow({ worksheet }: { worksheet: WorksheetWithSubmissions }) {
         >
           {worksheet.title}
         </Link>
+        <div className="text-xs text-neutral-500">
+          {worksheet.ownerName} ({worksheet.ownerEmail})
+        </div>
       </td>
       <td className="px-4 py-2">{worksheet.submissionCount}</td>
       <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>

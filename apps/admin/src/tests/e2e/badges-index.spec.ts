@@ -96,7 +96,7 @@ test('shows the Badges link at the end of the navbar after Submissions', async (
   context,
   page,
 }) => {
-  await signUp(context, 'Badges Link User')
+  await signUp(context, 'Badges Link User', 'admin')
 
   await page.goto('/dashboard')
 
@@ -111,7 +111,7 @@ test('shows the Badges link at the end of the navbar after Submissions', async (
 })
 
 test('navigates to /badges from the navbar link', async ({ context, page }) => {
-  await signUp(context, 'Badges Nav User')
+  await signUp(context, 'Badges Nav User', 'admin')
 
   await page.goto('/dashboard')
   await page.getByRole('banner').getByRole('link', { name: 'Badges' }).click()
@@ -126,7 +126,7 @@ test('lists the badges of the user with title, URL, and created date', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge List User')
+  await signUp(context, 'Badge List User', 'admin')
   const badge = await createBadge(context, 'Gold Star')
 
   await page.goto('/badges')
@@ -156,7 +156,7 @@ test('renders the badge URL cell as a link to the image', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge URL Link User')
+  await signUp(context, 'Badge URL Link User', 'admin')
   const badge = await createBadge(context, 'URL Link Badge')
 
   await page.goto('/badges')
@@ -173,7 +173,7 @@ test('sets the badge URL link to open in a new tab safely', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge URL Attributes User')
+  await signUp(context, 'Badge URL Attributes User', 'admin')
   const badge = await createBadge(context, 'URL Attributes Badge')
 
   await page.goto('/badges')
@@ -190,7 +190,7 @@ test('opens the badge image in a new page from the URL link', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge URL New Page User')
+  await signUp(context, 'Badge URL New Page User', 'admin')
   const badge = await createBadge(context, 'URL New Page Badge')
 
   await page.goto('/badges')
@@ -207,7 +207,7 @@ test('opens the badge image in a new page from the URL link', async ({
 })
 
 test('opens the view page from the title link', async ({ context, page }) => {
-  await signUp(context, 'Badge Title Link User')
+  await signUp(context, 'Badge Title Link User', 'admin')
   const badge = await createBadge(context, 'Title Link Badge')
 
   await page.goto('/badges')
@@ -224,7 +224,7 @@ test('opens the view page from the View menu item', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge View Menu User')
+  await signUp(context, 'Badge View Menu User', 'admin')
   const badge = await createBadge(context, 'View Menu Badge')
 
   await page.goto('/badges')
@@ -245,7 +245,7 @@ test('opens the edit form from the Edit menu item', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Menu User')
+  await signUp(context, 'Badge Edit Menu User', 'admin')
   const badge = await createBadge(context, 'Edit Menu Badge')
 
   await page.goto('/badges')
@@ -271,7 +271,7 @@ test('opens the add form from the Add badge link', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Add Link User')
+  await signUp(context, 'Badge Add Link User', 'admin')
   // One badge keeps the empty state away, so the header link is the
   // only Add badge link on the page.
   await createBadge(context, 'Add Link Badge')
@@ -295,7 +295,7 @@ test('shows the empty state when the user has no badges', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Empty User')
+  await signUp(context, 'Badge Empty User', 'admin')
 
   await page.goto('/badges')
 
@@ -313,9 +313,9 @@ test('shows the shared badges of another user', async ({
   // The page belongs to the test context. The second user lives in a
   // separate context, so the two sessions never share cookies.
   const otherContext = await browser.newContext()
-  await signUp(page.context(), 'Badge Shared Viewer')
+  await signUp(page.context(), 'Badge Shared Viewer', 'admin')
   await createBadge(page.context(), 'Viewer Badge')
-  await signUp(otherContext, 'Badge Shared Creator')
+  await signUp(otherContext, 'Badge Shared Creator', 'admin')
   await createBadge(otherContext, 'Shared Badge')
   await otherContext.close()
 
@@ -330,7 +330,7 @@ test('colors every action menu item lagoon teal, including focus state', async (
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Menu Color User')
+  await signUp(context, 'Badge Menu Color User', 'admin')
   await createBadge(context, 'Menu Color Badge')
 
   await page.goto('/badges')

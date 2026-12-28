@@ -29,7 +29,7 @@ async function deleteTrack(context: BrowserContext, trackId: string) {
 // Signs up a separate user and returns its id, name, and email.
 async function createUser(browser: Browser, name: string) {
   const other = await browser.newContext()
-  const email = await signUp(other, name)
+  const email = await signUp(other, name, 'admin')
   const res = await other.request.get(
     `${API_URL}/api/v1/users?search=${encodeURIComponent(email)}`,
     { headers: { Origin: ADMIN_URL } },
@@ -162,7 +162,7 @@ test('shows the Add assignment heading and Tracks / Assignments / Add assignment
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Breadcrumb Owner')
+  await signUp(context, '000 Assignment Breadcrumb Owner', 'admin')
   const track = await createTrack(context, 'Add Assignment Breadcrumb Track')
 
   await page.goto(newAssignmentUrl(track.id))
@@ -192,7 +192,7 @@ test('lists the users from the API in the user select', async ({
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Select Owner')
+  await signUp(context, '000 Assignment Select Owner', 'admin')
   const track = await createTrack(context, 'Assignment User Select Track')
   const first = await createUser(browser, '000 Assignment Option One')
   const second = await createUser(browser, '000 Assignment Option Two')
@@ -214,7 +214,7 @@ test('rejects an empty user without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Empty Owner')
+  await signUp(context, '000 Assignment Empty Owner', 'admin')
   const track = await createTrack(context, 'Empty Assignment Form Track')
   const posts = await trackPosts(page)
 
@@ -232,7 +232,7 @@ test('creates an assignment, shows a toast, and returns to the assignments table
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Create Owner')
+  await signUp(context, '000 Assignment Create Owner', 'admin')
   const track = await createTrack(context, 'Create Assignment Track')
   const user = await createUser(browser, '000 Assignment Create User')
 
@@ -259,7 +259,7 @@ test('shows the duplicate error toast and stays on the form', async ({
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Duplicate Owner')
+  await signUp(context, '000 Assignment Duplicate Owner', 'admin')
   const track = await createTrack(context, 'Duplicate Assignment Track')
   const user = await createUser(browser, '000 Assignment Duplicate User')
   await createAssignment(context, track.id, user.id)
@@ -285,7 +285,7 @@ test('shows the error toast and keeps the selected user when the request fails',
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Offline Owner')
+  await signUp(context, '000 Assignment Offline Owner', 'admin')
   const track = await createTrack(context, 'Offline Assignment Track')
   const user = await createUser(browser, '000 Assignment Offline User')
   await abortPosts(page)
@@ -309,7 +309,7 @@ test('disables the button, shows a spinner, and sends one request on a double su
   context,
   page,
 }) => {
-  await signUp(context, '000 Assignment Double Owner')
+  await signUp(context, '000 Assignment Double Owner', 'admin')
   const track = await createTrack(context, 'Double Assignment Track')
   const user = await createUser(browser, '000 Assignment Double User')
   const posts = await trackPosts(page, 750)

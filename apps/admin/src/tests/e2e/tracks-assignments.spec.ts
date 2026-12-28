@@ -27,7 +27,7 @@ async function deleteTrack(context: BrowserContext, trackId: string) {
 // Signs up a separate user and returns its id, name, and email.
 async function createUser(browser: Browser, name: string) {
   const other = await browser.newContext()
-  const email = await signUp(other, name)
+  const email = await signUp(other, name, 'admin')
   const res = await other.request.get(
     `${API_URL}/api/v1/users?search=${encodeURIComponent(email)}`,
     { headers: { Origin: ADMIN_URL } },
@@ -161,7 +161,7 @@ test('opens the add assignment form from the Add assignment menu item', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Add Assignment Menu User')
+  await signUp(context, 'Add Assignment Menu User', 'admin')
   const track = await createTrack(context, 'Add Assignment Menu Track')
 
   await page.goto('/tracks')
@@ -297,7 +297,7 @@ test('opens the add assignment form from the Assign user to this track link', as
   context,
   page,
 }) => {
-  await signUp(context, 'Assignments Link Owner')
+  await signUp(context, 'Assignments Link Owner', 'admin')
   const track = await createTrack(context, 'Assignments Link Track')
 
   await page.goto(assignmentsUrl(track.id))

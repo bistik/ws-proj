@@ -125,15 +125,14 @@ export async function softDeleteTrack(
         isNull(unit.deletedAt),
       ),
     );
-  // The owner guard keeps the assignment delete to the assignments of
-  // the requesting user, even when the remove statement changes no row.
+  // The track guard keeps the assignment delete to the assignments of
+  // this track, even when the remove statement changes no row.
   const removeAssignments = db
     .update(trackAssignment)
     .set({ deletedAt: new Date(), updatedAt: new Date() })
     .where(
       and(
         eq(trackAssignment.trackId, input.id),
-        eq(trackAssignment.userId, input.userId),
         isNull(trackAssignment.deletedAt),
       ),
     );

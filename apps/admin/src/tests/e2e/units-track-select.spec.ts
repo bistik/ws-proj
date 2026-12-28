@@ -170,6 +170,25 @@ test('excludes a track of another user from the options', async ({
   await expect(trackSelect(page)).not.toContainText('Foreign Select Track')
 })
 
+test('shows an admin only the tracks of the unit owner', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page.context(), 'Admin Track Select Admin', 'admin')
+  await createTrack(page.context(), 'Admin Owned Select Track')
+  const otherContext = await browser.newContext()
+  await signUp(otherContext, 'Owner Track Select Owner')
+  await createTrack(otherContext, 'Owner Owned Select Track')
+  const unit = await createUnit(otherContext, 'Owner Select Track Unit')
+  await otherContext.close()
+
+  await page.goto(editUrl(unit.id))
+  await waitForHydration(page)
+
+  await expect(trackSelect(page)).toContainText('Owner Owned Select Track')
+  await expect(trackSelect(page)).not.toContainText('Admin Owned Select Track')
+})
+
 test('links the unit to the selected track on save and shows the track on the detail page', async ({
   context,
   page,

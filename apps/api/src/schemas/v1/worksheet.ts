@@ -191,6 +191,8 @@ export const WorksheetWithSubmissionsSchema = WorksheetSchema.extend({
       format: "date-time",
       description: "Newest submission of the worksheet. Null without one.",
     }),
+  ownerName: z.string().openapi({ example: "Owner Name" }),
+  ownerEmail: z.string().openapi({ example: "owner@example.com" }),
 }).openapi("WorksheetWithSubmissions");
 
 // Body of the list response.

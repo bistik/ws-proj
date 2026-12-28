@@ -471,6 +471,9 @@ const startSubmissionRoute = createRoute({
 });
 
 submissions.openapi(startSubmissionRoute, async (c) => {
+  if (c.get("isAdmin")) {
+    throw httpError(403, "Forbidden");
+  }
   const { worksheetId } = c.req.valid("param");
   const db = c.get("db");
 
@@ -528,9 +531,11 @@ submissions.openapi(listSubmissionsRoute, async (c) => {
     throw worksheetNotFound();
   }
 
-  // The owner reads every row. Every other user reads the own rows.
-  const forUserId =
-    worksheetRow.userId === c.get("userId") ? undefined : c.get("userId");
+  // The owner and an admin read every row. Every other user reads the
+  // own rows.
+  const readsAll =
+    worksheetRow.userId === c.get("userId") || c.get("isAdmin");
+  const forUserId = readsAll ? undefined : c.get("userId");
   const { rows, total } = await listSubmissionsByWorksheet(db, worksheetId, {
     forUserId,
     page,
@@ -595,11 +600,13 @@ submissions.openapi(getSubmissionRoute, async (c) => {
 
   const row = await findSubmissionById(db, id);
   // The submission must belong to the worksheet of the path. The
-  // reader must be the learner or the worksheet owner.
+  // reader must be the learner, the worksheet owner, or an admin.
   if (
     !row ||
     row.worksheetId !== worksheetId ||
-    (row.userId !== c.get("userId") && worksheetRow.userId !== c.get("userId"))
+    (row.userId !== c.get("userId") &&
+      worksheetRow.userId !== c.get("userId") &&
+      !c.get("isAdmin"))
   ) {
     throw submissionNotFound();
   }
@@ -656,6 +663,9 @@ const answerRoute = createRoute({
 });
 
 submissions.openapi(answerRoute, async (c) => {
+  if (c.get("isAdmin")) {
+    throw httpError(403, "Forbidden");
+  }
   const input = c.req.valid("json");
   const { worksheetId, questionId } = c.req.valid("param");
   const db = c.get("db");

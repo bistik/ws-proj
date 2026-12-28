@@ -124,7 +124,7 @@ test('shows the empty state and explains the shared setting', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Setting Empty')
+  await signUp(context, 'Badge Setting Empty', 'admin')
 
   await page.goto('/badges')
 
@@ -149,7 +149,7 @@ test('saves the setting and shows it after a reload', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Setting Save')
+  await signUp(context, 'Badge Setting Save', 'admin')
   const completion = await createBadge(context, 'Completion badge')
   const silver = await createBadge(context, 'Silver badge')
   const gold = await createBadge(context, 'Gold badge')
@@ -173,7 +173,7 @@ test('saves the setting and shows it after a reload', async ({
 })
 
 test('changes the saved setting', async ({ context, page }) => {
-  await signUp(context, 'Badge Setting Change')
+  await signUp(context, 'Badge Setting Change', 'admin')
   const first = await createBadge(context, 'First badge')
   const second = await createBadge(context, 'Second badge')
   const third = await createBadge(context, 'Third badge')
@@ -205,7 +205,7 @@ test('disables save and shows an error for a duplicate badge', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Setting Duplicate')
+  await signUp(context, 'Badge Setting Duplicate', 'admin')
   const completion = await createBadge(context, 'Duplicate completion')
   const silver = await createBadge(context, 'Duplicate silver')
   const gold = await createBadge(context, 'Duplicate gold')
@@ -231,7 +231,7 @@ test('shows a message when fewer than three badges exist', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Setting Few')
+  await signUp(context, 'Badge Setting Few', 'admin')
   await createBadge(context, 'Only first')
   await createBadge(context, 'Only second')
 
@@ -253,7 +253,7 @@ test('shows the delete error for a badge used in the setting', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Setting Delete')
+  await signUp(context, 'Badge Setting Delete', 'admin')
   const completion = await createBadge(context, 'Protected badge')
   const silver = await createBadge(context, 'Delete silver badge')
   const gold = await createBadge(context, 'Delete gold badge')

@@ -88,7 +88,7 @@ test('rejects an empty title without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Empty')
+  await signUp(context, 'Badge New Empty', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -106,7 +106,7 @@ test('rejects a whitespace-only title without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Blank')
+  await signUp(context, 'Badge New Blank', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -125,7 +125,7 @@ test('rejects a title longer than 200 characters without sending a request', asy
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Long')
+  await signUp(context, 'Badge New Long', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -143,7 +143,7 @@ test('rejects a missing image without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New No Image')
+  await signUp(context, 'Badge New No Image', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -164,7 +164,7 @@ test('rejects an image over 2 MB without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Big Image')
+  await signUp(context, 'Badge New Big Image', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -188,7 +188,7 @@ test('rejects an image with a wrong type without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Wrong Image')
+  await signUp(context, 'Badge New Wrong Image', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -210,7 +210,7 @@ test('rejects a file with an image MIME and non-image bytes without sending a re
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Fake Image')
+  await signUp(context, 'Badge New Fake Image', 'admin')
   const posts = await badgePosts(page)
 
   await page.goto('/badges/new')
@@ -232,7 +232,7 @@ test('creates a badge, confirms with a toast, and returns to the index', async (
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Happy')
+  await signUp(context, 'Badge New Happy', 'admin')
 
   await page.goto('/badges/new')
   await waitForHydration(page)
@@ -260,7 +260,7 @@ test('disables the submit button and sends only one request during a double subm
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Double')
+  await signUp(context, 'Badge New Double', 'admin')
   const posts = await badgePosts(page, 750)
 
   await page.goto('/badges/new')
@@ -287,7 +287,7 @@ test('shows an error and keeps the form values when the request fails', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge New Offline')
+  await signUp(context, 'Badge New Offline', 'admin')
   await abortPosts(page)
 
   await page.goto('/badges/new')

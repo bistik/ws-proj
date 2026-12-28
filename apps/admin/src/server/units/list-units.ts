@@ -13,15 +13,18 @@ export type Unit = {
   updatedAt: string
 }
 
-// One row of the list, with the worksheet count of the unit.
+// One row of the list, with the worksheet count and owner fields of the unit.
 export type UnitWithWorksheets = Unit & {
   worksheetCount: number
+  ownerName: string
+  ownerEmail: string
 }
 
 export type ListUnitsInput = {
   page: number
   limit: number
   order: 'asc' | 'desc'
+  userId?: string
 }
 
 export type ListUnitsResult = {
@@ -42,6 +45,9 @@ export const listUnits = createServerFn({ method: 'GET' })
       limit: String(data.limit),
       order: data.order,
     })
+    if (data.userId !== undefined) {
+      query.set('userId', data.userId)
+    }
     const cookie = getRequest().headers.get('cookie')
     let res: Response
     try {

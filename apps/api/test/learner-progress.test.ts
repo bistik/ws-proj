@@ -149,7 +149,7 @@ function authRequest(
 }
 
 // Sign up a user. Return the bearer token and the user id.
-async function signUp() {
+async function signUp(role = "teacher") {
   const email = `test-${crypto.randomUUID()}@example.com`;
   const res = await app.request(
     jsonRequest("/api/auth/sign-up/email", "POST", {
@@ -163,7 +163,7 @@ async function signUp() {
   expect(res.status, "sign-up must succeed").toBe(200);
   const body = await res.json<{ token: string; user: { id: string } }>();
   await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
-    .bind("admin", body.user.id)
+    .bind(role, body.user.id)
     .run();
   return { token: body.token, userId: body.user.id };
 }
@@ -915,7 +915,7 @@ describe("learner progress", () => {
   });
 
   test("shows only the learner's own answers and badges", async () => {
-    const owner = await signUp();
+    const owner = await signUp("admin");
     const learner = await signUp();
     const other = await signUp();
     const worksheet = await createWorksheet(owner.token, "Shared worksheet");
@@ -950,8 +950,8 @@ describe("learner progress", () => {
       },
     ]);
 
-    const badge = await createBadge(learner.token, "Learner badge");
-    const otherBadge = await createBadge(other.token, "Other badge");
+    const badge = await createBadge(owner.token, "Learner badge");
+    const otherBadge = await createBadge(owner.token, "Other badge");
     const earnedAt = 1_700_000_100;
     const earningId = await insertBadgeEarning(
       learner.userId,
@@ -1035,7 +1035,7 @@ describe("learner progress", () => {
   });
 
   test("includes a soft-deleted badge earned for the submission", async () => {
-    const owner = await signUp();
+    const owner = await signUp("admin");
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Badge worksheet");
     const submission = await startSubmission(learner.token, worksheet.id);
@@ -1065,7 +1065,7 @@ describe("learner progress", () => {
   });
 
   test("omits deletedAt and other internal fields from the response", async () => {
-    const owner = await signUp();
+    const owner = await signUp("admin");
     const learner = await signUp();
     const worksheet = await createWorksheet(owner.token, "Clean worksheet");
     const choice = await createSingleChoice(

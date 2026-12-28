@@ -13,6 +13,7 @@ import {
   worksheetSubmission,
 } from "../schema";
 import type { Db } from "../db";
+import type { OwnerScope } from "../scope";
 
 // One row of the track_assignment table.
 export type TrackAssignmentRow = typeof trackAssignment.$inferSelect;
@@ -29,11 +30,11 @@ export type TrackAssignmentWithUser = TrackAssignmentRow & {
   userEmail: string;
 };
 
-// Load one active assignment of one owner with its track title.
+// Load one active assignment inside the actor scope with its track title.
 export async function findActiveAssignment(
   db: Db,
   id: string,
-  userId: string,
+  scope: OwnerScope,
 ): Promise<TrackAssignmentWithTitle | undefined> {
   const [row] = await db
     .select({ assignment: trackAssignment, trackTitle: track.title })
@@ -45,7 +46,9 @@ export async function findActiveAssignment(
     .where(
       and(
         eq(trackAssignment.id, id),
-        eq(trackAssignment.userId, userId),
+        scope.allOwners
+          ? undefined
+          : eq(trackAssignment.userId, scope.userId),
         isNull(trackAssignment.deletedAt),
       ),
     )
@@ -180,15 +183,18 @@ type AssignmentListOptions = {
   isActive?: boolean;
 };
 
-// List one page of non-deleted assignments of one user, with the title
-// of the active track. Also count the rows that pass the same filter.
+// List one page of non-deleted assignments in the actor scope, with the
+// title of the active track. Also count the rows that pass the same
+// filter.
 export async function listActiveAssignments(
   db: Db,
-  userId: string,
+  scope: OwnerScope,
   options: AssignmentListOptions,
 ): Promise<{ rows: TrackAssignmentWithTitle[]; total: number }> {
   const filter = and(
-    eq(trackAssignment.userId, userId),
+    scope.allOwners
+      ? undefined
+      : eq(trackAssignment.userId, scope.userId),
     isNull(trackAssignment.deletedAt),
     isNull(track.deletedAt),
     options.isActive === undefined

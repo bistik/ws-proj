@@ -1,23 +1,24 @@
 /**
  * SELECT queries for the worksheet table.
  *
- * Every query filters by owner. A worksheet of another user is never
- * returned. Soft-deleted rows (deleted_at is set) are never returned.
+ * Every query uses an explicit actor scope or reads by id for the
+ * readable question endpoints. Soft-deleted rows are never returned.
  */
 
 import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
-import { worksheet, worksheetSubmission } from "../schema";
+import { user, worksheet, worksheetSubmission } from "../schema";
 import type { Db } from "../db";
+import type { OwnerScope } from "../scope";
 
 // One row of the worksheet table.
 export type WorksheetRow = typeof worksheet.$inferSelect;
 
-// Load one active worksheet by id for the given owner. Return undefined
-// when it does not exist, is soft-deleted, or belongs to another user.
+// Load one active worksheet by id inside the actor scope. Return
+// undefined when it does not exist, is soft-deleted, or is out of scope.
 export async function findActiveWorksheet(
   db: Db,
   id: string,
-  userId: string,
+  scope: OwnerScope,
 ): Promise<WorksheetRow | undefined> {
   const [row] = await db
     .select()
@@ -25,7 +26,7 @@ export async function findActiveWorksheet(
     .where(
       and(
         eq(worksheet.id, id),
-        eq(worksheet.userId, userId),
+        scope.allOwners ? undefined : eq(worksheet.userId, scope.userId),
         isNull(worksheet.deletedAt),
       ),
     )
@@ -83,25 +84,28 @@ export type ListOptions = {
 };
 
 // One row of the list query. The submission fields come from the left
-// join on worksheet_submission.
+// join on worksheet_submission. The owner fields come from the join on
+// user.
 export type WorksheetListRow = WorksheetRow & {
   submissionCount: number;
   // Unix seconds of the newest submission. Null without one.
   latestSubmissionAt: number | null;
+  ownerName: string;
+  ownerEmail: string;
 };
 
-// List one page of active worksheets of one user, with the submission
-// count and the latest submission date of each worksheet. Also count
-// the worksheets that pass the same filter.
+// List one page of active worksheets in the actor scope, with the
+// submission count, the latest submission date, and the owner fields of
+// each worksheet. Also count the worksheets that pass the same filter.
 export async function listActiveWorksheets(
   db: Db,
-  userId: string,
+  scope: OwnerScope,
   options: ListOptions,
 ): Promise<{ rows: WorksheetListRow[]; total: number }> {
   // The unitId filter checks the stored column only. It does not
   // validate the unit.
   const active = and(
-    eq(worksheet.userId, userId),
+    scope.allOwners ? undefined : eq(worksheet.userId, scope.userId),
     isNull(worksheet.deletedAt),
     options.unitId === undefined ? undefined : eq(worksheet.unitId, options.unitId),
   );
@@ -153,11 +157,14 @@ export async function listActiveWorksheets(
         worksheet: worksheet,
         submissionCount: submissionCount,
         latestSubmissionAt: latestSubmissionAt,
+        ownerName: user.name,
+        ownerEmail: user.email,
       })
       .from(worksheet)
+      .innerJoin(user, eq(user.id, worksheet.userId))
       .leftJoin(worksheetSubmission, submissions)
       .where(active)
-      .groupBy(worksheet.id)
+      .groupBy(worksheet.id, user.id)
       .having(having)
       .orderBy(...orderBy)
       .limit(options.limit)
@@ -169,6 +176,8 @@ export async function listActiveWorksheets(
     ...group.worksheet,
     submissionCount: Number(group.submissionCount),
     latestSubmissionAt: group.latestSubmissionAt,
+    ownerName: group.ownerName,
+    ownerEmail: group.ownerEmail,
   }));
 
   return { rows, total: Number(countRow?.count ?? 0) };

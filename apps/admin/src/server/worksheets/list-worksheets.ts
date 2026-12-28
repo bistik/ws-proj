@@ -15,9 +15,11 @@ export type ListWorksheetsInput = {
   order: ListWorksheetsOrder
 }
 
-// One row of the list, with the submission count of the worksheet.
+// One row of the list, with the submission count and owner fields of the worksheet.
 export type WorksheetWithSubmissions = Worksheet & {
   submissionCount: number
+  ownerName: string
+  ownerEmail: string
 }
 
 export type ListWorksheetsResult = {

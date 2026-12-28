@@ -2,8 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { WorksheetRowActions } from '@/components/worksheet-row-actions'
 import { isoDatePrefix } from '@/lib/date'
-import type { Worksheet } from '@/server/worksheets/get-worksheet'
 import { listWorksheets } from '@/server/worksheets/list-worksheets'
+import type { WorksheetWithSubmissions } from '@/server/worksheets/list-worksheets'
 import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_authenticated/worksheets/')({
@@ -19,7 +19,11 @@ export const Route = createFileRoute('/_authenticated/worksheets/')({
 
 // One table row. The actions menu is a shadcn dropdown like the
 // navbar menu, so it opens only after hydration.
-function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
+function WorksheetRow({
+  worksheet,
+}: {
+  worksheet: WorksheetWithSubmissions
+}) {
   return (
     <tr className="border-b">
       <td className="px-4 py-2">
@@ -32,6 +36,10 @@ function WorksheetRow({ worksheet }: { worksheet: Worksheet }) {
         </Link>
       </td>
       <td className="px-4 py-2">{worksheet.isPublished ? 'Yes' : 'No'}</td>
+      <td className="px-4 py-2">
+        <div>{worksheet.ownerName}</div>
+        <div className="text-neutral-500">{worksheet.ownerEmail}</div>
+      </td>
       <td className="px-4 py-2">{isoDatePrefix(worksheet.createdAt)}</td>
       <td className="px-4 py-2 text-right">
         <WorksheetRowActions worksheet={worksheet} showAddQuestion />
@@ -66,6 +74,7 @@ function Worksheets() {
           <tr>
             <th className="border-b px-4 py-2">Title</th>
             <th className="border-b px-4 py-2">Is Published?</th>
+            <th className="border-b px-4 py-2">Owner</th>
             <th className="border-b px-4 py-2">Created</th>
             <th className="w-24 border-b px-4 py-2" />
           </tr>
@@ -73,7 +82,7 @@ function Worksheets() {
         <tbody>
           {worksheets.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={5}>
                 No worksheets yet.
               </td>
             </tr>

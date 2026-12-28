@@ -27,7 +27,7 @@ import {
   softDeleteUnit,
   updateUnit,
 } from "../../db/unit/mutate-unit";
-import { assertPermission, type Env } from "./session";
+import { assertPermission, ownerScope, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   UnitListQuerySchema,
@@ -90,18 +90,21 @@ const listRoute = createRoute({
 });
 
 units.openapi(listRoute, async (c) => {
-  const { page, limit, order } = c.req.valid("query");
+  const { page, limit, order, userId } = c.req.valid("query");
   const db = c.get("db");
-  const { rows, total } = await listActiveUnits(db, c.get("userId"), {
+  const { rows, total } = await listActiveUnits(db, ownerScope(c), {
     page,
     limit,
     order,
+    userId,
   });
   return c.json(
     {
       units: rows.map((row) => ({
         ...toUnitJson(row),
         worksheetCount: row.worksheetCount,
+        ownerName: row.ownerName,
+        ownerEmail: row.ownerEmail,
       })),
       page,
       limit,
@@ -182,7 +185,7 @@ const getRoute = createRoute({
 units.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const row = await findActiveUnitWithTrack(db, id, c.get("userId"));
+  const row = await findActiveUnitWithTrack(db, id, ownerScope(c));
   if (!row) {
     throw notFound();
   }
@@ -236,22 +239,24 @@ units.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { title, trackId } = c.req.valid("json");
   const db = c.get("db");
-  const userId = c.get("userId");
-  // Check the unit first, so a missing or foreign unit stays a 404
+  // Check the unit first, so a missing or out-of-scope unit stays a 404
   // even when the track id is invalid.
-  const existing = await findActiveUnit(db, id, userId);
+  const existing = await findActiveUnit(db, id, ownerScope(c));
   if (!existing) {
     throw notFound();
   }
   if (trackId != null) {
-    const track = await findActiveTrack(db, trackId, userId);
+    const track = await findActiveTrack(db, trackId, {
+      userId: existing.userId,
+      allOwners: false,
+    });
     if (!track) {
       throw httpError(400, "Track not found");
     }
   }
   const row = await updateUnit(db, {
     id,
-    userId,
+    userId: existing.userId,
     title,
     trackId,
   });
@@ -290,14 +295,13 @@ units.openapi(deleteRoute, async (c) => {
   assertPermission(c, { unit: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
-  const userId = c.get("userId");
   // Load the row first. The detach of the worksheets must not run
-  // when the target row is missing, soft-deleted, or foreign.
-  const unit = await findActiveUnit(db, id, userId);
+  // when the target row is missing, soft-deleted, or out of scope.
+  const unit = await findActiveUnit(db, id, ownerScope(c));
   if (!unit) {
     throw notFound();
   }
-  const row = await softDeleteUnit(db, { id, userId });
+  const row = await softDeleteUnit(db, { id, userId: unit.userId });
   if (!row) {
     throw notFound();
   }

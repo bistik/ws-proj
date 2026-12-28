@@ -99,7 +99,10 @@ export async function updateWorksheet(
       if (input.unitId === null) {
         position = null;
       } else {
-        const current = await findActiveWorksheet(db, input.id, input.userId);
+        const current = await findActiveWorksheet(db, input.id, {
+          userId: input.userId,
+          allOwners: false,
+        });
         if (!current) {
           return undefined;
         }

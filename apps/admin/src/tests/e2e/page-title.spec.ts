@@ -28,7 +28,7 @@ test('shows the section title on each signed-in page', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Page Title User')
+  await signUp(context, 'Page Title User', 'admin')
 
   const sections = [
     ['/dashboard', 'Dashboard'],

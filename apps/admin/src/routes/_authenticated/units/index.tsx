@@ -82,6 +82,10 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
         </Link>
       </td>
       <td className="px-4 py-2">{unit.worksheetCount}</td>
+      <td className="px-4 py-2">
+        <div>{unit.ownerName}</div>
+        <div className="text-neutral-500">{unit.ownerEmail}</div>
+      </td>
       <td className="px-4 py-2">{isoDatePrefix(unit.createdAt)}</td>
       <td className="px-4 py-2">
         {/* The actions menu is a shadcn dropdown like the questions
@@ -155,6 +159,7 @@ function Units() {
           <tr>
             <th className="border-b px-4 py-2">Title</th>
             <th className="border-b px-4 py-2">Worksheets</th>
+            <th className="border-b px-4 py-2">Owner</th>
             <th className="border-b px-4 py-2">Created</th>
             <th className="border-b px-4 py-2">Actions</th>
           </tr>
@@ -162,7 +167,7 @@ function Units() {
         <tbody>
           {units.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={5}>
                 No units yet.
               </td>
             </tr>
