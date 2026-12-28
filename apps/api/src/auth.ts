@@ -1,8 +1,9 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { bearer, openAPI } from "better-auth/plugins";
+import { admin, bearer, openAPI } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
+import { ac, roles } from "@ws-proj/auth-permissions";
 import type { Bindings } from "./bindings";
 import * as schema from "./db/schema";
 import { parseTrustedOrigins } from "./utils/origins";
@@ -57,6 +58,7 @@ export function createAuth(env: Bindings, baseURL: string) {
     // Bearer tokens serve clients that do not support cookies (mobile apps, scripts).
     // Cookies stay the default for browsers.
     plugins: [
+      admin({ ac, roles, defaultRole: "user", adminRoles: ["admin"] }),
       bearer(),
       // The Expo plugin lets the mobile app in apps/xp authenticate.
       // It checks the expo-origin header when React Native sends no Origin.

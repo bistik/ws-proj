@@ -55,6 +55,24 @@ Better Auth serves all endpoints under `/api/auth`. Main endpoints:
 | GET | `/api/auth/get-session` | Read the current session |
 | POST | `/api/auth/sign-out` | End the session |
 
+## Roles and permissions
+
+New users get the `user` role. The `teacher` role can author content and read submissions. The `admin` role has all admin-plugin and custom permissions. The permissions live in `packages/auth-permissions/src/index.ts`.
+
+To create the first admin after sign-up, update the role in the database:
+
+```txt
+wrangler d1 execute ws_prod --local --command "UPDATE user SET role = 'admin' WHERE email = 'admin@example.com'"
+```
+
+Use `--remote` for production. You can also create the first admin with `npx auth@latest create-admin`.
+
+Future tests that promote a user to `admin` or `teacher` can use the same SQL update through `env.DB`:
+
+```txt
+await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?").bind("admin", userId).run();
+```
+
 ## OpenAPI docs (local only)
 
 The OpenAPI plugin is enabled when `ENVIRONMENT` is not `production`.
