@@ -3,7 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, bearer, openAPI } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
-import { ac, roles } from "./auth/permissions";
+import { ac, roles } from "@ws-proj/auth-permissions";
 import type { Bindings } from "./bindings";
 import * as schema from "./db/schema";
 import { parseTrustedOrigins } from "./utils/origins";

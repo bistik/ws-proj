@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { adminClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
-import { ac, roles } from './permissions'
+import { ac, roles } from '@ws-proj/auth-permissions'
 
 // One place for the API base URL. VITE_API_URL overrides the default.
 export const API_URL =

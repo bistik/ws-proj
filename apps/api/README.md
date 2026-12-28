@@ -57,7 +57,7 @@ Better Auth serves all endpoints under `/api/auth`. Main endpoints:
 
 ## Roles and permissions
 
-New users get the `user` role. The `teacher` role can author content and read submissions. The `admin` role has all admin-plugin and custom permissions. The permissions live in `src/auth/permissions.ts`.
+New users get the `user` role. The `teacher` role can author content and read submissions. The `admin` role has all admin-plugin and custom permissions. The permissions live in `packages/auth-permissions/src/index.ts`.
 
 To create the first admin after sign-up, update the role in the database:
 
