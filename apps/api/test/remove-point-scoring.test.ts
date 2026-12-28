@@ -77,7 +77,10 @@ async function signUp() {
     env,
   );
   expect(res.status, "sign-up must succeed").toBe(200);
-  const body = await res.json<{ token: string }>();
+  const body = await res.json<{ token: string; user: { id: string } }>();
+  await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
+    .bind("teacher", body.user.id)
+    .run();
   return { token: body.token };
 }
 

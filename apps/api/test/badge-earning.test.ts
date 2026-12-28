@@ -86,6 +86,9 @@ async function signUp() {
     env,
   );
   const body = await res.json<{ token: string; user: { id: string } }>();
+  await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
+    .bind("admin", body.user.id)
+    .run();
   return { token: body.token, userId: body.user.id };
 }
 

@@ -15,7 +15,7 @@ import {
   BadgeSettingResponseSchema,
   BadgeSettingSchema,
 } from "../../schemas/v1/badge-setting";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 
 const badgeSettings = new OpenAPIHono<Env>({
   defaultHook: (result, c) => {
@@ -86,8 +86,8 @@ const putRoute = createRoute({
   tags: ["badges"],
   summary: "Create or replace the shared worksheet reward badge setting",
   description:
-    "Insert the global badge setting on the first save and update " +
-    `it on later saves. ${NULL_RULE}`,
+    "Admin only. Insert the global badge setting on the first save " +
+    `and update it on later saves. ${NULL_RULE}`,
   security,
   request: {
     body: {
@@ -115,6 +115,7 @@ const putRoute = createRoute({
 });
 
 badgeSettings.openapi(putRoute, async (c) => {
+  assertPermission(c, { badgeSetting: ["update"] });
   const setting = c.req.valid("json");
   const ids = [
     setting.completionBadgeId,

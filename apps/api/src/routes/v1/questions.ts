@@ -83,7 +83,7 @@ import {
   runRemixAttempt,
   type RemixSource,
 } from "../../utils/remix-question";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 
 // The maximum number of active questions per worksheet. The number may
 // change later.
@@ -354,6 +354,7 @@ const createQuestionRoute = createRoute({
   tags: ["questions"],
   summary: "Create one question in an owned worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may create questions. Choice questions " +
     "require options. short_text requires exactly one answer slot. " +
     "multi_text requires at least one answer slot. A worksheet " +
@@ -401,6 +402,7 @@ const createQuestionRoute = createRoute({
 });
 
 questions.openapi(createQuestionRoute, async (c) => {
+  assertPermission(c, { question: ["create"] });
   const input = c.req.valid("json");
   const { worksheetId } = c.req.valid("param");
 
@@ -479,6 +481,7 @@ const remixQuestionRoute = createRoute({
   tags: ["questions"],
   summary: "Create a remixed copy of one question of an owned worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may remix questions. The source question " +
     "must not have an image. The worksheet must be unpublished and hold " +
     "fewer than 50 active questions. The API calls the LLM, validates " +
@@ -522,6 +525,7 @@ const remixQuestionRoute = createRoute({
 });
 
 questions.openapi(remixQuestionRoute, async (c) => {
+  assertPermission(c, { question: ["create"] });
   const input = c.req.valid("json");
   const { worksheetId, id } = c.req.valid("param");
   const db = c.get("db");
@@ -682,6 +686,7 @@ const patchQuestionRoute = createRoute({
   tags: ["questions"],
   summary: "Update one question of an owned worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may update questions. The scalar fields " +
     "change. A text question (short_text, multi_text) also accepts " +
     "answerSlots: short_text requires exactly one slot, and multi_text " +
@@ -752,6 +757,7 @@ const patchQuestionRoute = createRoute({
 });
 
 questions.openapi(patchQuestionRoute, async (c) => {
+  assertPermission(c, { question: ["update"] });
   const input = c.req.valid("json");
   const { worksheetId, id } = c.req.valid("param");
 
@@ -969,6 +975,7 @@ const moveQuestionRoute = createRoute({
   tags: ["questions"],
   summary: "Move one question of an owned worksheet one step",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may move questions. The request swaps " +
     "the position of the question with the adjacent active question " +
     "in the given direction. Soft-deleted questions are ignored. The " +
@@ -1010,6 +1017,7 @@ const moveQuestionRoute = createRoute({
 });
 
 questions.openapi(moveQuestionRoute, async (c) => {
+  assertPermission(c, { question: ["update"] });
   const input = c.req.valid("json");
   const { worksheetId, id } = c.req.valid("param");
 
@@ -1079,6 +1087,7 @@ const deleteQuestionRoute = createRoute({
   tags: ["questions"],
   summary: "Soft delete one question of an owned worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may delete questions. Sets deleted_at. " +
     "The question disappears from all responses. The delete finishes " +
     "submissions whose active questions are all answered. A published " +
@@ -1108,6 +1117,7 @@ const deleteQuestionRoute = createRoute({
 });
 
 questions.openapi(deleteQuestionRoute, async (c) => {
+  assertPermission(c, { question: ["delete"] });
   const { worksheetId, id } = c.req.valid("param");
 
   const db = c.get("db");
@@ -1141,6 +1151,7 @@ const addQuestionOptionRoute = createRoute({
   tags: ["questions"],
   summary: "Add one option to a choice question of an owned worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may add options. The option gets the " +
     "next position, max(position) + 1. A question holds at most 20 " +
     "active options. A single_choice question keeps exactly one " +
@@ -1184,6 +1195,7 @@ const addQuestionOptionRoute = createRoute({
 });
 
 questions.openapi(addQuestionOptionRoute, async (c) => {
+  assertPermission(c, { question: ["update"] });
   const input = c.req.valid("json");
   const { worksheetId, id } = c.req.valid("param");
 
@@ -1253,6 +1265,7 @@ const deleteQuestionOptionRoute = createRoute({
   tags: ["questions"],
   summary: "Soft delete one option of a choice question of an owned worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Only the worksheet owner may delete options. Sets deleted_at and " +
     "keeps the row, so past submissions keep their reference. The " +
     "option disappears from the active option list and the question " +
@@ -1293,6 +1306,7 @@ const deleteQuestionOptionRoute = createRoute({
 });
 
 questions.openapi(deleteQuestionOptionRoute, async (c) => {
+  assertPermission(c, { question: ["update"] });
   const { worksheetId, id, optionId } = c.req.valid("param");
 
   const db = c.get("db");

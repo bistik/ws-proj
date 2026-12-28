@@ -32,7 +32,7 @@ import {
   swapWorksheetPositions,
   updateWorksheet,
 } from "../../db/worksheet/mutate-worksheet";
-import type { Env } from "./session";
+import { assertPermission, type Env } from "./session";
 import {
   CreateWorksheetInputSchema,
   ErrorSchema,
@@ -138,7 +138,8 @@ const createWorksheetRoute = createRoute({
   tags: ["worksheets"],
   summary: "Create a worksheet",
   description:
-    "The authenticated user becomes the owner. An optional unitId " +
+    "Requires the teacher or admin role. The authenticated user " +
+    "becomes the owner. An optional unitId " +
     "assigns the worksheet to an active unit of the same user. A unit " +
     "delete detaches its active worksheets, so their unitId becomes " +
     "null.",
@@ -169,6 +170,7 @@ const createWorksheetRoute = createRoute({
 });
 
 worksheets.openapi(createWorksheetRoute, async (c) => {
+  assertPermission(c, { worksheet: ["create"] });
   const { title, unitId } = c.req.valid("json");
   const db = c.get("db");
   if (unitId != null) {
@@ -226,6 +228,7 @@ const patchRoute = createRoute({
   tags: ["worksheets"],
   summary: "Update the title, the publish flag, or the unit of one worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Accepts an optional title, an optional isPublished flag, and an " +
     "optional unitId. At least one field must be present. A set " +
     "unitId must name an active unit of the same user. A null unitId " +
@@ -267,6 +270,7 @@ const patchRoute = createRoute({
 });
 
 worksheets.openapi(patchRoute, async (c) => {
+  assertPermission(c, { worksheet: ["update"] });
   const { id } = c.req.valid("param");
   const { title, isPublished, unitId } = c.req.valid("json");
   const db = c.get("db");
@@ -292,6 +296,7 @@ const moveRoute = createRoute({
   tags: ["worksheets"],
   summary: "Move one worksheet one step inside its unit",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Swaps the stored position with the adjacent active worksheet in " +
     "the given direction. A published worksheet can move. A worksheet " +
     "without a unit cannot move.",
@@ -327,6 +332,7 @@ const moveRoute = createRoute({
 });
 
 worksheets.openapi(moveRoute, async (c) => {
+  assertPermission(c, { worksheet: ["update"] });
   const { id } = c.req.valid("param");
   const { direction } = c.req.valid("json");
   const db = c.get("db");
@@ -389,6 +395,7 @@ const deleteRoute = createRoute({
   tags: ["worksheets"],
   summary: "Soft delete one worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Sets deleted_at. The worksheet disappears from all responses. " +
     "The delete stays allowed while the worksheet is published.",
   security,
@@ -408,6 +415,7 @@ const deleteRoute = createRoute({
 });
 
 worksheets.openapi(deleteRoute, async (c) => {
+  assertPermission(c, { worksheet: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const row = await softDeleteWorksheet(db, { id, userId: c.get("userId") });
@@ -423,6 +431,7 @@ const copyRoute = createRoute({
   tags: ["worksheets"],
   summary: "Copy one worksheet",
   description:
+    "Requires the teacher or admin role on an owned worksheet. " +
     "Copies the active questions, options, and answer slots into a " +
     "new draft worksheet of the same owner. The title gets the " +
     "prefix 'Copy of '. The copy starts unpublished and copies no " +
@@ -447,6 +456,7 @@ const copyRoute = createRoute({
 });
 
 worksheets.openapi(copyRoute, async (c) => {
+  assertPermission(c, { worksheet: ["create"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const source = await findActiveWorksheet(db, id, c.get("userId"));
