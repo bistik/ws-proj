@@ -1,6 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
+import { adminClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
+import { ac, roles } from './permissions'
 
 // One place for the API base URL. VITE_API_URL overrides the default.
 export const API_URL =
@@ -14,6 +16,7 @@ export const API_URL =
 // through CORS, so the client branch below can read the session.
 export const authClient = createAuthClient({
   baseURL: `${API_URL}/api/auth`,
+  plugins: [adminClient({ ac, roles })],
 })
 
 export type Session = typeof authClient.$Infer.Session
