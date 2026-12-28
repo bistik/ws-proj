@@ -134,7 +134,7 @@ test('shows the stored title and the image URL link with safe new-tab attributes
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Prefill')
+  await signUp(context, 'Badge Edit Prefill', 'admin')
   const badge = await createBadge(context, 'Prefill Badge')
 
   await page.goto(editUrl(badge.id))
@@ -152,7 +152,7 @@ test('saves a valid title change, shows the toast, and returns to the list', asy
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Title')
+  await signUp(context, 'Badge Edit Title', 'admin')
   const badge = await createBadge(context, 'Original Badge Title')
 
   await page.goto(editUrl(badge.id))
@@ -177,7 +177,7 @@ test('replaces the image with a new PNG and changes the badge URL', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Image')
+  await signUp(context, 'Badge Edit Image', 'admin')
   const badge = await createBadge(context, 'Image Badge')
 
   await page.goto(editUrl(badge.id))
@@ -202,7 +202,7 @@ test('rejects an empty title without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Empty Title')
+  await signUp(context, 'Badge Edit Empty Title', 'admin')
   const badge = await createBadge(context, 'Empty Title Badge')
   const posts = await trackPosts(page)
 
@@ -223,7 +223,7 @@ test('rejects an invalid image without sending a request', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Invalid Image')
+  await signUp(context, 'Badge Edit Invalid Image', 'admin')
   const badge = await createBadge(context, 'Invalid Image Badge')
   const posts = await trackPosts(page)
 
@@ -248,7 +248,7 @@ test('sends one request and disables the button on a double submit', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Double')
+  await signUp(context, 'Badge Edit Double', 'admin')
   const badge = await createBadge(context, 'Double Submit Badge')
   const posts = await trackPosts(page, 750)
 
@@ -275,7 +275,7 @@ test('shows an error toast and keeps the form values when the request fails', as
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Failure')
+  await signUp(context, 'Badge Edit Failure', 'admin')
   const badge = await createBadge(context, 'Failure Badge')
   await abortPosts(page)
 
@@ -299,7 +299,7 @@ test('shows Badge not found for an unknown badge', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Unknown')
+  await signUp(context, 'Badge Edit Unknown', 'admin')
   await page.goto(editUrl(crypto.randomUUID()))
 
   await expect(
@@ -312,8 +312,8 @@ test('loads the edit form for a badge of another user', async ({
   page,
 }) => {
   const otherContext = await browser.newContext()
-  await signUp(page.context(), 'Badge Edit Viewer')
-  await signUp(otherContext, 'Badge Edit Shared')
+  await signUp(page.context(), 'Badge Edit Viewer', 'admin')
+  await signUp(otherContext, 'Badge Edit Shared', 'admin')
   const shared = await createBadge(otherContext, 'Shared Badge')
   await otherContext.close()
 
@@ -330,7 +330,7 @@ test('shows an error toast and returns to the list when the badge is missing on 
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Edit Deleted')
+  await signUp(context, 'Badge Edit Deleted', 'admin')
   const badge = await createBadge(context, 'Deleted Badge')
 
   await page.goto(editUrl(badge.id))

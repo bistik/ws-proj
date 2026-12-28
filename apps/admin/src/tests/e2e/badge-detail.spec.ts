@@ -60,7 +60,7 @@ test('shows the badge title as the heading and the badge image', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail Content')
+  await signUp(context, 'Badge Detail Content', 'admin')
   const badge = await createBadge(context, 'Detail Badge')
 
   await page.goto(badgeUrl(badge.id))
@@ -79,7 +79,7 @@ test('links the badge image to the image URL in a new tab safely', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail Image Link')
+  await signUp(context, 'Badge Detail Image Link', 'admin')
   const badge = await createBadge(context, 'Image Link Badge')
 
   await page.goto(badgeUrl(badge.id))
@@ -94,7 +94,7 @@ test('shows the image URL as a link that opens in a new tab safely', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail URL Link')
+  await signUp(context, 'Badge Detail URL Link', 'admin')
   const badge = await createBadge(context, 'URL Link Badge')
 
   await page.goto(badgeUrl(badge.id))
@@ -110,7 +110,7 @@ test('shows the created date as the ISO date prefix', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail Created')
+  await signUp(context, 'Badge Detail Created', 'admin')
   const badge = await createBadge(context, 'Created Date Badge')
 
   await page.goto(badgeUrl(badge.id))
@@ -122,7 +122,7 @@ test('links the Edit badge action to the edit page', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail Edit Link')
+  await signUp(context, 'Badge Detail Edit Link', 'admin')
   const badge = await createBadge(context, 'Edit Link Badge')
 
   await page.goto(badgeUrl(badge.id))
@@ -136,7 +136,7 @@ test('shows Badge not found for an unknown badge', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail Unknown')
+  await signUp(context, 'Badge Detail Unknown', 'admin')
   const badgeId = crypto.randomUUID()
 
   await page.goto(badgeUrl(badgeId))
@@ -148,7 +148,7 @@ test('shows Badge not found for a soft-deleted badge', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Badge Detail Deleted')
+  await signUp(context, 'Badge Detail Deleted', 'admin')
   const badge = await createBadge(context, 'Deleted Badge')
   await deleteBadge(context, badge.id)
 
@@ -159,8 +159,8 @@ test('shows Badge not found for a soft-deleted badge', async ({
 
 test('shows a badge of another user', async ({ browser, page }) => {
   const otherContext = await browser.newContext()
-  await signUp(page.context(), 'Badge Detail Viewer')
-  await signUp(otherContext, 'Badge Detail Shared')
+  await signUp(page.context(), 'Badge Detail Viewer', 'admin')
+  await signUp(otherContext, 'Badge Detail Shared', 'admin')
   const shared = await createBadge(otherContext, 'Shared Badge')
   await otherContext.close()
 

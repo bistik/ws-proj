@@ -4,12 +4,12 @@ import type { BrowserContext } from '@playwright/test'
 import { ADMIN_URL, API_URL } from './urls'
 
 // Signs up through the API and gives the user the requested role.
-// The context stores the session cookie. Returns the email so a test
-// can assert on the user identity.
+// The default teacher owns its rows and can author content. The context
+// stores the session cookie. Returns the email for identity checks.
 export async function signUp(
   context: BrowserContext,
   name: string,
-  role: 'user' | 'teacher' | 'admin' = 'admin',
+  role: 'user' | 'teacher' | 'admin' = 'teacher',
 ) {
   // Unique per run. Keeps the test independent of stored users.
   const email = `e2e-${crypto.randomUUID()}@example.com`
