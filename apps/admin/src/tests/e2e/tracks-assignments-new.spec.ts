@@ -54,7 +54,7 @@ async function createAssignment(
     `${API_URL}/api/v1/tracks/${trackId}/assignments`,
     {
       headers: { Origin: ADMIN_URL },
-      data: { userId, isActive: true },
+      data: { userId },
     },
   )
   expect(res.status()).toBe(201)

@@ -8,7 +8,6 @@ import type { TrackAssignmentWithUser } from './list-track-assignments'
 type CreateTrackAssignmentInput = {
   trackId: string
   userId: string
-  isActive: boolean
 }
 
 // Server only. Forwards the cookie header to the API and assigns a user
@@ -27,10 +26,7 @@ export const createTrackAssignment = createServerFn({ method: 'POST' })
             'content-type': 'application/json',
             ...(cookie ? { cookie } : {}),
           },
-          body: JSON.stringify({
-            userId: data.userId,
-            isActive: data.isActive,
-          }),
+          body: JSON.stringify({ userId: data.userId }),
         },
       )
     } catch (error) {

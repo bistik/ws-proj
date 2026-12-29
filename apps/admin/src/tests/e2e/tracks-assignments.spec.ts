@@ -49,17 +49,32 @@ async function createAssignment(
   context: BrowserContext,
   trackId: string,
   userId: string,
-  isActive = true,
 ) {
   const res = await context.request.post(
     `${API_URL}/api/v1/tracks/${trackId}/assignments`,
     {
       headers: { Origin: ADMIN_URL },
-      data: { userId, isActive },
+      data: { userId },
     },
   )
   expect(res.status()).toBe(201)
   return (await res.json()) as { id: string; createdAt: string }
+}
+
+// Sets the current-track flag of one assignment through the API.
+async function setAssignmentActive(
+  context: BrowserContext,
+  assignmentId: string,
+  isActive: boolean,
+) {
+  const res = await context.request.patch(
+    `${API_URL}/api/v1/tracks/assignments/${assignmentId}`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: { isActive },
+    },
+  )
+  expect(res.status()).toBe(200)
 }
 
 // Soft deletes one track assignment through the API.
@@ -200,17 +215,13 @@ test('lists assignment rows with User, Active, and Created columns', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Assignments List Owner')
+  await signUp(context, 'Assignments List Owner', 'admin')
   const track = await createTrack(context, 'Assignments List Track')
   const activeUser = await createUser(browser, 'Assigned Active User')
   const inactiveUser = await createUser(browser, 'Assigned Inactive User')
-  const active = await createAssignment(context, track.id, activeUser.id, true)
-  const inactive = await createAssignment(
-    context,
-    track.id,
-    inactiveUser.id,
-    false,
-  )
+  const active = await createAssignment(context, track.id, activeUser.id)
+  const inactive = await createAssignment(context, track.id, inactiveUser.id)
+  await setAssignmentActive(context, inactive.id, false)
 
   await page.goto(assignmentsUrl(track.id))
 
@@ -249,8 +260,8 @@ test('shows only the assignment rows of the selected track', async ({
   const secondTrack = await createTrack(context, 'Scoped Track Two')
   const firstUser = await createUser(browser, 'Scoped User One')
   const secondUser = await createUser(browser, 'Scoped User Two')
-  await createAssignment(context, firstTrack.id, firstUser.id, true)
-  await createAssignment(context, secondTrack.id, secondUser.id, false)
+  await createAssignment(context, firstTrack.id, firstUser.id)
+  await createAssignment(context, secondTrack.id, secondUser.id)
 
   await page.goto(assignmentsUrl(firstTrack.id))
 
@@ -268,7 +279,7 @@ test('hides soft-deleted assignment rows', async ({
   await signUp(context, 'Assignments Deleted Row Owner')
   const track = await createTrack(context, 'Deleted Assignment Track')
   const user = await createUser(browser, 'Deleted Assignment User')
-  const assignment = await createAssignment(context, track.id, user.id, true)
+  const assignment = await createAssignment(context, track.id, user.id)
   await deleteAssignment(context, track.id, assignment.id)
 
   await page.goto(assignmentsUrl(track.id))
