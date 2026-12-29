@@ -7,6 +7,6 @@
     ".": "./src/index.ts"
   },
   "peerDependencies": {
-    "better-auth": "^1.7.29"
+    "better-auth": "catalog:"
   }
 }

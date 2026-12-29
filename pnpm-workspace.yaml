@@ -2,6 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
 
+catalog:
+  "@better-auth/expo": "^1.7.32"
+  better-auth: "^1.7.32"
+  zod: "^4.6.7"
+
 # Packages allowed to run install scripts (set by "pnpm approve-builds").
 # pnpm reads this setting only from the workspace root.
 allowBuilds:
