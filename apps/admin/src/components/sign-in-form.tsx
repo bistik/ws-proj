@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { authClient, isAllowedRole } from '@/lib/auth'
 
 export function SignInForm() {
-  const { redirect } = useSearch({ from: '/login' })
+  const { redirect, callback } = useSearch({ from: '/login' })
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   // Starts disabled so a click before hydration cannot submit the
@@ -40,9 +40,12 @@ export function SignInForm() {
     )
   }
 
-  // Checks the session after a sign-in or an OAuth callback.
+  // Checks the session only when the page opens from an OAuth callback.
   useEffect(() => {
     setPending(false)
+    if (!callback) {
+      return
+    }
     let cancelled = false
     async function checkSession() {
       const { data } = await authClient.getSession()
@@ -94,9 +97,11 @@ export function SignInForm() {
     setSubmitting('google')
     setError(null)
     try {
-      const callbackURL = redirect
-        ? `/login?redirect=${encodeURIComponent(redirect)}`
-        : '/login'
+      const params = new URLSearchParams({ callback: 'true' })
+      if (redirect) {
+        params.set('redirect', redirect)
+      }
+      const callbackURL = `/login?${params.toString()}`
       const { error: authError } = await authClient.signIn.social({
         provider: 'google',
         callbackURL,

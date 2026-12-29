@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_authenticated')({
     if (!isAllowedRole(session.user.role)) {
       throw redirect({ to: '/login', search: { redirect: undefined } })
     }
-    const path = location.pathname
+    const path = location.pathname.toLowerCase()
     if (
       (path === '/badges' || path.startsWith('/badges/')) &&
       !isAdminRole(session.user.role)
