@@ -186,8 +186,9 @@ export const track = sqliteTable(
   ],
 );
 
-// One assignment of a track to a learner. One row is active while
-// deleted_at is null. Only one assignment of a learner is active.
+// One assignment of a track to a learner. Every row with deleted_at
+// null is an available track. is_active marks the current track. Only
+// one assignment of a learner is current.
 export const trackAssignment = sqliteTable(
   "track_assignment",
   {
@@ -220,7 +221,7 @@ export const trackAssignment = sqliteTable(
     uniqueIndex("track_assignment_user_id_track_id_active_unique")
       .on(table.userId, table.trackId)
       .where(sql`${table.deletedAt} is null`),
-    // At most one active assignment per learner.
+    // At most one current assignment per learner.
     uniqueIndex("track_assignment_user_id_is_active_unique")
       .on(table.userId)
       .where(sql`${table.isActive} = 1 and ${table.deletedAt} is null`),

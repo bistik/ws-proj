@@ -98,8 +98,9 @@ export type TrackOutline = {
   units: TrackOutlineUnit[];
 };
 
-// Load the newest non-deleted assignment of one user, whatever its active
-// flag, with ordered units and worksheets ordered by position.
+// Load the current non-deleted assignment of one user, or the newest
+// non-deleted assignment when no row is current. Include ordered units
+// and worksheets ordered by position.
 export async function findLatestTrackOutline(
   db: Db,
   userId: string,
@@ -117,7 +118,11 @@ export async function findLatestTrackOutline(
         isNull(trackAssignment.deletedAt),
       ),
     )
-    .orderBy(desc(trackAssignment.createdAt), sql`track_assignment.rowid desc`)
+    .orderBy(
+      desc(trackAssignment.isActive),
+      desc(trackAssignment.createdAt),
+      sql`track_assignment.rowid desc`,
+    )
     .limit(1);
   if (!row) {
     return undefined;

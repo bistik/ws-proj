@@ -6,38 +6,23 @@
 
 import { z } from "@hono/zod-openapi";
 
-// Body of the assignment create endpoint. isActive defaults to true.
+// Body of the assignment create endpoint. A new assignment is always
+// current for the learner.
 export const CreateTrackAssignmentInputSchema = z
   .object({
     trackId: z
       .string()
       .openapi({ example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b" }),
-    isActive: z
-      .boolean()
-      .optional()
-      .default(true)
-      .openapi({
-        example: true,
-        description: "Make this the active assignment of the learner.",
-      }),
   })
   .openapi("CreateTrackAssignmentInput");
 
-// Body of the track owner assignment create endpoint. isActive defaults
-// to true.
+// Body of the track owner assignment create endpoint. A new assignment
+// is always current for the target user.
 export const AssignTrackUserInputSchema = z
   .object({
     userId: z
       .string()
       .openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
-    isActive: z
-      .boolean()
-      .optional()
-      .default(true)
-      .openapi({
-        example: true,
-        description: "Make this the active assignment of the target user.",
-      }),
   })
   .openapi("AssignTrackUserInput");
 
@@ -47,8 +32,9 @@ export const UpdateTrackAssignmentInputSchema = z
     isActive: z.boolean().openapi({
       example: true,
       description:
-        "True makes this the only active assignment of the learner. " +
-        "The API unsets the previous active assignment in the same write.",
+        "The current-track flag of the assignment. True selects this " +
+        "row as current and clears the previous current row in the " +
+        "same write. False clears the current flag.",
     }),
   })
   .openapi("UpdateTrackAssignmentInput");
@@ -80,7 +66,7 @@ export const TrackAssignmentListQuerySchema = z.object({
     .optional()
     .openapi({
       example: "true",
-      description: "Filter by the active flag of the assignment.",
+      description: "Filter by the current-track flag of the assignment.",
     }),
 });
 
@@ -124,7 +110,8 @@ export const TrackAssignmentSchema = z
     trackId: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
     isActive: z.boolean().openapi({
       example: true,
-      description: "True while this is the active assignment of the learner.",
+      description:
+        "The current-track flag. True while this is the current assignment of the learner.",
     }),
     trackTitle: z.string().openapi({ example: "Math" }),
     createdAt: z.string().openapi({ format: "date-time" }),

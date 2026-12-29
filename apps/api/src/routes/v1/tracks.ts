@@ -630,8 +630,8 @@ const assignUserRoute = createRoute({
   description:
     "Requires the teacher or admin role on an owned track. " +
     "The track must be active and owned by the caller. The target " +
-    "user must exist. An active assignment becomes the only active " +
-    "assignment of the target user.",
+    "user must exist. The new assignment becomes the current track of " +
+    "the target user and clears the previous current flag.",
   security,
   request: {
     params: IdParamsSchema,
@@ -669,7 +669,7 @@ const assignUserRoute = createRoute({
 tracks.openapi(assignUserRoute, async (c) => {
   assertPermission(c, { track: ["update"] });
   const { id } = c.req.valid("param");
-  const { userId, isActive } = c.req.valid("json");
+  const { userId } = c.req.valid("json");
   const db = c.get("db");
   const track = await findActiveTrack(db, id, ownerScope(c));
   if (!track) {
@@ -688,7 +688,6 @@ tracks.openapi(assignUserRoute, async (c) => {
       id: crypto.randomUUID(),
       userId,
       trackId: id,
-      isActive,
     });
     return c.json(
       toTrackAssignmentWithUserJson({

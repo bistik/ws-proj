@@ -126,8 +126,9 @@ const createAssignmentRoute = createRoute({
   tags: ["tracks"],
   summary: "Assign a track to the authenticated user",
   description:
-    "The track must be active and belong to the same user. An active " +
-    "assignment becomes the only active assignment of the user.",
+    "The track must be active and belong to the same user. The new " +
+    "assignment becomes the current track of the user and clears the " +
+    "previous current flag.",
   security,
   request: {
     body: {
@@ -164,7 +165,7 @@ const createAssignmentRoute = createRoute({
 });
 
 assignments.openapi(createAssignmentRoute, async (c) => {
-  const { trackId, isActive } = c.req.valid("json");
+  const { trackId } = c.req.valid("json");
   const db = c.get("db");
   const userId = c.get("userId");
   const track = await findActiveTrack(db, trackId, ownerScope(c));
@@ -181,7 +182,6 @@ assignments.openapi(createAssignmentRoute, async (c) => {
       id: crypto.randomUUID(),
       userId,
       trackId,
-      isActive,
     });
   } catch (error) {
     if (isDuplicateAssignment(error)) {
@@ -201,8 +201,9 @@ const latestRoute = createRoute({
   tags: ["tracks"],
   summary: "Return the latest track assignment outline",
   description:
-    "The newest non-deleted assignment of the authenticated user, " +
-    "whatever its active flag, with ordered units and newest worksheets.",
+    "The current non-deleted assignment of the authenticated user, or " +
+    "the newest one when no row is current. Includes ordered units and " +
+    "newest worksheets.",
   security,
   responses: {
     200: {
@@ -271,8 +272,9 @@ const patchRoute = createRoute({
   tags: ["tracks"],
   summary: "Update one track assignment",
   description:
-    "Setting isActive to true makes this the only active assignment " +
-    "of the user and unsets the previous active assignment.",
+    "Setting isActive to true selects this row as the current track " +
+    "of the user and clears the previous current row. False clears the " +
+    "current flag.",
   security,
   request: {
     params: IdParamsSchema,
@@ -309,8 +311,8 @@ assignments.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { isActive } = c.req.valid("json");
   const db = c.get("db");
-  // Load the row first. The unset of the previous active assignment
-  // must not run when the target row does not exist.
+  // Load the row first. The unset of the previous current row must not
+  // run when the target row does not exist.
   const current = await findActiveAssignment(db, id, ownerScope(c));
   if (!current) {
     throw notFound();

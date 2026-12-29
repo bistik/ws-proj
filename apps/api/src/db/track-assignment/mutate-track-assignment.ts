@@ -13,20 +13,18 @@ type InsertTrackAssignmentInput = {
   id: string;
   userId: string;
   trackId: string;
-  isActive: boolean;
 };
 
-// Insert one assignment. An active assignment unsets the previous
-// active assignment of the user in the same D1 batch.
+// Insert one assignment as the current track. Clear the previous
+// current assignment of the user in the same D1 batch.
 export async function insertTrackAssignment(
   db: Db,
   input: InsertTrackAssignmentInput,
 ): Promise<TrackAssignmentRow> {
-  const insert = db.insert(trackAssignment).values(input).returning();
-  if (!input.isActive) {
-    const [row] = await insert;
-    return row;
-  }
+  const insert = db
+    .insert(trackAssignment)
+    .values({ ...input, isActive: true })
+    .returning();
 
   const unset = db
     .update(trackAssignment)
@@ -54,8 +52,9 @@ type UpdateTrackAssignmentInput = {
   isActive: boolean;
 };
 
-// Update one active assignment of one owner. Setting isActive to true
-// unsets the previous active assignment in the same D1 batch.
+// Update one non-deleted assignment of one owner. Setting isActive to
+// true selects it as current and clears the previous current row in the
+// same D1 batch.
 export async function updateTrackAssignment(
   db: Db,
   input: UpdateTrackAssignmentInput,
@@ -132,7 +131,7 @@ type SoftDeleteTrackAssignmentInput = {
   userId: string;
 };
 
-// Soft delete one active assignment of one owner.
+// Soft delete one non-deleted assignment of one owner.
 export async function softDeleteTrackAssignment(
   db: Db,
   input: SoftDeleteTrackAssignmentInput,
