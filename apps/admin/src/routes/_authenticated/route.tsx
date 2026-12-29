@@ -18,8 +18,11 @@ export const Route = createFileRoute('/_authenticated')({
       throw redirect({ to: '/login', search: { redirect: undefined } })
     }
     const path = location.pathname.toLowerCase()
+    const adminOnly = ['/badges', '/llm-calls']
     if (
-      (path === '/badges' || path.startsWith('/badges/')) &&
+      adminOnly.some(
+        (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+      ) &&
       !isAdminRole(session.user.role)
     ) {
       throw redirect({ to: '/dashboard' })

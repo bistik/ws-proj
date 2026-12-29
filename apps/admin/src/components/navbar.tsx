@@ -45,12 +45,20 @@ export function Navbar({ user }: { user: User }) {
           Submissions
         </Link>
         {isAdminRole(user.role) ? (
-          <Link
-            to="/badges"
-            className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            Badges
-          </Link>
+          <>
+            <Link
+              to="/llm-calls"
+              className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              LLM Calls
+            </Link>
+            <Link
+              to="/badges"
+              className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              Badges
+            </Link>
+          </>
         ) : null}
       </nav>
       <DropdownMenu modal={false}>
