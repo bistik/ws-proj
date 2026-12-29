@@ -125,16 +125,14 @@ test('keeps a signed-in pure user on the login page', async ({
   await page.goto('/login')
 
   await expect(page).toHaveURL(/\/login$/)
-  await expect(
-    page.getByRole('button', { name: /^sign in$/i }),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible()
   await expect(page.getByText(/not allowed|access denied/i)).toHaveCount(0)
   const res = await context.request.get(`${API_URL}/api/auth/get-session`)
   expect(res.status()).toBe(200)
   expect(await res.json()).not.toBeNull()
 })
 
-test('shows a teacher the allowed nav links without Badges', async ({
+test('shows a teacher the allowed nav links without admin links', async ({
   context,
   page,
 }) => {
@@ -144,12 +142,13 @@ test('shows a teacher the allowed nav links without Badges', async ({
 
   const navbar = page.getByRole('banner')
   for (const name of ['Tracks', 'Units', 'Worksheets', 'Submissions']) {
-    await expect(
-      navbar.getByRole('link', { name, exact: true }),
-    ).toBeVisible()
+    await expect(navbar.getByRole('link', { name, exact: true })).toBeVisible()
   }
   await expect(
     navbar.getByRole('link', { name: 'Badges', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    navbar.getByRole('link', { name: 'LLM Calls', exact: true }),
   ).toHaveCount(0)
 })
 
@@ -180,6 +179,25 @@ test('denies a teacher on an uppercase badges path', async ({
   await expectLeftPathOrForbidden(page, '/BADGES')
 })
 
+test('denies a teacher on the LLM calls page', async ({ context, page }) => {
+  await signUp(context, 'Teacher Llm Calls', 'teacher')
+
+  await page.goto('/llm-calls')
+
+  await expectLeftPathOrForbidden(page, '/llm-calls')
+})
+
+test('denies a teacher on an uppercase LLM calls path', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Teacher Llm Calls Case', 'teacher')
+
+  await page.goto('/LLM-CALLS')
+
+  await expectLeftPathOrForbidden(page, '/LLM-CALLS')
+})
+
 test('shows an admin all nav links and pages', async ({ context, page }) => {
   await signUp(context, 'Admin Nav', 'admin')
 
@@ -191,11 +209,10 @@ test('shows an admin all nav links and pages', async ({ context, page }) => {
     'Units',
     'Worksheets',
     'Submissions',
+    'LLM Calls',
     'Badges',
   ]) {
-    await expect(
-      navbar.getByRole('link', { name, exact: true }),
-    ).toBeVisible()
+    await expect(navbar.getByRole('link', { name, exact: true })).toBeVisible()
   }
 
   const pages = [
@@ -203,6 +220,7 @@ test('shows an admin all nav links and pages', async ({ context, page }) => {
     ['/units', 'Units'],
     ['/worksheets', 'Worksheets'],
     ['/submissions', 'Submissions'],
+    ['/llm-calls', 'LLM Calls'],
     ['/badges', 'Badges'],
   ] as const
   for (const [path, heading] of pages) {
