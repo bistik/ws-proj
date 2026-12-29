@@ -93,7 +93,7 @@ function TrackAssignments() {
         <thead>
           <tr>
             <th className="border-b px-4 py-2">User</th>
-            <th className="border-b px-4 py-2">Active</th>
+            <th className="border-b px-4 py-2">Current</th>
             <th className="border-b px-4 py-2">Created</th>
           </tr>
         </thead>
@@ -120,7 +120,7 @@ function TrackAssignments() {
                   )}
                 </td>
                 <td className="px-4 py-2">
-                  {assignment.isActive ? 'Yes' : 'No'}
+                  {assignment.isActive ? 'Current' : 'Not current'}
                 </td>
                 <td className="px-4 py-2">
                   {isoDatePrefix(assignment.createdAt)}

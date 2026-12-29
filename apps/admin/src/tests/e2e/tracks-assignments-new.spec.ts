@@ -106,10 +106,10 @@ async function selectUser(page: Page, user: UserOption) {
   await select.selectOption(user.id)
 }
 
-// Watches the POST requests the browser makes, with an optional delay
-// per request. The devtools pipe /__tsd is not traffic.
+// Watches POST requests with an optional delay and records each body.
+// The devtools pipe /__tsd is not traffic.
 async function trackPosts(page: Page, delayMs = 0) {
-  let count = 0
+  const bodies: string[] = []
   await page.route('**/*', async (route) => {
     const request = route.request()
     const isTraffic =
@@ -118,7 +118,7 @@ async function trackPosts(page: Page, delayMs = 0) {
       await route.continue()
       return
     }
-    count += 1
+    bodies.push(request.postData() ?? '')
     if (delayMs > 0) {
       await page.waitForTimeout(delayMs)
     }
@@ -126,8 +126,9 @@ async function trackPosts(page: Page, delayMs = 0) {
   })
   return {
     get count() {
-      return count
+      return bodies.length
     },
+    bodies,
   }
 }
 
@@ -227,7 +228,7 @@ test('rejects an empty user without sending a request', async ({
   expect(posts.count).toBe(0)
 })
 
-test('creates an assignment, shows a toast, and returns to the assignments table', async ({
+test('creates an assignment without an active flag and shows it as current', async ({
   browser,
   context,
   page,
@@ -235,9 +236,11 @@ test('creates an assignment, shows a toast, and returns to the assignments table
   await signUp(context, '000 Assignment Create Owner', 'admin')
   const track = await createTrack(context, 'Create Assignment Track')
   const user = await createUser(browser, '000 Assignment Create User')
+  const posts = await trackPosts(page)
 
   await page.goto(newAssignmentUrl(track.id))
   await waitForHydration(page)
+  await expect(page.getByLabel(/active|current/i)).toHaveCount(0)
   await selectUser(page, user)
   await submitButton(page).click()
 
@@ -250,8 +253,10 @@ test('creates an assignment, shows a toast, and returns to the assignments table
   await expect(row).toContainText(user.name)
   await expect(row).toContainText(user.email)
   await expect(
-    row.getByRole('cell', { name: 'Yes', exact: true }),
+    row.getByRole('cell', { name: 'Current', exact: true }),
   ).toBeVisible()
+  expect(posts.count).toBe(1)
+  expect(posts.bodies[0]).not.toContain('isActive')
 })
 
 test('shows the duplicate error toast and stays on the form', async ({
