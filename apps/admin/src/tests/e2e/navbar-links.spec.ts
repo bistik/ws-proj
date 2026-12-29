@@ -66,17 +66,11 @@ test('shows the Units link before the Worksheets link in the navbar', async ({
   expect(names.indexOf('Units')).toBeLessThan(names.indexOf('Worksheets'))
 })
 
-test('navigates to /units from the navbar link', async ({
-  context,
-  page,
-}) => {
+test('navigates to /units from the navbar link', async ({ context, page }) => {
   await signUp(context, 'Units Nav User')
 
   await page.goto('/dashboard')
-  await page
-    .getByRole('banner')
-    .getByRole('link', { name: 'Units' })
-    .click()
+  await page.getByRole('banner').getByRole('link', { name: 'Units' }).click()
 
   await expect(page).toHaveURL(/\/units$/)
   await expect(page.getByRole('heading', { name: /units/i })).toBeVisible()
@@ -98,4 +92,32 @@ test('redirects /submissions to /login without a session', async ({ page }) => {
   await page.goto('/submissions')
 
   await expect(page).toHaveURL(/\/login\?redirect=%2Fsubmissions$/)
+})
+
+test('shows the LLM Calls link in the navbar for an admin', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'LLM Links User', 'admin')
+
+  await page.goto('/dashboard')
+
+  await expect(
+    page.getByRole('banner').getByRole('link', { name: 'LLM Calls' }),
+  ).toBeVisible()
+})
+
+test('navigates to /llm-calls from the navbar link', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'LLM Nav User', 'admin')
+
+  await page.goto('/dashboard')
+  const link = page.getByRole('banner').getByRole('link', { name: 'LLM Calls' })
+  await expect(link).toBeVisible()
+  await link.click()
+
+  await expect(page).toHaveURL(/\/llm-calls$/)
+  await expect(page.getByRole('heading', { name: /^llm calls/i })).toBeVisible()
 })
