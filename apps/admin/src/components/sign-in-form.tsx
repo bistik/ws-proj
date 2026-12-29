@@ -13,10 +13,10 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { authClient } from '@/lib/auth'
+import { authClient, isAllowedRole } from '@/lib/auth'
 
 export function SignInForm() {
-  const { redirect } = useSearch({ from: '/login' })
+  const { redirect, callback } = useSearch({ from: '/login' })
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   // Starts disabled so a click before hydration cannot submit the
@@ -25,12 +25,45 @@ export function SignInForm() {
   // Which sign-in request is in flight. Drives the button spinners.
   const [submitting, setSubmitting] = useState<'email' | 'google' | null>(null)
 
-  useEffect(() => {
-    setPending(false)
-  }, [])
-
   const target = redirect ?? '/dashboard'
   const busy = pending || submitting !== null
+
+  // Signs out a signed-in user whose role cannot open the admin app.
+  async function denyAccess() {
+    try {
+      await authClient.signOut()
+    } catch (signOutError) {
+      console.error('sign-out failed: the request threw', signOutError)
+    }
+    setError(
+      'Your account role is not allowed to access the admin panel. Ask an administrator for access.',
+    )
+  }
+
+  // Checks the session only when the page opens from an OAuth callback.
+  useEffect(() => {
+    setPending(false)
+    if (!callback) {
+      return
+    }
+    let cancelled = false
+    async function checkSession() {
+      const { data } = await authClient.getSession()
+      if (cancelled || !data) {
+        return
+      }
+      if (isAllowedRole(data.user.role)) {
+        navigate({ to: target })
+        return
+      }
+      await denyAccess()
+    }
+    void checkSession()
+    return () => {
+      cancelled = true
+    }
+    // Runs once on mount. The target comes from the URL at that time.
+  }, [])
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -49,6 +82,11 @@ export function SignInForm() {
         setError(authError.message ?? 'Sign-in failed. Try again.')
         return
       }
+      const { data } = await authClient.getSession()
+      if (!isAllowedRole(data?.user.role)) {
+        await denyAccess()
+        return
+      }
       navigate({ to: target })
     } finally {
       setSubmitting(null)
@@ -59,9 +97,14 @@ export function SignInForm() {
     setSubmitting('google')
     setError(null)
     try {
+      const params = new URLSearchParams({ callback: 'true' })
+      if (redirect) {
+        params.set('redirect', redirect)
+      }
+      const callbackURL = `/login?${params.toString()}`
       const { error: authError } = await authClient.signIn.social({
         provider: 'google',
-        callbackURL: target,
+        callbackURL,
       })
       if (authError) {
         setError(authError.message ?? 'Google sign-in failed. Try again.')

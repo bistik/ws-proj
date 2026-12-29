@@ -5,8 +5,8 @@ import { ADMIN_URL, API_URL } from '../urls'
 
 const PASSWORD = 'password123'
 
-// Creates a user through the API. The isolated request fixture keeps
-// the session cookie away from the browser context.
+// Creates an admin user through the API. The isolated request
+// fixture keeps the session cookie away from the browser context.
 async function createUser(request: APIRequestContext, name: string) {
   // Unique per run. Keeps the test independent of stored users.
   const email = `e2e-${crypto.randomUUID()}@example.com`
@@ -15,6 +15,12 @@ async function createUser(request: APIRequestContext, name: string) {
     data: { name, email, password: PASSWORD },
   })
   expect(res.status()).toBe(200)
+  const body = (await res.json()) as { user: { id: string } }
+  const roleRes = await request.post(`${API_URL}/api/dev/set-user-role`, {
+    headers: { Origin: ADMIN_URL },
+    data: { userId: body.user.id, role: 'admin' },
+  })
+  expect(roleRes.status()).toBe(204)
   return email
 }
 

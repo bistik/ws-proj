@@ -19,11 +19,19 @@ function safeRedirect(value: unknown) {
   return value
 }
 
+// Marks a return from the Google OAuth callback.
+function isCallback(value: unknown) {
+  return value === true || value === 1 || value === '1' || value === 'true'
+}
+
 export const Route = createFileRoute('/login')({
   head: () => ({ meta: [pageTitle('Login')] }),
   // Always write the key so an unsafe value cannot stay in the raw search.
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { redirect?: string; callback?: boolean } => ({
     redirect: safeRedirect(search.redirect),
+    callback: isCallback(search.callback) ? true : undefined,
   }),
   component: Login,
 })
