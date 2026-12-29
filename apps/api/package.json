@@ -12,10 +12,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@better-auth/expo": "^1.7.30",
+    "@better-auth/expo": "catalog:",
     "@hono/zod-openapi": "^1.6.3",
     "@ws-proj/auth-permissions": "workspace:*",
-    "better-auth": "^1.7.28",
+    "better-auth": "catalog:",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
     "openai": "^7.82.1",

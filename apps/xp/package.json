@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@better-auth/expo": "^1.7.30",
+    "@better-auth/expo": "catalog:",
     "@expo/ui": "~58.2.0",
     "@tanstack/react-query": "^5.108.8",
-    "better-auth": "^1.7.30",
+    "better-auth": "catalog:",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
