@@ -42,7 +42,7 @@ function NewTrackAssignment() {
     onSubmit: async ({ value }) => {
       try {
         const assignment = await createTrackAssignment({
-          data: { trackId, userId: value.userId, isActive: true },
+          data: { trackId, userId: value.userId },
         })
         if (!assignment) {
           toast.error(

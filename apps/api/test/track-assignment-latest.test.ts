@@ -138,19 +138,32 @@ async function createWorksheet(token: string, title: string, unitId: string) {
 }
 
 // Create one assignment. Return the response body.
-async function createAssignment(
-  token: string,
-  trackId: string,
-  isActive?: boolean,
-) {
-  const body = isActive === undefined ? { trackId } : { trackId, isActive };
+async function createAssignment(token: string, trackId: string) {
   const res = await app.request(
-    authRequest("/api/v1/tracks/assignments", "POST", token, body),
+    authRequest("/api/v1/tracks/assignments", "POST", token, { trackId }),
     undefined,
     env,
   );
   expect(res.status, "POST /api/v1/tracks/assignments must create").toBe(201);
   return res.json<Assignment>();
+}
+
+// Set or clear the current flag of one assignment.
+async function setAssignmentCurrent(
+  token: string,
+  id: string,
+  isActive: boolean,
+) {
+  const res = await app.request(
+    authRequest(`/api/v1/tracks/assignments/${id}`, "PATCH", token, {
+      isActive,
+    }),
+    undefined,
+    env,
+  );
+  expect(res.status, "PATCH /api/v1/tracks/assignments/:id must update").toBe(
+    200,
+  );
 }
 
 // Soft delete one assignment.
@@ -240,15 +253,10 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     await setWorksheetCreatedAt(firstSheet.id, 100);
     await setWorksheetCreatedAt(secondSheet.id, 200);
 
-    const emptyAssignment = await createAssignment(
-      user.token,
-      emptyTrack.id,
-      false,
-    );
+    const emptyAssignment = await createAssignment(user.token, emptyTrack.id);
     const outlineAssignment = await createAssignment(
       user.token,
       outlineTrack.id,
-      false,
     );
     await setAssignmentCreatedAt(emptyAssignment.id, 100);
     await setAssignmentCreatedAt(outlineAssignment.id, 200);
@@ -278,14 +286,15 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     expect(emptyBody.units).toEqual([]);
   });
 
-  test("uses created_at then rowid to choose the newest assignment", async () => {
+  test("falls back to the newest assignment when no row is current", async () => {
     const user = await signUp();
     const trackFirst = await createTrack(user.token, "First");
     const trackSecond = await createTrack(user.token, "Second");
     const trackOld = await createTrack(user.token, "Old");
-    const first = await createAssignment(user.token, trackFirst.id, false);
-    const second = await createAssignment(user.token, trackSecond.id, false);
-    const old = await createAssignment(user.token, trackOld.id, false);
+    const first = await createAssignment(user.token, trackFirst.id);
+    const second = await createAssignment(user.token, trackSecond.id);
+    const old = await createAssignment(user.token, trackOld.id);
+    await setAssignmentCurrent(user.token, old.id, false);
 
     await setAssignmentCreatedAt(first.id, 200);
     await setAssignmentCreatedAt(second.id, 200);
@@ -297,24 +306,21 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     expect(body.trackId).toBe(trackSecond.id);
   });
 
-  test("returns an inactive latest assignment", async () => {
+  test("returns the selected current track instead of the newest assignment", async () => {
     const user = await signUp();
-    const activeTrack = await createTrack(user.token, "Active");
-    const inactiveTrack = await createTrack(user.token, "Inactive");
-    const active = await createAssignment(user.token, activeTrack.id, true);
-    const inactive = await createAssignment(
-      user.token,
-      inactiveTrack.id,
-      false,
-    );
-    await setAssignmentCreatedAt(active.id, 100);
-    await setAssignmentCreatedAt(inactive.id, 200);
+    const currentTrack = await createTrack(user.token, "Current");
+    const newerTrack = await createTrack(user.token, "Newer");
+    const current = await createAssignment(user.token, currentTrack.id);
+    const newer = await createAssignment(user.token, newerTrack.id);
+    await setAssignmentCurrent(user.token, current.id, true);
+    await setAssignmentCreatedAt(current.id, 100);
+    await setAssignmentCreatedAt(newer.id, 200);
 
     const res = await getLatest(user.token);
     expect(res.status).toBe(200);
     const body = await res.json<TrackOutline>();
-    expect(body.trackId).toBe(inactiveTrack.id);
-    expect(body.trackTitle).toBe("Inactive");
+    expect(body.trackId).toBe(currentTrack.id);
+    expect(body.trackTitle).toBe("Current");
   });
 
   test("excludes soft-deleted assignments, tracks, units, and worksheets", async () => {
@@ -326,20 +332,14 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     );
     const deletedTrack = await createTrack(user.token, "Deleted track");
 
-    const keepAssignment = await createAssignment(
-      user.token,
-      keepTrack.id,
-      false,
-    );
+    const keepAssignment = await createAssignment(user.token, keepTrack.id);
     const deletedAssignment = await createAssignment(
       user.token,
       deletedAssignmentTrack.id,
-      false,
     );
     const deletedTrackAssignment = await createAssignment(
       user.token,
       deletedTrack.id,
-      false,
     );
     await setAssignmentCreatedAt(keepAssignment.id, 100);
     await setAssignmentCreatedAt(deletedAssignment.id, 200);
@@ -401,16 +401,8 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     const bob = await signUp();
     const aliceTrack = await createTrack(alice.token, "Alice track");
     const bobTrack = await createTrack(bob.token, "Bob track");
-    const aliceAssignment = await createAssignment(
-      alice.token,
-      aliceTrack.id,
-      false,
-    );
-    const bobAssignment = await createAssignment(
-      bob.token,
-      bobTrack.id,
-      false,
-    );
+    const aliceAssignment = await createAssignment(alice.token, aliceTrack.id);
+    const bobAssignment = await createAssignment(bob.token, bobTrack.id);
     await setAssignmentCreatedAt(aliceAssignment.id, 100);
     await setAssignmentCreatedAt(bobAssignment.id, 200);
 
@@ -527,7 +519,11 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
         string,
         Record<
           string,
-          { tags?: string[]; security?: Array<Record<string, string[]>> }
+          {
+            tags?: string[];
+            description?: string;
+            security?: Array<Record<string, string[]>>;
+          }
         >
       >;
       components: { schemas: Record<string, unknown> };
@@ -537,6 +533,7 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     expect(latest).toBeDefined();
     expect(Object.keys(latest)).toEqual(["get"]);
     expect(latest.get.tags).toEqual(["tracks"]);
+    expect(latest.get.description?.toLowerCase()).toContain("current");
     expect(latest.get.security).toEqual(
       expect.arrayContaining([{ bearerAuth: [] }, { cookieAuth: [] }]),
     );

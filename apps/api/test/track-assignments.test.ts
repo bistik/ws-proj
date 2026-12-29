@@ -115,10 +115,9 @@ async function createTrack(token: string, title: string) {
 }
 
 // Create one assignment for the given user. Return the response body.
-async function createAssignment(token: string, trackId: string, isActive?: boolean) {
-  const body = isActive === undefined ? { trackId } : { trackId, isActive };
+async function createAssignment(token: string, trackId: string) {
   const res = await app.request(
-    authRequest("/api/v1/tracks/assignments", "POST", token, body),
+    authRequest("/api/v1/tracks/assignments", "POST", token, { trackId }),
     undefined,
     env,
   );
@@ -126,6 +125,19 @@ async function createAssignment(token: string, trackId: string, isActive?: boole
     res.status,
     "POST /api/v1/tracks/assignments must create the assignment",
   ).toBe(201);
+  return res.json<TrackAssignment>();
+}
+
+// Select one assignment as the current track of the given user.
+async function selectAssignment(token: string, id: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/tracks/assignments/${id}`, "PATCH", token, {
+      isActive: true,
+    }),
+    undefined,
+    env,
+  );
+  expect(res.status, "PATCH select must update the assignment").toBe(200);
   return res.json<TrackAssignment>();
 }
 
@@ -148,7 +160,7 @@ describe("track assignments", () => {
     }
   });
 
-  test("creates an active assignment with trackTitle when isActive is omitted", async () => {
+  test("creates a current assignment with trackTitle", async () => {
     const user = await signUp();
     const track = await createTrack(user.token, "Math");
 
@@ -172,7 +184,7 @@ describe("track assignments", () => {
     expect(body).not.toHaveProperty("deletedAt");
   });
 
-  test("unsets the previous active assignment on a second active create", async () => {
+  test("clears the previous current flag on a second create", async () => {
     const user = await signUp();
     const firstTrack = await createTrack(user.token, "First");
     const secondTrack = await createTrack(user.token, "Second");
@@ -203,24 +215,35 @@ describe("track assignments", () => {
     ]);
   });
 
-  test("keeps the current active assignment on a create with isActive false", async () => {
+  test("makes a new assignment current even when another track was current", async () => {
     const user = await signUp();
-    const activeTrack = await createTrack(user.token, "Active");
-    const otherTrack = await createTrack(user.token, "Other");
-    const active = await createAssignment(user.token, activeTrack.id);
-    const other = await createAssignment(user.token, otherTrack.id, false);
+    const firstTrack = await createTrack(user.token, "First");
+    const secondTrack = await createTrack(user.token, "Second");
+    const first = await createAssignment(user.token, firstTrack.id);
 
-    expect(other.isActive).toBe(false);
-
-    const activeRes = await app.request(
-      authRequest(`/api/v1/tracks/assignments/${active.id}`, "GET", user.token),
+    // Create no longer accepts isActive. A legacy field must not clear the
+    // current flag of the new assignment.
+    const res = await app.request(
+      authRequest("/api/v1/tracks/assignments", "POST", user.token, {
+        trackId: secondTrack.id,
+        isActive: false,
+      }),
       undefined,
       env,
     );
-    expect(activeRes.status).toBe(200);
-    expect(await activeRes.json<TrackAssignment>()).toMatchObject({
-      id: active.id,
-      isActive: true,
+    expect(res.status).toBe(201);
+    const second = await res.json<TrackAssignment>();
+    expect(second.isActive).toBe(true);
+
+    const firstRes = await app.request(
+      authRequest(`/api/v1/tracks/assignments/${first.id}`, "GET", user.token),
+      undefined,
+      env,
+    );
+    expect(firstRes.status).toBe(200);
+    expect(await firstRes.json<TrackAssignment>()).toMatchObject({
+      id: first.id,
+      isActive: false,
     });
   });
 
@@ -256,7 +279,7 @@ describe("track assignments", () => {
     }
   });
 
-  test("rejects a duplicate active assignment with 409", async () => {
+  test("rejects a duplicate assignment with 409", async () => {
     const user = await signUp();
     const track = await createTrack(user.token, "Math");
     await createAssignment(user.token, track.id);
@@ -305,14 +328,14 @@ describe("track assignments", () => {
     expect(body.trackTitle).toBe("Math");
   });
 
-  test("lists only the active assignments of the caller", async () => {
+  test("lists only the non-deleted assignments of the caller", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const aliceTrack = await createTrack(alice.token, "Alice track");
     const removedTrack = await createTrack(alice.token, "Removed track");
     const bobTrack = await createTrack(bob.token, "Bob track");
     const kept = await createAssignment(alice.token, aliceTrack.id);
-    const removed = await createAssignment(alice.token, removedTrack.id, false);
+    const removed = await createAssignment(alice.token, removedTrack.id);
     await createAssignment(bob.token, bobTrack.id);
 
     const deleteRes = await app.request(
@@ -350,7 +373,7 @@ describe("track assignments", () => {
     ];
     const assignments: TrackAssignment[] = [];
     for (const track of tracks) {
-      assignments.push(await createAssignment(user.token, track.id, false));
+      assignments.push(await createAssignment(user.token, track.id));
     }
 
     const defaultRes = await app.request(
@@ -406,7 +429,8 @@ describe("track assignments", () => {
     const activeTrack = await createTrack(user.token, "Active");
     const inactiveTrack = await createTrack(user.token, "Inactive");
     const active = await createAssignment(user.token, activeTrack.id);
-    const inactive = await createAssignment(user.token, inactiveTrack.id, false);
+    const inactive = await createAssignment(user.token, inactiveTrack.id);
+    await selectAssignment(user.token, active.id);
 
     const activeRes = await app.request(
       authRequest("/api/v1/tracks/assignments?isActive=true", "GET", user.token),
@@ -494,26 +518,16 @@ describe("track assignments", () => {
     }
   });
 
-  test("unsets the previous active assignment when patching to active", async () => {
+  test("selects a new current track and clears the previous current flag", async () => {
     const user = await signUp();
     const firstTrack = await createTrack(user.token, "First");
     const secondTrack = await createTrack(user.token, "Second");
     const first = await createAssignment(user.token, firstTrack.id);
-    const second = await createAssignment(user.token, secondTrack.id, false);
+    const second = await createAssignment(user.token, secondTrack.id);
+    await selectAssignment(user.token, first.id);
 
-    const res = await app.request(
-      authRequest(
-        `/api/v1/tracks/assignments/${second.id}`,
-        "PATCH",
-        user.token,
-        { isActive: true },
-      ),
-      undefined,
-      env,
-    );
+    const body = await selectAssignment(user.token, second.id);
 
-    expect(res.status).toBe(200);
-    const body = await res.json<TrackAssignment>();
     expect(body).toMatchObject({
       id: second.id,
       isActive: true,
@@ -532,13 +546,13 @@ describe("track assignments", () => {
     });
   });
 
-  test("keeps the current active assignment on a failed patch", async () => {
+  test("rejects selecting another student's assignment and keeps the current assignment", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const aliceTrack = await createTrack(alice.token, "Alice track");
-    const active = await createAssignment(alice.token, aliceTrack.id);
+    const current = await createAssignment(alice.token, aliceTrack.id);
     const bobTrack = await createTrack(bob.token, "Bob track");
-    const foreign = await createAssignment(bob.token, bobTrack.id, false);
+    const foreign = await createAssignment(bob.token, bobTrack.id);
 
     const cases = [
       ["unknown", crypto.randomUUID()],
@@ -559,19 +573,30 @@ describe("track assignments", () => {
       expect(res.status, label).toBe(404);
 
       const check = await app.request(
-        authRequest("/api/v1/tracks/assignments/" + active.id, "GET", alice.token),
+        authRequest("/api/v1/tracks/assignments/" + current.id, "GET", alice.token),
         undefined,
         env,
       );
       expect(check.status, label).toBe(200);
       expect(await check.json<TrackAssignment>()).toMatchObject({
-        id: active.id,
+        id: current.id,
         isActive: true,
       });
     }
+
+    const bobCheck = await app.request(
+      authRequest(`/api/v1/tracks/assignments/${foreign.id}`, "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(bobCheck.status).toBe(200);
+    expect(await bobCheck.json<TrackAssignment>()).toMatchObject({
+      id: foreign.id,
+      isActive: true,
+    });
   });
 
-  test("leaves no active assignment after deleting the active assignment", async () => {
+  test("leaves no current assignment after deleting the current assignment", async () => {
     const user = await signUp();
     const track = await createTrack(user.token, "Math");
     const active = await createAssignment(user.token, track.id);
@@ -607,7 +632,7 @@ describe("track assignments", () => {
     const firstTrack = await createTrack(user.token, "First");
     const secondTrack = await createTrack(user.token, "Second");
     const first = await createAssignment(user.token, firstTrack.id);
-    const second = await createAssignment(user.token, secondTrack.id, false);
+    const second = await createAssignment(user.token, secondTrack.id);
 
     const deleteRes = await app.request(
       authRequest(`/api/v1/tracks/${firstTrack.id}`, "DELETE", user.token),
@@ -673,6 +698,54 @@ describe("track assignments", () => {
     expect(Object.keys(spec.components.schemas)).toEqual(
       expect.arrayContaining(["TrackAssignment"]),
     );
+  });
+
+  test("documents the current-track contract in the OpenAPI spec", async () => {
+    const res = await app.request(
+      jsonRequest("/api/openapi.json", "GET"),
+      undefined,
+      env,
+    );
+    expect(res.status).toBe(200);
+
+    type Schema = {
+      properties?: Record<string, { description?: string }>;
+      description?: string;
+    };
+    type Operation = {
+      description?: string;
+      parameters?: Array<{ name?: string; description?: string }>;
+    };
+    const spec = await res.json<{
+      paths: Record<string, Record<string, Operation>>;
+      components: { schemas: Record<string, Schema> };
+    }>();
+    const schemas = spec.components.schemas;
+
+    expect(schemas.CreateTrackAssignmentInput.properties).not.toHaveProperty(
+      "isActive",
+    );
+    expect(schemas.AssignTrackUserInput.properties).not.toHaveProperty(
+      "isActive",
+    );
+    expect(
+      schemas.TrackAssignment.properties?.isActive.description?.toLowerCase(),
+    ).toContain("current");
+    expect(
+      schemas.UpdateTrackAssignmentInput.properties?.isActive.description?.toLowerCase(),
+    ).toContain("current");
+
+    expect(
+      spec.paths["/api/v1/tracks/assignments"].post.description?.toLowerCase(),
+    ).toContain("current");
+    expect(
+      spec.paths["/api/v1/tracks/{id}/assignments"].post.description?.toLowerCase(),
+    ).toContain("current");
+    expect(
+      spec.paths[
+        "/api/v1/tracks/assignments/latest"
+      ].get.description?.toLowerCase(),
+    ).toContain("current");
   });
 });
 
@@ -759,7 +832,7 @@ describe("track owner assignment management", () => {
     });
   });
 
-  test("unsets the previous active assignment when assigning an active track", async () => {
+  test("clears the previous current flag when assigning another track", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
     const firstTrack = await createTrack(alice.token, "First");
@@ -821,15 +894,15 @@ describe("track owner assignment management", () => {
     });
   });
 
-  test("keeps the current active assignment when assigning with isActive false", async () => {
+  test("makes an owner-created assignment current even when another track was current", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
-    const activeTrack = await createTrack(alice.token, "Active");
-    const otherTrack = await createTrack(alice.token, "Other");
+    const firstTrack = await createTrack(alice.token, "First");
+    const secondTrack = await createTrack(alice.token, "Second");
 
-    const activeRes = await app.request(
+    const firstRes = await app.request(
       authRequest(
-        `/api/v1/tracks/${activeTrack.id}/assignments`,
+        `/api/v1/tracks/${firstTrack.id}/assignments`,
         "POST",
         alice.token,
         { userId: bob.userId },
@@ -837,12 +910,14 @@ describe("track owner assignment management", () => {
       undefined,
       env,
     );
-    expect(activeRes.status).toBe(201);
-    const active = await activeRes.json<TrackAssignmentWithUser>();
+    expect(firstRes.status).toBe(201);
+    const first = await firstRes.json<TrackAssignmentWithUser>();
 
-    const otherRes = await app.request(
+    // Create no longer accepts isActive. A legacy field must not clear the
+    // current flag of the new assignment.
+    const secondRes = await app.request(
       authRequest(
-        `/api/v1/tracks/${otherTrack.id}/assignments`,
+        `/api/v1/tracks/${secondTrack.id}/assignments`,
         "POST",
         alice.token,
         { userId: bob.userId, isActive: false },
@@ -850,9 +925,9 @@ describe("track owner assignment management", () => {
       undefined,
       env,
     );
-    expect(otherRes.status).toBe(201);
-    const other = await otherRes.json<TrackAssignmentWithUser>();
-    expect(other.isActive).toBe(false);
+    expect(secondRes.status).toBe(201);
+    const second = await secondRes.json<TrackAssignmentWithUser>();
+    expect(second.isActive).toBe(true);
 
     const listRes = await app.request(
       authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
@@ -863,8 +938,19 @@ describe("track owner assignment management", () => {
     const listBody = await listRes.json<AssignmentListResponse>();
     expect(listBody.assignments).toHaveLength(2);
     expect(listBody.assignments.filter((row) => row.isActive)).toEqual([
-      expect.objectContaining({ id: active.id, isActive: true }),
+      expect.objectContaining({ id: second.id, isActive: true }),
     ]);
+
+    const firstCheck = await app.request(
+      authRequest(`/api/v1/tracks/assignments/${first.id}`, "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(firstCheck.status).toBe(200);
+    expect(await firstCheck.json<TrackAssignment>()).toMatchObject({
+      id: first.id,
+      isActive: false,
+    });
   });
 
   test("rejects a duplicate assignment for the same user and track with 409", async () => {
@@ -884,7 +970,6 @@ describe("track owner assignment management", () => {
     const res = await app.request(
       authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
         userId: bob.userId,
-        isActive: false,
       }),
       undefined,
       env,
@@ -1041,7 +1126,6 @@ describe("track owner assignment management", () => {
       const res = await app.request(
         authRequest(`/api/v1/tracks/${trackId}/assignments`, "POST", alice.token, {
           userId,
-          isActive: false,
         }),
         undefined,
         env,
@@ -1065,6 +1149,8 @@ describe("track owner assignment management", () => {
       env,
     );
     expect(deleteRes.status).toBe(204);
+
+    await selectAssignment(carol.token, carolMain.id);
 
     const res = await app.request(
       authRequest(
@@ -1098,7 +1184,7 @@ describe("track owner assignment management", () => {
       ]);
       expect(row.trackId).toBe(mainTrack.id);
       expect(row.trackTitle).toBe("Main");
-      expect(row.isActive).toBe(false);
+      expect(typeof row.isActive).toBe("boolean");
       expect(typeof row.userName).toBe("string");
       expect(typeof row.userEmail).toBe("string");
     }
@@ -1109,11 +1195,13 @@ describe("track owner assignment management", () => {
       userId: bob.userId,
       userName: "Bob Learner",
       userEmail: bob.email,
+      isActive: false,
     });
     expect(carolRow).toMatchObject({
       userId: carol.userId,
       userName: "Carol Learner",
       userEmail: carol.email,
+      isActive: true,
     });
   });
 
@@ -1126,7 +1214,6 @@ describe("track owner assignment management", () => {
       const res = await app.request(
         authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
           userId: learner.userId,
-          isActive: false,
         }),
         undefined,
         env,
@@ -1274,7 +1361,7 @@ describe("track owner assignment management", () => {
     expect(userListBody.assignments).toHaveLength(0);
   });
 
-  test("leaves no active assignment after deleting an active assignment", async () => {
+  test("leaves no current assignment after deleting the current assignment", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
     const activeTrack = await createTrack(alice.token, "Active");
@@ -1298,13 +1385,14 @@ describe("track owner assignment management", () => {
         `/api/v1/tracks/${inactiveTrack.id}/assignments`,
         "POST",
         alice.token,
-        { userId: bob.userId, isActive: false },
+        { userId: bob.userId },
       ),
       undefined,
       env,
     );
     expect(inactiveRes.status).toBe(201);
     const inactive = await inactiveRes.json<TrackAssignmentWithUser>();
+    await selectAssignment(bob.token, active.id);
 
     const deleteRes = await app.request(
       authRequest(
