@@ -16,12 +16,30 @@ import type { Worksheet } from '@/server/worksheets/get-worksheet'
 export function WorksheetRowActions({
   worksheet,
   showAddQuestion = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMove,
 }: {
   worksheet: Worksheet
   showAddQuestion?: boolean
+  canMoveUp?: boolean
+  canMoveDown?: boolean
+  onMove?: (direction: 'up' | 'down') => Promise<void>
 }) {
   const router = useRouter()
   const [copying, setCopying] = useState(false)
+  const [moving, setMoving] = useState(false)
+
+  async function handleMove(direction: 'up' | 'down') {
+    // Ignore a second move while the first request is in flight.
+    if (moving || !onMove) return
+    setMoving(true)
+    try {
+      await onMove(direction)
+    } finally {
+      setMoving(false)
+    }
+  }
 
   async function handleCopy() {
     // Ignore a second copy while the first request is in flight.
@@ -65,6 +83,24 @@ export function WorksheetRowActions({
             Edit worksheet
           </Link>
         </DropdownMenuItem>
+        {onMove && canMoveUp ? (
+          <DropdownMenuItem
+            onSelect={() => void handleMove('up')}
+            disabled={moving}
+            className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+          >
+            Move up
+          </DropdownMenuItem>
+        ) : null}
+        {onMove && canMoveDown ? (
+          <DropdownMenuItem
+            onSelect={() => void handleMove('down')}
+            disabled={moving}
+            className="text-[color:var(--lagoon-deep)]! focus:text-[#246f76]! hover:text-[#246f76]! data-[highlighted]:text-[#246f76]!"
+          >
+            Move down
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem
           onSelect={() => void handleCopy()}
           disabled={copying}

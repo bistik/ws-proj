@@ -10,6 +10,7 @@ export type Worksheet = {
   // this value to null.
   unitId: string | null
   isPublished: boolean
+  position: number | null
   createdAt: string
 }
 

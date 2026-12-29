@@ -6,7 +6,8 @@ import { API_URL } from '@/lib/auth'
 import type { Worksheet } from './get-worksheet'
 
 // Sort orders of the API list endpoint.
-export type ListWorksheetsOrder = 'asc' | 'desc' | 'latest_submission'
+export type ListWorksheetsOrder =
+  'asc' | 'desc' | 'latest_submission' | 'position'
 
 export type ListWorksheetsInput = {
   page: number
