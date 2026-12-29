@@ -1,6 +1,6 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 
-import { getSession } from '../lib/auth'
+import { getSession, isAllowedRole } from '../lib/auth'
 import { pageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/')({
@@ -9,7 +9,7 @@ export const Route = createFileRoute('/')({
     // Runs on the server during the first render, so a signed-in user
     // does not see the homepage before the redirect.
     const session = await getSession()
-    if (session) {
+    if (session && isAllowedRole(session.user.role)) {
       throw redirect({ to: '/dashboard' })
     }
   },

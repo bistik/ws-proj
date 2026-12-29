@@ -21,6 +21,17 @@ export const authClient = createAuthClient({
 
 export type Session = typeof authClient.$Infer.Session
 
+// Roles that can open the admin app. The API stays the security
+// boundary for each action.
+export function isAllowedRole(role: string | null | undefined) {
+  return role === 'teacher' || role === 'admin'
+}
+
+// Only admin users can read or change badges.
+export function isAdminRole(role: string | null | undefined) {
+  return role === 'admin'
+}
+
 // Server only. Forwards the incoming cookie header to the API.
 const fetchSession = createServerFn({ method: 'GET' }).handler(async () => {
   const cookie = getRequest().headers.get('cookie')
