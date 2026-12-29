@@ -210,7 +210,7 @@ test('shows the Tracks / Assignments breadcrumb', async ({ context, page }) => {
   await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible()
 })
 
-test('lists assignment rows with User, Active, and Created columns', async ({
+test('lists assignment rows with User, Current, and Created columns', async ({
   browser,
   context,
   page,
@@ -229,7 +229,7 @@ test('lists assignment rows with User, Active, and Created columns', async ({
   await expect(table).toBeVisible()
   await expect(table.locator('thead th')).toHaveText([
     'User',
-    'Active',
+    'Current',
     'Created',
   ])
 
@@ -237,7 +237,7 @@ test('lists assignment rows with User, Active, and Created columns', async ({
   await expect(activeRow).toContainText(activeUser.name)
   await expect(activeRow).toContainText(activeUser.email)
   await expect(
-    activeRow.getByRole('cell', { name: 'Yes', exact: true }),
+    activeRow.getByRole('cell', { name: 'Current', exact: true }),
   ).toBeVisible()
   await expect(activeRow).toContainText(active.createdAt.slice(0, 10))
 
@@ -245,9 +245,34 @@ test('lists assignment rows with User, Active, and Created columns', async ({
   await expect(inactiveRow).toContainText(inactiveUser.name)
   await expect(inactiveRow).toContainText(inactiveUser.email)
   await expect(
-    inactiveRow.getByRole('cell', { name: 'No', exact: true }),
+    inactiveRow.getByRole('cell', { name: 'Not current', exact: true }),
   ).toBeVisible()
   await expect(inactiveRow).toContainText(inactive.createdAt.slice(0, 10))
+})
+
+test('clears the previous current mark when the same student gets a new assignment', async ({
+  browser,
+  context,
+  page,
+}) => {
+  await signUp(context, 'Assignments Switch Owner', 'admin')
+  const firstTrack = await createTrack(context, 'Current Switch First Track')
+  const secondTrack = await createTrack(context, 'Current Switch Second Track')
+  const user = await createUser(browser, 'Current Switch User')
+  await createAssignment(context, firstTrack.id, user.id)
+  await createAssignment(context, secondTrack.id, user.id)
+
+  await page.goto(assignmentsUrl(firstTrack.id))
+  const firstRow = assignmentRow(page, user.email)
+  await expect(
+    firstRow.getByRole('cell', { name: 'Not current', exact: true }),
+  ).toBeVisible()
+
+  await page.goto(assignmentsUrl(secondTrack.id))
+  const secondRow = assignmentRow(page, user.email)
+  await expect(
+    secondRow.getByRole('cell', { name: 'Current', exact: true }),
+  ).toBeVisible()
 })
 
 test('shows only the assignment rows of the selected track', async ({
