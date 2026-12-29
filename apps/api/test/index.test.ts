@@ -219,6 +219,7 @@ describe("documentation", () => {
         "/api/v1/badge-earnings",
         "/api/v1/badge-earnings/summary",
         "/api/v1/users",
+        "/api/v1/llm-calls",
       ].sort(),
     );
     expect(Object.keys(spec.components.securitySchemes)).toEqual(

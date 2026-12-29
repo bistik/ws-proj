@@ -7,11 +7,11 @@
  * stay on version 1 while version 2 is built.
  *
  * Every endpoint of version 1 lives under /worksheets, /units,
- * /tracks, /badges, or /badge-earnings: the worksheets resource, the
- * questions sub-resource, the submissions sub-resource, the units
- * resource, the tracks resource, the badges resource, and the
- * badge-earnings resource. The session middleware in
- * session.ts runs once for all routers. It stores the user id and the
+ * /tracks, /badges, /badge-settings, /badge-earnings, /users, or
+ * /llm-calls: the worksheets resource, its questions and submissions
+ * sub-resources, the units, tracks, badges, badge-settings,
+ * badge-earnings, users, and llm-calls resources. The session middleware
+ * in session.ts runs once for all routers. It stores the user id and the
  * Drizzle instance in the Hono context. A request to any other path
  * under /api/v1 matches no route and no middleware, so it answers
  * with 404, not 401.
@@ -21,6 +21,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import badgeEarningsRoutes from "./badge-earnings";
 import badgeSettingsRoutes from "./badge-settings";
 import badgesRoutes from "./badges";
+import llmCallsRoutes from "./llm-calls";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
 import submissionsRoutes from "./submissions";
@@ -42,6 +43,7 @@ v1Routes.use("/badges/*", requireSession);
 v1Routes.use("/badge-settings/*", requireSession);
 v1Routes.use("/badge-earnings/*", requireSession);
 v1Routes.use("/users/*", requireSession);
+v1Routes.use("/llm-calls/*", requireSession);
 
 // Worksheets REST endpoints. Served at /api/v1/worksheets.
 v1Routes.route("/worksheets", worksheetsRoutes);
@@ -85,5 +87,10 @@ v1Routes.route("/badge-earnings", badgeEarningsRoutes);
 // Users REST endpoints. Served at /api/v1/users. They are zod-openapi
 // routes, so the OpenAPI document shows them beside the other paths.
 v1Routes.route("/users", usersRoutes);
+
+// LLM call audit REST endpoints. Served at /api/v1/llm-calls. They are
+// zod-openapi routes, so the OpenAPI document shows them beside the
+// other paths.
+v1Routes.route("/llm-calls", llmCallsRoutes);
 
 export default v1Routes;
