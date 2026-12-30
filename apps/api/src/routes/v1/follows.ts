@@ -8,19 +8,15 @@
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import {
   acceptFollowRequest,
-  cancelFollowRequest,
-  declineFollowRequest,
-  deleteAcceptedFollowForParticipant,
   deleteAnyFollow,
+  deleteFollowForParticipant,
   insertFollowRequest,
 } from "../../db/follow/mutate-follow";
 import {
   findFollowByPair,
-  listAcceptedPeers,
-  listAllFollows,
-  listIncomingRequests,
-  listOutgoingRequests,
+  listFollows,
   type FollowRow,
+  type FollowWithUsersRow,
 } from "../../db/follow/get-follow";
 import { findUser } from "../../db/user/find-user";
 import { httpError } from "../../http-error";
@@ -28,12 +24,10 @@ import { assertPermission, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   CreateFollowRequestInputSchema,
-  FollowersListSchema,
-  FollowingListSchema,
   FollowListQuerySchema,
   FollowListSchema,
-  FollowRequestsListSchema,
   FollowSchema,
+  UpdateFollowInputSchema,
 } from "../../schemas/v1/follow";
 
 const follows = new OpenAPIHono<Env>();
@@ -46,7 +40,7 @@ const security: Array<Record<string, string[]>> = [
 ];
 
 // Throw 404 for a missing or hidden follow resource.
-const notFound = () => httpError(404, "Follow request not found");
+const notFound = () => httpError(404, "Follow not found");
 
 // Convert one follow row to JSON.
 function toFollowJson(row: FollowRow) {
@@ -57,6 +51,15 @@ function toFollowJson(row: FollowRow) {
     status: row.acceptedAt ? ("accepted" as const) : ("pending" as const),
     acceptedAt: row.acceptedAt ? row.acceptedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// Convert one follow row with both user summaries to JSON.
+function toFollowWithUsersJson(row: FollowWithUsersRow) {
+  return {
+    ...toFollowJson(row),
+    requester: row.requester,
+    addressee: row.addressee,
   };
 }
 
@@ -75,17 +78,20 @@ function isDuplicateFollow(error: unknown): boolean {
   return false;
 }
 
-const listAllRoute = createRoute({
+const listRoute = createRoute({
   method: "get",
   path: "/",
   tags: ["follows"],
-  summary: "List all follows",
-  description: "Admin only. Lists pending and accepted follows.",
+  summary: "List follows",
+  description:
+    "The view query selects incoming pending requests, outgoing " +
+    "pending requests, accepted mutual follows, or all follows. The " +
+    "all view requires the admin role.",
   security,
   request: { query: FollowListQuerySchema },
   responses: {
     200: {
-      description: "One page of follows.",
+      description: "One page of follows with both user summaries.",
       content: { "application/json": { schema: FollowListSchema } },
     },
     400: {
@@ -97,23 +103,29 @@ const listAllRoute = createRoute({
       content: { "application/json": { schema: ErrorSchema } },
     },
     403: {
-      description: "The authenticated user is not an admin.",
+      description: "The all view requires an admin user.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
 
-follows.openapi(listAllRoute, async (c) => {
-  assertPermission(c, { follow: ["list"] });
-  const { page, limit, order } = c.req.valid("query");
-  const { rows, total } = await listAllFollows(c.get("db"), {
+follows.openapi(listRoute, async (c) => {
+  const { view, page, limit, order } = c.req.valid("query");
+  if (view === "all") {
+    assertPermission(c, { follow: ["list"] });
+  } else {
+    assertPermission(c, { follow: ["read"] });
+  }
+  const { rows, total } = await listFollows(c.get("db"), {
+    view,
+    userId: c.get("userId"),
     page,
     limit,
     order,
   });
   return c.json(
     {
-      follows: rows.map(toFollowJson),
+      follows: rows.map(toFollowWithUsersJson),
       page,
       limit,
       total,
@@ -122,115 +134,15 @@ follows.openapi(listAllRoute, async (c) => {
   );
 });
 
-const incomingRoute = createRoute({
-  method: "get",
-  path: "/requests/incoming",
-  tags: ["follows"],
-  summary: "List incoming pending follow requests",
-  security,
-  responses: {
-    200: {
-      description: "The pending incoming requests of the caller.",
-      content: {
-        "application/json": { schema: FollowRequestsListSchema },
-      },
-    },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-follows.openapi(incomingRoute, async (c) => {
-  assertPermission(c, { follow: ["read"] });
-  const rows = await listIncomingRequests(c.get("db"), c.get("userId"));
-  return c.json({ requests: rows.map(toFollowJson) }, 200);
-});
-
-const outgoingRoute = createRoute({
-  method: "get",
-  path: "/requests/outgoing",
-  tags: ["follows"],
-  summary: "List outgoing pending follow requests",
-  security,
-  responses: {
-    200: {
-      description: "The pending outgoing requests of the caller.",
-      content: {
-        "application/json": { schema: FollowRequestsListSchema },
-      },
-    },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-follows.openapi(outgoingRoute, async (c) => {
-  assertPermission(c, { follow: ["read"] });
-  const rows = await listOutgoingRequests(c.get("db"), c.get("userId"));
-  return c.json({ requests: rows.map(toFollowJson) }, 200);
-});
-
-const followersRoute = createRoute({
-  method: "get",
-  path: "/followers",
-  tags: ["follows"],
-  summary: "List accepted mutual followers",
-  security,
-  responses: {
-    200: {
-      description: "The accepted mutual followers of the caller.",
-      content: { "application/json": { schema: FollowersListSchema } },
-    },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-follows.openapi(followersRoute, async (c) => {
-  assertPermission(c, { follow: ["read"] });
-  const followers = await listAcceptedPeers(c.get("db"), c.get("userId"));
-  return c.json({ followers }, 200);
-});
-
-const followingRoute = createRoute({
-  method: "get",
-  path: "/following",
-  tags: ["follows"],
-  summary: "List accepted mutual following",
-  security,
-  responses: {
-    200: {
-      description: "The accepted mutual following of the caller.",
-      content: { "application/json": { schema: FollowingListSchema } },
-    },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-follows.openapi(followingRoute, async (c) => {
-  assertPermission(c, { follow: ["read"] });
-  const following = await listAcceptedPeers(c.get("db"), c.get("userId"));
-  return c.json({ following }, 200);
-});
-
-const createRequestRoute = createRoute({
+const createFollowRoute = createRoute({
   method: "post",
-  path: "/requests",
+  path: "/",
   tags: ["follows"],
   summary: "Send a follow request",
   description:
-    "Creates one pending request and one follow_request notification " +
+    "Creates one pending follow and one follow_request notification " +
     "for the addressee. A self-follow is rejected with 400. A repeat " +
-    "active request in either direction is rejected with 409.",
+    "active follow in either direction is rejected with 409.",
   security,
   request: {
     body: {
@@ -242,7 +154,7 @@ const createRequestRoute = createRoute({
   },
   responses: {
     201: {
-      description: "The pending follow request.",
+      description: "The pending follow.",
       content: { "application/json": { schema: FollowSchema } },
     },
     400: {
@@ -264,7 +176,7 @@ const createRequestRoute = createRoute({
   },
 });
 
-follows.openapi(createRequestRoute, async (c) => {
+follows.openapi(createFollowRoute, async (c) => {
   assertPermission(c, { follow: ["request"] });
   const { addresseeId } = c.req.valid("json");
   const db = c.get("db");
@@ -296,18 +208,32 @@ follows.openapi(createRequestRoute, async (c) => {
   }
 });
 
-const acceptRoute = createRoute({
-  method: "post",
-  path: "/requests/{id}/accept",
+const updateRoute = createRoute({
+  method: "patch",
+  path: "/{id}",
   tags: ["follows"],
-  summary: "Accept an incoming follow request",
-  description: "Only the addressee can accept a pending request.",
+  summary: "Accept a pending follow request",
+  description:
+    "Only the addressee can accept a pending follow. The server sets " +
+    "acceptedAt.",
   security,
-  request: { params: IdParamsSchema },
+  request: {
+    params: IdParamsSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: UpdateFollowInputSchema },
+      },
+    },
+  },
   responses: {
     200: {
       description: "The accepted mutual follow.",
       content: { "application/json": { schema: FollowSchema } },
+    },
+    400: {
+      description: "The body values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",
@@ -315,16 +241,17 @@ const acceptRoute = createRoute({
     },
     404: {
       description:
-        "Request not found. The request is missing, not pending, or " +
-        "not addressed to the caller.",
+        "Follow not found. The follow is missing, accepted, or not " +
+        "addressed to the caller.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
 
-follows.openapi(acceptRoute, async (c) => {
+follows.openapi(updateRoute, async (c) => {
   assertPermission(c, { follow: ["accept"] });
   const { id } = c.req.valid("param");
+  c.req.valid("json");
   const row = await acceptFollowRequest(c.get("db"), {
     id,
     addresseeId: c.get("userId"),
@@ -336,86 +263,15 @@ follows.openapi(acceptRoute, async (c) => {
   return c.json(toFollowJson(row), 200);
 });
 
-const declineRoute = createRoute({
-  method: "post",
-  path: "/requests/{id}/decline",
-  tags: ["follows"],
-  summary: "Decline an incoming follow request",
-  description: "Only the addressee can decline a pending request.",
-  security,
-  request: { params: IdParamsSchema },
-  responses: {
-    204: { description: "The request was declined. The body is empty." },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-    404: {
-      description:
-        "Request not found. The request is missing, not pending, or " +
-        "not addressed to the caller.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-follows.openapi(declineRoute, async (c) => {
-  assertPermission(c, { follow: ["decline"] });
-  const { id } = c.req.valid("param");
-  const row = await declineFollowRequest(c.get("db"), {
-    id,
-    addresseeId: c.get("userId"),
-  });
-  if (!row) {
-    throw notFound();
-  }
-  return c.body(null, 204);
-});
-
-const cancelRoute = createRoute({
-  method: "delete",
-  path: "/requests/{id}",
-  tags: ["follows"],
-  summary: "Cancel an outgoing pending follow request",
-  description: "Only the requester can cancel a pending request.",
-  security,
-  request: { params: IdParamsSchema },
-  responses: {
-    204: { description: "The request was canceled. The body is empty." },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-    404: {
-      description:
-        "Request not found. The request is missing, not pending, or " +
-        "not sent by the caller.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-follows.openapi(cancelRoute, async (c) => {
-  assertPermission(c, { follow: ["cancel"] });
-  const { id } = c.req.valid("param");
-  const row = await cancelFollowRequest(c.get("db"), {
-    id,
-    requesterId: c.get("userId"),
-  });
-  if (!row) {
-    throw notFound();
-  }
-  return c.body(null, 204);
-});
-
-const unfollowRoute = createRoute({
+const deleteRoute = createRoute({
   method: "delete",
   path: "/{id}",
   tags: ["follows"],
-  summary: "Unfollow an accepted mutual follow",
+  summary: "Delete a follow",
   description:
-    "Either participant can unfollow an accepted follow. An admin can " +
-    "delete any follow in any status.",
+    "The requester cancels a pending follow, the addressee declines " +
+    "it, and either participant unfollows an accepted follow. An " +
+    "admin can delete any follow.",
   security,
   request: { params: IdParamsSchema },
   responses: {
@@ -426,20 +282,20 @@ const unfollowRoute = createRoute({
     },
     404: {
       description:
-        "Follow not found. The row is missing, not accepted, or does " +
-        "not belong to the caller.",
+        "Follow not found. The row is missing or does not belong to " +
+        "the caller.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
 });
 
-follows.openapi(unfollowRoute, async (c) => {
+follows.openapi(deleteRoute, async (c) => {
   assertPermission(c, { follow: ["delete"] });
   const { id } = c.req.valid("param");
   const db = c.get("db");
   const row = c.get("isAdmin")
     ? await deleteAnyFollow(db, id)
-    : await deleteAcceptedFollowForParticipant(db, {
+    : await deleteFollowForParticipant(db, {
         id,
         userId: c.get("userId"),
       });

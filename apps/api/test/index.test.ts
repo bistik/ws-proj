@@ -221,17 +221,9 @@ describe("documentation", () => {
         "/api/v1/users",
         "/api/v1/llm-calls",
         "/api/v1/follows",
-        "/api/v1/follows/followers",
-        "/api/v1/follows/following",
-        "/api/v1/follows/requests",
-        "/api/v1/follows/requests/incoming",
-        "/api/v1/follows/requests/outgoing",
-        "/api/v1/follows/requests/{id}",
-        "/api/v1/follows/requests/{id}/accept",
-        "/api/v1/follows/requests/{id}/decline",
         "/api/v1/follows/{id}",
         "/api/v1/notifications",
-        "/api/v1/notifications/{id}/read",
+        "/api/v1/notifications/{id}",
       ].sort(),
     );
     expect(Object.keys(spec.components.securitySchemes)).toEqual(

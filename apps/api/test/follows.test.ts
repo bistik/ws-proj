@@ -22,6 +22,11 @@ type UserSummary = {
   email: string;
 };
 
+type FollowWithUsers = Follow & {
+  requester: UserSummary;
+  addressee: UserSummary;
+};
+
 type Notification = {
   id: string;
   type: string;
@@ -87,7 +92,7 @@ async function signUp(role = "user", name = "Test User") {
 // Create a follow request and return the response.
 function createFollowRequest(token: string, addresseeId: string) {
   return app.request(
-    authRequest("/api/v1/follows/requests", "POST", token, { addresseeId }),
+    authRequest("/api/v1/follows", "POST", token, { addresseeId }),
     undefined,
     env,
   );
@@ -96,14 +101,16 @@ function createFollowRequest(token: string, addresseeId: string) {
 // Create a follow request that must succeed.
 async function createdFollow(token: string, addresseeId: string) {
   const res = await createFollowRequest(token, addresseeId);
-  expect(res.status, "POST /api/v1/follows/requests").toBe(201);
+  expect(res.status, "POST /api/v1/follows").toBe(201);
   return res.json<Follow>();
 }
 
 // Accept a pending follow request.
 function acceptRequest(token: string, id: string) {
   return app.request(
-    authRequest(`/api/v1/follows/requests/${id}/accept`, "POST", token),
+    authRequest(`/api/v1/follows/${id}`, "PATCH", token, {
+      accepted: true,
+    }),
     undefined,
     env,
   );
@@ -112,29 +119,29 @@ function acceptRequest(token: string, id: string) {
 // Accept a pending follow request that must succeed.
 async function acceptedFollow(token: string, id: string) {
   const res = await acceptRequest(token, id);
-  expect(res.status, "POST /api/v1/follows/requests/{id}/accept").toBe(200);
+  expect(res.status, "PATCH /api/v1/follows/{id}").toBe(200);
   return res.json<Follow>();
 }
 
-// Decline a pending follow request.
+// Delete a pending follow request as the addressee.
 function declineRequest(token: string, id: string) {
   return app.request(
-    authRequest(`/api/v1/follows/requests/${id}/decline`, "POST", token),
+    authRequest(`/api/v1/follows/${id}`, "DELETE", token),
     undefined,
     env,
   );
 }
 
-// Cancel an outgoing pending follow request.
+// Delete a pending follow request as the requester.
 function cancelRequest(token: string, id: string) {
   return app.request(
-    authRequest(`/api/v1/follows/requests/${id}`, "DELETE", token),
+    authRequest(`/api/v1/follows/${id}`, "DELETE", token),
     undefined,
     env,
   );
 }
 
-// Unfollow an accepted follow.
+// Delete an accepted follow.
 function unfollow(token: string, id: string) {
   return app.request(
     authRequest(`/api/v1/follows/${id}`, "DELETE", token),
@@ -148,6 +155,15 @@ async function fetchJson<T>(token: string, path: string, status = 200) {
   const res = await app.request(authRequest(path, "GET", token), undefined, env);
   expect(res.status, `GET ${path}`).toBe(status);
   return res.json<T>();
+}
+
+// Fetch one page of one follow list view.
+async function listFollows(token: string, view: string) {
+  const body = await fetchJson<{ follows: FollowWithUsers[] }>(
+    token,
+    `/api/v1/follows?view=${view}&limit=100`,
+  );
+  return body.follows;
 }
 
 // Read the notifications of one user.
@@ -170,9 +186,11 @@ async function createTrack(token: string, title: string) {
   return res.json<{ id: string }>();
 }
 
-// Return true when a list contains the user id.
-function hasUser(users: UserSummary[], id: string) {
-  return users.some((row) => row.id === id);
+// Return true when a follow list contains the peer user id.
+function hasPeer(follows: FollowWithUsers[], id: string) {
+  return follows.some(
+    (row) => row.requester.id === id || row.addressee.id === id,
+  );
 }
 
 describe("follows", () => {
@@ -191,17 +209,11 @@ describe("follows", () => {
     expect(follow.acceptedAt).toBeNull();
     expect(typeof follow.createdAt).toBe("string");
 
-    const incoming = await fetchJson<{ requests: Follow[] }>(
-      bob.token,
-      "/api/v1/follows/requests/incoming",
-    );
-    expect(incoming.requests.map((row) => row.id)).toContain(follow.id);
+    const incoming = await listFollows(bob.token, "incoming");
+    expect(incoming.map((row) => row.id)).toContain(follow.id);
 
-    const outgoing = await fetchJson<{ requests: Follow[] }>(
-      alice.token,
-      "/api/v1/follows/requests/outgoing",
-    );
-    expect(outgoing.requests.map((row) => row.id)).toContain(follow.id);
+    const outgoing = await listFollows(alice.token, "outgoing");
+    expect(outgoing.map((row) => row.id)).toContain(follow.id);
   });
 
   test("creates one follow_request notification for the addressee", async () => {
@@ -233,9 +245,10 @@ describe("follows", () => {
 
     const foreign = await app.request(
       authRequest(
-        `/api/v1/notifications/${notification.id}/read`,
-        "POST",
+        `/api/v1/notifications/${notification.id}`,
+        "PATCH",
         charlie.token,
+        { read: true },
       ),
       undefined,
       env,
@@ -244,9 +257,10 @@ describe("follows", () => {
 
     const res = await app.request(
       authRequest(
-        `/api/v1/notifications/${notification.id}/read`,
-        "POST",
+        `/api/v1/notifications/${notification.id}`,
+        "PATCH",
         bob.token,
+        { read: true },
       ),
       undefined,
       env,
@@ -275,34 +289,18 @@ describe("follows", () => {
     expect(typeof follow.acceptedAt).toBe("string");
   });
 
-  test("shows both directions in follower and following lists", async () => {
+  test("shows accepted follows for both users", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const pending = await createdFollow(alice.token, bob.userId);
     const accepted = await acceptRequest(bob.token, pending.id);
     expect(accepted.status).toBe(200);
 
-    const aliceFollowers = await fetchJson<{ followers: UserSummary[] }>(
-      alice.token,
-      "/api/v1/follows/followers",
-    );
-    const aliceFollowing = await fetchJson<{ following: UserSummary[] }>(
-      alice.token,
-      "/api/v1/follows/following",
-    );
-    const bobFollowers = await fetchJson<{ followers: UserSummary[] }>(
-      bob.token,
-      "/api/v1/follows/followers",
-    );
-    const bobFollowing = await fetchJson<{ following: UserSummary[] }>(
-      bob.token,
-      "/api/v1/follows/following",
-    );
+    const aliceFollows = await listFollows(alice.token, "accepted");
+    const bobFollows = await listFollows(bob.token, "accepted");
 
-    expect(hasUser(aliceFollowers.followers, bob.userId)).toBe(true);
-    expect(hasUser(aliceFollowing.following, bob.userId)).toBe(true);
-    expect(hasUser(bobFollowers.followers, alice.userId)).toBe(true);
-    expect(hasUser(bobFollowing.following, alice.userId)).toBe(true);
+    expect(hasPeer(aliceFollows, bob.userId)).toBe(true);
+    expect(hasPeer(bobFollows, alice.userId)).toBe(true);
   });
 
   test("hides pending, declined, canceled, and unfollowed follows from mutual lists", async () => {
@@ -310,26 +308,10 @@ describe("follows", () => {
     const bob = await signUp();
 
     const expectEmpty = async (label: string) => {
-      const aliceFollowers = await fetchJson<{ followers: UserSummary[] }>(
-        alice.token,
-        "/api/v1/follows/followers",
-      );
-      const aliceFollowing = await fetchJson<{ following: UserSummary[] }>(
-        alice.token,
-        "/api/v1/follows/following",
-      );
-      const bobFollowers = await fetchJson<{ followers: UserSummary[] }>(
-        bob.token,
-        "/api/v1/follows/followers",
-      );
-      const bobFollowing = await fetchJson<{ following: UserSummary[] }>(
-        bob.token,
-        "/api/v1/follows/following",
-      );
-      expect(hasUser(aliceFollowers.followers, bob.userId), label).toBe(false);
-      expect(hasUser(aliceFollowing.following, bob.userId), label).toBe(false);
-      expect(hasUser(bobFollowers.followers, alice.userId), label).toBe(false);
-      expect(hasUser(bobFollowing.following, alice.userId), label).toBe(false);
+      const aliceFollows = await listFollows(alice.token, "accepted");
+      const bobFollows = await listFollows(bob.token, "accepted");
+      expect(hasPeer(aliceFollows, bob.userId), label).toBe(false);
+      expect(hasPeer(bobFollows, alice.userId), label).toBe(false);
     };
 
     const pending = await createdFollow(alice.token, bob.userId);
@@ -383,8 +365,6 @@ describe("follows", () => {
 
     const requesterAccept = await acceptRequest(alice.token, pending.id);
     expect(requesterAccept.status).toBe(404);
-    const requesterDecline = await declineRequest(alice.token, pending.id);
-    expect(requesterDecline.status).toBe(404);
     const foreignAccept = await acceptRequest(charlie.token, pending.id);
     expect(foreignAccept.status).toBe(404);
     const foreignDecline = await declineRequest(charlie.token, pending.id);
@@ -407,27 +387,18 @@ describe("follows", () => {
     const removedByAddressee = await unfollow(bob.token, firstFollow.id);
     expect(removedByAddressee.status).toBe(204);
 
-    const aliceFollowers = await fetchJson<{ followers: UserSummary[] }>(
-      alice.token,
-      "/api/v1/follows/followers",
-    );
-    const bobFollowing = await fetchJson<{ following: UserSummary[] }>(
-      bob.token,
-      "/api/v1/follows/following",
-    );
-    expect(hasUser(aliceFollowers.followers, bob.userId)).toBe(false);
-    expect(hasUser(bobFollowing.following, alice.userId)).toBe(false);
+    const aliceFollows = await listFollows(alice.token, "accepted");
+    const bobFollows = await listFollows(bob.token, "accepted");
+    expect(hasPeer(aliceFollows, bob.userId)).toBe(false);
+    expect(hasPeer(bobFollows, alice.userId)).toBe(false);
 
     const secondPending = await createdFollow(bob.token, alice.userId);
     const secondFollow = await acceptedFollow(alice.token, secondPending.id);
     const removedByRequester = await unfollow(alice.token, secondFollow.id);
     expect(removedByRequester.status).toBe(204);
 
-    const bobFollowers = await fetchJson<{ followers: UserSummary[] }>(
-      bob.token,
-      "/api/v1/follows/followers",
-    );
-    expect(hasUser(bobFollowers.followers, alice.userId)).toBe(false);
+    const bobFollowsAfter = await listFollows(bob.token, "accepted");
+    expect(hasPeer(bobFollowsAfter, alice.userId)).toBe(false);
   });
 
   test("keeps existing track assignments after unfollow", async () => {
@@ -469,26 +440,23 @@ describe("follows", () => {
     const follow = await acceptedFollow(bob.token, pending.id);
 
     const forbidden = await app.request(
-      authRequest("/api/v1/follows?limit=100", "GET", alice.token),
+      authRequest("/api/v1/follows?view=all&limit=100", "GET", alice.token),
       undefined,
       env,
     );
     expect(forbidden.status).toBe(403);
 
-    const list = await fetchJson<{ follows: Follow[] }>(
+    const list = await fetchJson<{ follows: FollowWithUsers[] }>(
       admin.token,
-      "/api/v1/follows?limit=100",
+      "/api/v1/follows?view=all&limit=100",
     );
     expect(list.follows.map((row) => row.id)).toContain(follow.id);
 
     const removed = await unfollow(admin.token, follow.id);
     expect(removed.status).toBe(204);
 
-    const aliceFollowers = await fetchJson<{ followers: UserSummary[] }>(
-      alice.token,
-      "/api/v1/follows/followers",
-    );
-    expect(hasUser(aliceFollowers.followers, bob.userId)).toBe(false);
+    const aliceFollows = await listFollows(alice.token, "accepted");
+    expect(hasPeer(aliceFollows, bob.userId)).toBe(false);
   });
 
   test("does not show another user's follows or notifications", async () => {
@@ -497,27 +465,13 @@ describe("follows", () => {
     const charlie = await signUp();
     const pending = await createdFollow(alice.token, bob.userId);
 
-    const incoming = await fetchJson<{ requests: Follow[] }>(
-      charlie.token,
-      "/api/v1/follows/requests/incoming",
-    );
-    const outgoing = await fetchJson<{ requests: Follow[] }>(
-      charlie.token,
-      "/api/v1/follows/requests/outgoing",
-    );
-    const followers = await fetchJson<{ followers: UserSummary[] }>(
-      charlie.token,
-      "/api/v1/follows/followers",
-    );
-    const following = await fetchJson<{ following: UserSummary[] }>(
-      charlie.token,
-      "/api/v1/follows/following",
-    );
+    const incoming = await listFollows(charlie.token, "incoming");
+    const outgoing = await listFollows(charlie.token, "outgoing");
+    const accepted = await listFollows(charlie.token, "accepted");
 
-    expect(incoming.requests).toEqual([]);
-    expect(outgoing.requests).toEqual([]);
-    expect(followers.followers).toEqual([]);
-    expect(following.following).toEqual([]);
+    expect(incoming).toEqual([]);
+    expect(outgoing).toEqual([]);
+    expect(accepted).toEqual([]);
     expect(await notifications(charlie.token)).toEqual([]);
     expect(await notifications(alice.token)).toEqual([]);
 

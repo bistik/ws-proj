@@ -4,6 +4,16 @@
 
 import { z } from "@hono/zod-openapi";
 
+// Body of the notification update endpoint.
+export const UpdateNotificationInputSchema = z
+  .object({
+    read: z.literal(true).openapi({
+      example: true,
+      description: "Set to true to mark the notification read.",
+    }),
+  })
+  .openapi("UpdateNotificationInput");
+
 // One in-app notification in a JSON response.
 export const NotificationSchema = z
   .object({

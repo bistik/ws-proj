@@ -7,18 +7,24 @@ import {
   asc,
   desc,
   eq,
-  inArray,
   isNotNull,
   isNull,
   or,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { follow, user } from "../schema";
 import type { Db } from "../db";
 import type { UserRow } from "../user/find-user";
 
 // One row of the follow table.
 export type FollowRow = typeof follow.$inferSelect;
+
+// One follow row with both user summaries.
+export type FollowWithUsersRow = FollowRow & {
+  requester: UserRow;
+  addressee: UserRow;
+};
 
 // Load the active row of one unordered user pair in either direction.
 export async function findFollowByPair(
@@ -45,93 +51,80 @@ export async function findFollowByPair(
   return row;
 }
 
-// List the pending incoming requests of one addressee.
-export async function listIncomingRequests(
-  db: Db,
-  userId: string,
-): Promise<FollowRow[]> {
-  return db
-    .select()
-    .from(follow)
-    .where(
-      and(eq(follow.addresseeId, userId), isNull(follow.acceptedAt)),
-    )
-    .orderBy(desc(follow.createdAt), sql`follow.rowid desc`);
-}
+type FollowListView = "incoming" | "outgoing" | "accepted" | "all";
 
-// List the pending outgoing requests of one requester.
-export async function listOutgoingRequests(
-  db: Db,
-  userId: string,
-): Promise<FollowRow[]> {
-  return db
-    .select()
-    .from(follow)
-    .where(
-      and(eq(follow.requesterId, userId), isNull(follow.acceptedAt)),
-    )
-    .orderBy(desc(follow.createdAt), sql`follow.rowid desc`);
-}
-
-// List the accepted mutual peers of one user. The list is the same for
-// followers and following because an accepted follow is mutual.
-export async function listAcceptedPeers(
-  db: Db,
-  userId: string,
-): Promise<UserRow[]> {
-  const rows = await db
-    .select({
-      requesterId: follow.requesterId,
-      addresseeId: follow.addresseeId,
-    })
-    .from(follow)
-    .where(
-      and(
-        isNotNull(follow.acceptedAt),
-        or(eq(follow.requesterId, userId), eq(follow.addresseeId, userId)),
-      ),
-    )
-    .orderBy(desc(follow.createdAt), sql`follow.rowid desc`);
-  if (rows.length === 0) {
-    return [];
-  }
-  const peerIds = rows.map((row) =>
-    row.requesterId === userId ? row.addresseeId : row.requesterId,
-  );
-  const users = await db
-    .select({ id: user.id, name: user.name, email: user.email })
-    .from(user)
-    .where(inArray(user.id, peerIds));
-  const byId = new Map(users.map((row) => [row.id, row]));
-  return peerIds.flatMap((id) => {
-    const peer = byId.get(id);
-    return peer ? [peer] : [];
-  });
-}
-
-type ListAllFollowsOptions = {
+type ListFollowsOptions = {
+  view: FollowListView;
+  userId: string;
   page: number;
   limit: number;
   order: "asc" | "desc";
 };
 
-// List one page of all follows for the admin list.
-export async function listAllFollows(
+const requesterUser = alias(user, "requester_user");
+const addresseeUser = alias(user, "addressee_user");
+
+// List one page of follows for one view, with both user summaries.
+export async function listFollows(
   db: Db,
-  options: ListAllFollowsOptions,
-): Promise<{ rows: FollowRow[]; total: number }> {
+  options: ListFollowsOptions,
+): Promise<{ rows: FollowWithUsersRow[]; total: number }> {
+  const filter =
+    options.view === "incoming"
+      ? and(
+          isNull(follow.acceptedAt),
+          eq(follow.addresseeId, options.userId),
+        )
+      : options.view === "outgoing"
+        ? and(
+            isNull(follow.acceptedAt),
+            eq(follow.requesterId, options.userId),
+          )
+        : options.view === "accepted"
+          ? and(
+              isNotNull(follow.acceptedAt),
+              or(
+                eq(follow.requesterId, options.userId),
+                eq(follow.addresseeId, options.userId),
+              ),
+            )
+          : undefined;
   const orderBy =
     options.order === "asc"
       ? [asc(follow.createdAt), sql`follow.rowid asc`]
       : [desc(follow.createdAt), sql`follow.rowid desc`];
   const [rows, [countRow]] = await Promise.all([
     db
-      .select()
+      .select({
+        follow,
+        requesterName: requesterUser.name,
+        requesterEmail: requesterUser.email,
+        addresseeName: addresseeUser.name,
+        addresseeEmail: addresseeUser.email,
+      })
       .from(follow)
+      .innerJoin(requesterUser, eq(requesterUser.id, follow.requesterId))
+      .innerJoin(addresseeUser, eq(addresseeUser.id, follow.addresseeId))
+      .where(filter)
       .orderBy(...orderBy)
       .limit(options.limit)
       .offset((options.page - 1) * options.limit),
-    db.select({ count: sql<number>`count(*)` }).from(follow),
+    db.select({ count: sql<number>`count(*)` }).from(follow).where(filter),
   ]);
-  return { rows, total: Number(countRow?.count ?? 0) };
+  return {
+    rows: rows.map((row) => ({
+      ...row.follow,
+      requester: {
+        id: row.follow.requesterId,
+        name: row.requesterName,
+        email: row.requesterEmail,
+      },
+      addressee: {
+        id: row.follow.addresseeId,
+        name: row.addresseeName,
+        email: row.addresseeEmail,
+      },
+    })),
+    total: Number(countRow?.count ?? 0),
+  };
 }

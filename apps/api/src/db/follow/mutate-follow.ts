@@ -2,7 +2,7 @@
  * INSERT, UPDATE, and DELETE queries for the follow table.
  */
 
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { follow, notification } from "../schema";
 import type { Db } from "../db";
 import type { FollowRow } from "./get-follow";
@@ -63,68 +63,21 @@ export async function acceptFollowRequest(
   return row;
 }
 
-type DeclineFollowRequestInput = {
-  id: string;
-  addresseeId: string;
-};
-
-// Decline one pending request of one addressee.
-export async function declineFollowRequest(
-  db: Db,
-  input: DeclineFollowRequestInput,
-): Promise<FollowRow | undefined> {
-  const [row] = await db
-    .delete(follow)
-    .where(
-      and(
-        eq(follow.id, input.id),
-        eq(follow.addresseeId, input.addresseeId),
-        isNull(follow.acceptedAt),
-      ),
-    )
-    .returning();
-  return row;
-}
-
-type CancelFollowRequestInput = {
-  id: string;
-  requesterId: string;
-};
-
-// Cancel one pending request of one requester.
-export async function cancelFollowRequest(
-  db: Db,
-  input: CancelFollowRequestInput,
-): Promise<FollowRow | undefined> {
-  const [row] = await db
-    .delete(follow)
-    .where(
-      and(
-        eq(follow.id, input.id),
-        eq(follow.requesterId, input.requesterId),
-        isNull(follow.acceptedAt),
-      ),
-    )
-    .returning();
-  return row;
-}
-
-type DeleteAcceptedFollowInput = {
+type DeleteFollowForParticipantInput = {
   id: string;
   userId: string;
 };
 
-// Unfollow one accepted row as one of its two users.
-export async function deleteAcceptedFollowForParticipant(
+// Delete one pending or accepted follow as one of its two users.
+export async function deleteFollowForParticipant(
   db: Db,
-  input: DeleteAcceptedFollowInput,
+  input: DeleteFollowForParticipantInput,
 ): Promise<FollowRow | undefined> {
   const [row] = await db
     .delete(follow)
     .where(
       and(
         eq(follow.id, input.id),
-        isNotNull(follow.acceptedAt),
         or(
           eq(follow.requesterId, input.userId),
           eq(follow.addresseeId, input.userId),

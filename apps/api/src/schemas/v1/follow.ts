@@ -14,7 +14,19 @@ export const CreateFollowRequestInputSchema = z
   })
   .openapi("CreateFollowRequestInput");
 
-// One follow request or accepted follow in a JSON response.
+// Body of the follow update endpoint. Accepting is the only update.
+export const UpdateFollowInputSchema = z
+  .object({
+    accepted: z.literal(true).openapi({
+      example: true,
+      description:
+        "Set to true to accept a pending request. The server sets " +
+        "acceptedAt.",
+    }),
+  })
+  .openapi("UpdateFollowInput");
+
+// One follow in a mutation response.
 export const FollowSchema = z
   .object({
     id: z.string().openapi({ example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b" }),
@@ -33,29 +45,24 @@ export const FollowSchema = z
   })
   .openapi("Follow");
 
-// Body of the incoming and outgoing pending request lists.
-export const FollowRequestsListSchema = z
-  .object({
-    requests: z.array(FollowSchema),
-  })
-  .openapi("FollowRequestsList");
+// One follow in a list response with both user summaries.
+export const FollowWithUsersSchema = FollowSchema.extend({
+  requester: UserSchema,
+  addressee: UserSchema,
+}).openapi("FollowWithUsers");
 
-// Body of the follower list of the authenticated user.
-export const FollowersListSchema = z
-  .object({
-    followers: z.array(UserSchema),
-  })
-  .openapi("FollowersList");
-
-// Body of the following list of the authenticated user.
-export const FollowingListSchema = z
-  .object({
-    following: z.array(UserSchema),
-  })
-  .openapi("FollowingList");
-
-// Query parameters of the admin follow list endpoint.
+// Query parameters of the follow list endpoint.
 export const FollowListQuerySchema = z.object({
+  view: z
+    .enum(["incoming", "outgoing", "accepted", "all"])
+    .openapi({
+      example: "incoming",
+      description:
+        "incoming lists the pending requests of the caller as addressee. " +
+        "outgoing lists the pending requests of the caller as requester. " +
+        "accepted lists the accepted mutual follows of the caller. " +
+        "all lists all follows and requires the admin role.",
+    }),
   page: z.coerce
     .number()
     .int()
@@ -78,10 +85,10 @@ export const FollowListQuerySchema = z.object({
     }),
 });
 
-// Body of the admin follow list response.
+// Body of the follow list response.
 export const FollowListSchema = z
   .object({
-    follows: z.array(FollowSchema),
+    follows: z.array(FollowWithUsersSchema),
     page: z.number().int().min(1),
     limit: z.number().int().min(1).max(100),
     total: z.number().int().min(0),

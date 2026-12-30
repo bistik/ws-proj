@@ -17,6 +17,7 @@ import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   NotificationListSchema,
   NotificationSchema,
+  UpdateNotificationInputSchema,
 } from "../../schemas/v1/notification";
 
 const notifications = new OpenAPIHono<Env>();
@@ -63,18 +64,30 @@ notifications.openapi(listRoute, async (c) => {
   return c.json({ notifications: rows.map(toNotificationJson) }, 200);
 });
 
-const readRoute = createRoute({
-  method: "post",
-  path: "/{id}/read",
+const updateRoute = createRoute({
+  method: "patch",
+  path: "/{id}",
   tags: ["notifications"],
   summary: "Mark one notification read",
   description: "Only the recipient can mark a notification read.",
   security,
-  request: { params: IdParamsSchema },
+  request: {
+    params: IdParamsSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: UpdateNotificationInputSchema },
+      },
+    },
+  },
   responses: {
     200: {
       description: "The notification after it was marked read.",
       content: { "application/json": { schema: NotificationSchema } },
+    },
+    400: {
+      description: "The body values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
     },
     401: {
       description: "No authenticated session.",
@@ -89,8 +102,9 @@ const readRoute = createRoute({
   },
 });
 
-notifications.openapi(readRoute, async (c) => {
+notifications.openapi(updateRoute, async (c) => {
   const { id } = c.req.valid("param");
+  c.req.valid("json");
   const row = await markNotificationRead(c.get("db"), {
     id,
     userId: c.get("userId"),
