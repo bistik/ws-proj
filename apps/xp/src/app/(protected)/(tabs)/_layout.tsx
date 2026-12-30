@@ -10,8 +10,8 @@ export default function TabLayout() {
           md="home"
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="worksheets">
-        <NativeTabs.Trigger.Label>Worksheet</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="tracks">
+        <NativeTabs.Trigger.Label>Tracks</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{
             default: "list.bullet",

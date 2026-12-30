@@ -1,5 +1,5 @@
 import { ApiError } from "@/api/client";
-import IdScreen from "@/app/(protected)/(tabs)/worksheets/[id]";
+import IdScreen from "@/app/(protected)/worksheets/[id]";
 import type {
   ProgressQuestion,
   WorksheetProgress,
@@ -26,6 +26,8 @@ let mockFocusEffect: (() => void) | undefined;
 const mockMutate = jest.fn();
 const mockReset = jest.fn();
 const mockReplace = jest.fn();
+const mockBack = jest.fn();
+let mockCanGoBack = true;
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: "worksheet-1" }),
@@ -36,6 +38,8 @@ jest.mock("expo-router", () => ({
   },
   router: {
     replace: (...args: unknown[]) => mockReplace(...args),
+    back: (...args: unknown[]) => mockBack(...args),
+    canGoBack: () => mockCanGoBack,
   },
 }));
 
@@ -147,6 +151,8 @@ describe("Worksheet detail", () => {
     mockMutate.mockReset();
     mockReset.mockReset();
     mockReplace.mockReset();
+    mockBack.mockReset();
+    mockCanGoBack = true;
     mockFocusEffect = undefined;
     mockMutationError = null;
   });
@@ -725,20 +731,49 @@ describe("Worksheet detail", () => {
 
     await render(<IdScreen />);
 
-    expect(screen.getByText("Home")).toBeTruthy();
+    expect(screen.queryByText("Home")).toBeNull();
     expect(screen.queryByText("Submit")).toBeNull();
+    expect(screen.getByTestId("worksheet-back-button")).toBeTruthy();
   });
 
-  test("shows Home on the last question and navigates home", async () => {
+  test("does not show Next or Home on the last question", async () => {
     const question = makeAnsweredQuestion({ promptText: "Only prompt" });
     mockWorksheet(makeReviewedWorksheet([question]));
 
     await render(<IdScreen />);
 
     expect(screen.queryByText("Next")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Home" }));
+    expect(screen.queryByText("Home")).toBeNull();
+    expect(screen.getByTestId("worksheet-back-button")).toBeTruthy();
+  });
+
+  test("shows the back button in answer mode", async () => {
+    mockWorksheet(makeWorksheet([makeQuestion()]));
+
+    await render(<IdScreen />);
+
+    expect(screen.getByTestId("worksheet-back-button")).toBeTruthy();
+  });
+
+  test("calls router.back when the back button is pressed with history", async () => {
+    mockWorksheet(makeWorksheet([makeQuestion()]));
+
+    await render(<IdScreen />);
+    await fireEvent.press(screen.getByTestId("worksheet-back-button"));
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("replaces with home when the back button is pressed without history", async () => {
+    mockCanGoBack = false;
+    mockWorksheet(makeWorksheet([makeQuestion()]));
+
+    await render(<IdScreen />);
+    await fireEvent.press(screen.getByTestId("worksheet-back-button"));
 
     expect(mockReplace).toHaveBeenCalledWith("/");
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   test("shows answer mode for a question added after completion", async () => {
@@ -806,6 +841,7 @@ describe("Worksheet detail", () => {
     await waitFor(() => {
       expect(screen.queryByText("Submit")).toBeNull();
     });
-    expect(screen.getByText("Home")).toBeTruthy();
+    expect(screen.getByTestId("worksheet-back-button")).toBeTruthy();
+    expect(screen.queryByText("Home")).toBeNull();
   });
 });

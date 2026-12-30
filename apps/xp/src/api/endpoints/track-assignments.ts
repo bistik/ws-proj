@@ -1,5 +1,9 @@
 import { apiClient, ApiError } from "@/api/client";
-import type { TrackOutline } from "@/types/api";
+import type {
+  TrackAssignment,
+  TrackAssignmentList,
+  TrackOutline,
+} from "@/types/api";
 
 export const TrackAssignmentsApi = {
   getLatest: async () => {
@@ -12,4 +16,13 @@ export const TrackAssignmentsApi = {
       throw error;
     }
   },
+  list: async () =>
+    apiClient<TrackAssignmentList>(
+      "/api/v1/tracks/assignments?limit=100&order=desc",
+    ),
+  selectTrack: async (assignmentId: string) =>
+    apiClient<TrackAssignment>(`/api/v1/tracks/assignments/${assignmentId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ isActive: true }),
+    }),
 };

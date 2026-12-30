@@ -55,6 +55,14 @@ export default function IdScreen() {
     }, []),
   );
 
+  function goHome() {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/");
+  }
+
   function handleSubmit(questionId: string, input: AnswerInput) {
     answerQuestion.mutate(
       { questionId, input },
@@ -234,6 +242,7 @@ export default function IdScreen() {
         <ProgressDots
           currentQuestionId={currentQuestion.id}
           questions={orderedQuestions}
+          onClose={goHome}
         />
         <ScrollView
           style={styles.scroll}
@@ -255,15 +264,14 @@ export default function IdScreen() {
         <ProgressDots
           currentQuestionId={reviewQuestion?.id}
           questions={orderedQuestions}
+          onClose={goHome}
         />
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={questionStyles.container}
         >
           {reviewQuestion ? renderReviewQuestion(reviewQuestion) : null}
-          {isLast ? (
-            <AppButton title="Home" onPress={() => router.replace("/")} />
-          ) : (
+          {isLast ? null : (
             <AppButton
               title="Next"
               onPress={() => setReviewIndex(currentIndex + 1)}
