@@ -287,7 +287,7 @@ test('shows only the assignment rows of the selected track', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Assignments Scope Owner')
+  await signUp(context, 'Assignments Scope Owner', 'admin')
   const firstTrack = await createTrack(context, 'Scoped Track One')
   const secondTrack = await createTrack(context, 'Scoped Track Two')
   const firstUser = await createUser(browser, 'Scoped User One')
@@ -308,7 +308,7 @@ test('hides soft-deleted assignment rows', async ({
   context,
   page,
 }) => {
-  await signUp(context, 'Assignments Deleted Row Owner')
+  await signUp(context, 'Assignments Deleted Row Owner', 'admin')
   const track = await createTrack(context, 'Deleted Assignment Track')
   const user = await createUser(browser, 'Deleted Assignment User')
   const assignment = await createAssignment(context, track.id, user.id)

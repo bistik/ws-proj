@@ -15,6 +15,7 @@ import {
   listTrackUnits,
   type TrackRow,
 } from "../../db/track/get-track";
+import { findFollowByPair } from "../../db/follow/get-follow";
 import { findUser } from "../../db/user/find-user";
 import { httpError } from "../../http-error";
 import {
@@ -632,7 +633,8 @@ const assignUserRoute = createRoute({
   description:
     "Requires the teacher or admin role on an owned track. " +
     "The track must be active and owned by the caller. The target " +
-    "user must exist. The new share is pending and notifies the target " +
+    "user must exist. A teacher caller needs an accepted mutual follow " +
+    "with the target. The new share is pending and notifies the target " +
     "user. The target accepts before it becomes the current track and " +
     "clears the previous current flag.",
   security,
@@ -659,7 +661,9 @@ const assignUserRoute = createRoute({
       content: { "application/json": { schema: ErrorSchema } },
     },
     404: {
-      description: "The track or the target user was not found.",
+      description:
+        "The track was not found or is foreign, the target user was " +
+        "not found, or no accepted mutual follow exists.",
       content: { "application/json": { schema: ErrorSchema } },
     },
     409: {
@@ -681,6 +685,12 @@ tracks.openapi(assignUserRoute, async (c) => {
   const targetUser = await findUser(db, userId);
   if (!targetUser) {
     throw httpError(404, "User not found");
+  }
+  if (!c.get("isAdmin")) {
+    const mutualFollow = await findFollowByPair(db, c.get("userId"), userId);
+    if (!mutualFollow?.acceptedAt) {
+      throw httpError(404, "Mutual follow not found");
+    }
   }
   const existing = await findAssignmentByTrack(db, userId, id);
   if (existing) {

@@ -99,6 +99,26 @@ async function signUp(role: Role, name: string): Promise<Account> {
   };
 }
 
+async function mutualFollow(requester: Account, addressee: Account) {
+  const pendingRes = await app.request(
+    authRequest("/api/v1/follows", "POST", requester.token, {
+      addresseeId: addressee.userId,
+    }),
+    undefined,
+    env,
+  );
+  expect(pendingRes.status, "POST /api/v1/follows").toBe(201);
+  const pending = await pendingRes.json<{ id: string }>();
+  const acceptRes = await app.request(
+    authRequest(`/api/v1/follows/${pending.id}`, "PATCH", addressee.token, {
+      accepted: true,
+    }),
+    undefined,
+    env,
+  );
+  expect(acceptRes.status, "PATCH /api/v1/follows/{id}").toBe(200);
+}
+
 async function createTrack(token: string, title: string) {
   const res = await app.request(
     authRequest("/api/v1/tracks", "POST", token, { title }),
@@ -905,6 +925,7 @@ describe("admin cross-owner access", () => {
     const admin = await signUp("admin", "Assignment Admin");
     const learner = await signUp("user", "First Learner");
     const secondLearner = await signUp("user", "Second Learner");
+    await mutualFollow(owner, learner);
     const track = await createTrack(owner.token, "Owner assignment track");
 
     const existingRes = await app.request(

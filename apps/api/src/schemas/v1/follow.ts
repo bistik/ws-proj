@@ -49,6 +49,14 @@ export const FollowSchema = z
 export const FollowWithUsersSchema = FollowSchema.extend({
   requester: UserSchema,
   addressee: UserSchema,
+  activeTrackId: z
+    .string()
+    .nullable()
+    .openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+  activeTrackTitle: z
+    .string()
+    .nullable()
+    .openapi({ example: "Math" }),
 }).openapi("FollowWithUsers");
 
 // Query parameters of the follow list endpoint.
@@ -60,7 +68,8 @@ export const FollowListQuerySchema = z.object({
       description:
         "incoming lists the pending requests of the caller as addressee. " +
         "outgoing lists the pending requests of the caller as requester. " +
-        "accepted lists the accepted mutual follows of the caller. " +
+        "accepted lists the accepted mutual follows of the caller with " +
+        "the peer's current track fields. " +
         "all lists all follows and requires the admin role.",
     }),
   page: z.coerce

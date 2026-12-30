@@ -103,6 +103,30 @@ async function signUpNamed(name: string) {
   return { token: body.token, userId: body.user.id, name, email };
 }
 
+// Create one accepted mutual follow between two users.
+async function mutualFollow(
+  requester: { token: string; userId: string },
+  addressee: { token: string; userId: string },
+) {
+  const pendingRes = await app.request(
+    authRequest("/api/v1/follows", "POST", requester.token, {
+      addresseeId: addressee.userId,
+    }),
+    undefined,
+    env,
+  );
+  expect(pendingRes.status, "POST /api/v1/follows").toBe(201);
+  const pending = await pendingRes.json<{ id: string }>();
+  const acceptRes = await app.request(
+    authRequest(`/api/v1/follows/${pending.id}`, "PATCH", addressee.token, {
+      accepted: true,
+    }),
+    undefined,
+    env,
+  );
+  expect(acceptRes.status, "PATCH /api/v1/follows/{id}").toBe(200);
+}
+
 // Create one track for the given user. Return the response body.
 async function createTrack(token: string, title: string) {
   const res = await app.request(
@@ -784,6 +808,7 @@ describe("track owner assignment management", () => {
   test("assigns another user to an owned track with 201", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const res = await app.request(
@@ -814,6 +839,7 @@ describe("track owner assignment management", () => {
   test("shows an owner-created pending assignment in the target user's list", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const createRes = await app.request(
@@ -850,6 +876,7 @@ describe("track owner assignment management", () => {
   test("clears the previous current flag when accepting another shared track", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const firstTrack = await createTrack(alice.token, "First");
     const secondTrack = await createTrack(alice.token, "Second");
 
@@ -917,6 +944,7 @@ describe("track owner assignment management", () => {
   test("makes an accepted owner-created assignment current even when another track was current", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const firstTrack = await createTrack(alice.token, "First");
     const secondTrack = await createTrack(alice.token, "Second");
 
@@ -991,6 +1019,7 @@ describe("track owner assignment management", () => {
   test("rejects a duplicate assignment for the same user and track with 409", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const firstRes = await app.request(
@@ -1017,6 +1046,7 @@ describe("track owner assignment management", () => {
   test("re-assigns a track after the target user soft-deletes the assignment", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const firstRes = await app.request(
@@ -1061,7 +1091,7 @@ describe("track owner assignment management", () => {
     expect(accepted.isActive).toBe(true);
   });
 
-  test("allows a track owner to assign and un-assign their own user id", async () => {
+  test("rejects assigning a track to the owner without a mutual follow with 404", async () => {
     const alice = await signUpNamed("Alice Owner");
     const track = await createTrack(alice.token, "Math");
 
@@ -1072,32 +1102,8 @@ describe("track owner assignment management", () => {
       undefined,
       env,
     );
-    expect(createRes.status).toBe(201);
-    const created = await createRes.json<TrackAssignmentWithUser>();
-    expect(created.userId).toBe(alice.userId);
-    expect(created.userName).toBe("Alice Owner");
-    expect(created.userEmail).toBe(alice.email);
-
-    const deleteRes = await app.request(
-      authRequest(
-        `/api/v1/tracks/${track.id}/assignments/${created.id}`,
-        "DELETE",
-        alice.token,
-      ),
-      undefined,
-      env,
-    );
-    expect(deleteRes.status).toBe(204);
-
-    const listRes = await app.request(
-      authRequest(`/api/v1/tracks/${track.id}/assignments`, "GET", alice.token),
-      undefined,
-      env,
-    );
-    expect(listRes.status).toBe(200);
-    const listBody = await listRes.json<AssignmentListResponse>();
-    expect(listBody.total).toBe(0);
-    expect(listBody.assignments).toHaveLength(0);
+    expect(createRes.status).toBe(404);
+    expect(createRes.headers.get("content-type")).toContain("application/json");
   });
 
   test("rejects assigning to an unknown, soft-deleted, or foreign track with 404", async () => {
@@ -1158,6 +1164,9 @@ describe("track owner assignment management", () => {
     const bob = await signUpNamed("Bob Learner");
     const carol = await signUpNamed("Carol Learner");
     const dave = await signUpNamed("Dave Learner");
+    await mutualFollow(alice, bob);
+    await mutualFollow(alice, carol);
+    await mutualFollow(alice, dave);
     const mainTrack = await createTrack(alice.token, "Main");
     const otherTrack = await createTrack(alice.token, "Other");
 
@@ -1259,6 +1268,7 @@ describe("track owner assignment management", () => {
     const assignments: TrackAssignmentWithUser[] = [];
     for (let index = 0; index < 3; index += 1) {
       const learner = await signUpNamed(`Learner ${index}`);
+      await mutualFollow(alice, learner);
       const res = await app.request(
         authRequest(`/api/v1/tracks/${track.id}/assignments`, "POST", alice.token, {
           userId: learner.userId,
@@ -1364,6 +1374,7 @@ describe("track owner assignment management", () => {
   test("deletes another user's assignment and removes it from both lists", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const createRes = await app.request(
@@ -1412,6 +1423,7 @@ describe("track owner assignment management", () => {
   test("leaves no current assignment after deleting the current assignment", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const activeTrack = await createTrack(alice.token, "Active");
     const inactiveTrack = await createTrack(alice.token, "Inactive");
 
@@ -1485,6 +1497,7 @@ describe("track owner assignment management", () => {
   test("rejects a second delete of the same assignment with 404", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const createRes = await app.request(
@@ -1531,6 +1544,8 @@ describe("track owner assignment management", () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
     const carol = await signUpNamed("Carol Learner");
+    await mutualFollow(alice, bob);
+    await mutualFollow(alice, carol);
     const track = await createTrack(alice.token, "Math");
     const otherTrack = await createTrack(alice.token, "Other");
     const deletedTrack = await createTrack(alice.token, "Deleted");

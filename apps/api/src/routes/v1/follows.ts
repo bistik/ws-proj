@@ -60,6 +60,8 @@ function toFollowWithUsersJson(row: FollowWithUsersRow) {
     ...toFollowJson(row),
     requester: row.requester,
     addressee: row.addressee,
+    activeTrackId: row.activeTrackId,
+    activeTrackTitle: row.activeTrackTitle,
   };
 }
 
@@ -86,7 +88,8 @@ const listRoute = createRoute({
   description:
     "The view query selects incoming pending requests, outgoing " +
     "pending requests, accepted mutual follows, or all follows. The " +
-    "all view requires the admin role.",
+    "accepted view includes the peer's current track fields. The all " +
+    "view requires the admin role.",
   security,
   request: { query: FollowListQuerySchema },
   responses: {

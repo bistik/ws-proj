@@ -93,6 +93,35 @@ async function signUp(role = "user", name = "Test User") {
   return { token: body.token, userId: body.user.id, name, email };
 }
 
+// Create one accepted mutual follow between two users.
+async function mutualFollow(
+  requester: { token: string; userId: string },
+  addressee: { token: string; userId: string },
+) {
+  const pendingRes = await app.request(
+    authRequest("/api/v1/follows", "POST", requester.token, {
+      addresseeId: addressee.userId,
+    }),
+    undefined,
+    env,
+  );
+  expect(pendingRes.status, "POST /api/v1/follows").toBe(201);
+  const pending = await pendingRes.json<{ id: string }>();
+  const acceptRes = await app.request(
+    authRequest(`/api/v1/follows/${pending.id}`, "PATCH", addressee.token, {
+      accepted: true,
+    }),
+    undefined,
+    env,
+  );
+  expect(acceptRes.status, "PATCH /api/v1/follows/{id}").toBe(200);
+  await env.DB.prepare(
+    "DELETE FROM notification WHERE user_id IN (?, ?)",
+  )
+    .bind(requester.userId, addressee.userId)
+    .run();
+}
+
 // Create one track for the given user.
 async function createTrack(token: string, title: string) {
   const res = await app.request(
@@ -205,6 +234,7 @@ describe("shared track acceptance", () => {
   test("creates a pending share without a current track", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
 
     const assignment = await sharedTrack(alice.token, track.id, bob.userId);
@@ -235,6 +265,7 @@ describe("shared track acceptance", () => {
   test("accepts a pending share and makes the track current", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
     const pending = await sharedTrack(alice.token, track.id, bob.userId);
     expect(pending.status).toBe("pending");
@@ -263,6 +294,7 @@ describe("shared track acceptance", () => {
   test("clears the previous current flag when accepting a share", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const firstTrack = await createTrack(alice.token, "First");
     const secondTrack = await createTrack(alice.token, "Second");
 
@@ -305,6 +337,7 @@ describe("shared track acceptance", () => {
   test("rejects selecting a pending share as the current track", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
     const pending = await sharedTrack(alice.token, track.id, bob.userId);
     expect(pending.status).toBe("pending");
@@ -337,6 +370,7 @@ describe("shared track acceptance", () => {
   test("declines a pending share and soft-deletes the row", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
     const pending = await sharedTrack(alice.token, track.id, bob.userId);
     expect(pending.status).toBe("pending");
@@ -367,6 +401,7 @@ describe("shared track acceptance", () => {
   test("ignores pending and declined shares in the latest outline", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const acceptedTrack = await createTrack(alice.token, "Accepted");
     const pendingTrack = await createTrack(alice.token, "Pending");
 
@@ -413,6 +448,7 @@ describe("shared track acceptance", () => {
   test("excludes pending shares from the accepted assignment list", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const acceptedTrack = await createTrack(alice.token, "Accepted");
     const pendingTrack = await createTrack(alice.token, "Pending");
 
@@ -447,6 +483,7 @@ describe("shared track acceptance", () => {
   test("rejects accepting a share after the owner removes it", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Math");
     const pending = await sharedTrack(alice.token, track.id, bob.userId);
     expect(pending.status).toBe("pending");
@@ -469,6 +506,7 @@ describe("shared track acceptance", () => {
   test("allows only the target user to accept or decline a share", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const carol = await signUp("user", "Carol Other");
     const admin = await signUp("admin", "Admin User");
     const track = await createTrack(alice.token, "Math");
@@ -576,6 +614,7 @@ describe("shared track acceptance", () => {
   test("creates a notification for the share request only", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
     const firstTrack = await createTrack(alice.token, "First");
     const secondTrack = await createTrack(alice.token, "Second");
 

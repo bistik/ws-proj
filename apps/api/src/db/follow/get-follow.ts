@@ -7,23 +7,26 @@ import {
   asc,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   or,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { follow, user } from "../schema";
+import { follow, track, trackAssignment, user } from "../schema";
 import type { Db } from "../db";
 import type { UserRow } from "../user/find-user";
 
 // One row of the follow table.
 export type FollowRow = typeof follow.$inferSelect;
 
-// One follow row with both user summaries.
+// One follow row with both user summaries and the peer's current track.
 export type FollowWithUsersRow = FollowRow & {
   requester: UserRow;
   addressee: UserRow;
+  activeTrackId: string | null;
+  activeTrackTitle: string | null;
 };
 
 // Load the active row of one unordered user pair in either direction.
@@ -111,20 +114,59 @@ export async function listFollows(
       .offset((options.page - 1) * options.limit),
     db.select({ count: sql<number>`count(*)` }).from(follow).where(filter),
   ]);
+  const activeTracks = new Map<string, { id: string; title: string }>();
+  if (options.view === "accepted" && rows.length > 0) {
+    const peerIds = rows.map((row) =>
+      row.follow.requesterId === options.userId
+        ? row.follow.addresseeId
+        : row.follow.requesterId,
+    );
+    const trackRows = await db
+      .select({
+        userId: trackAssignment.userId,
+        id: track.id,
+        title: track.title,
+      })
+      .from(trackAssignment)
+      .innerJoin(
+        track,
+        and(eq(track.id, trackAssignment.trackId), isNull(track.deletedAt)),
+      )
+      .where(
+        and(
+          inArray(trackAssignment.userId, peerIds),
+          eq(trackAssignment.isActive, true),
+          isNotNull(trackAssignment.acceptedAt),
+          isNull(trackAssignment.deletedAt),
+        ),
+      );
+    for (const item of trackRows) {
+      activeTracks.set(item.userId, { id: item.id, title: item.title });
+    }
+  }
   return {
-    rows: rows.map((row) => ({
-      ...row.follow,
-      requester: {
-        id: row.follow.requesterId,
-        name: row.requesterName,
-        email: row.requesterEmail,
-      },
-      addressee: {
-        id: row.follow.addresseeId,
-        name: row.addresseeName,
-        email: row.addresseeEmail,
-      },
-    })),
+    rows: rows.map((row) => {
+      const peerId =
+        row.follow.requesterId === options.userId
+          ? row.follow.addresseeId
+          : row.follow.requesterId;
+      const activeTrack = activeTracks.get(peerId);
+      return {
+        ...row.follow,
+        requester: {
+          id: row.follow.requesterId,
+          name: row.requesterName,
+          email: row.requesterEmail,
+        },
+        addressee: {
+          id: row.follow.addresseeId,
+          name: row.addresseeName,
+          email: row.addresseeEmail,
+        },
+        activeTrackId: activeTrack?.id ?? null,
+        activeTrackTitle: activeTrack?.title ?? null,
+      };
+    }),
     total: Number(countRow?.count ?? 0),
   };
 }
