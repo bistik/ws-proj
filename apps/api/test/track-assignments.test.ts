@@ -141,6 +141,17 @@ async function selectAssignment(token: string, id: string) {
   return res.json<TrackAssignment>();
 }
 
+// Accept one pending shared assignment as the target user.
+async function acceptAssignment(token: string, id: string) {
+  const res = await app.request(
+    authRequest(`/api/v1/tracks/assignments/${id}/accept`, "POST", token),
+    undefined,
+    env,
+  );
+  expect(res.status, "POST accept must accept the assignment").toBe(200);
+  return res.json<TrackAssignment>();
+}
+
 describe("track assignments", () => {
   test("rejects unauthenticated requests with 401", async () => {
     const id = crypto.randomUUID();
@@ -788,7 +799,9 @@ describe("track owner assignment management", () => {
     expect(body.id).toBeTruthy();
     expect(body.userId).toBe(bob.userId);
     expect(body.trackId).toBe(track.id);
-    expect(body.isActive).toBe(true);
+    expect(body.isActive).toBe(false);
+    expect(body.status).toBe("pending");
+    expect(body.acceptedAt).toBeNull();
     expect(body.trackTitle).toBe("Math");
     expect(body.userName).toBe("Bob Learner");
     expect(body.userEmail).toBe(bob.email);
@@ -798,7 +811,7 @@ describe("track owner assignment management", () => {
     expect(body).not.toHaveProperty("deleted_at");
   });
 
-  test("shows an owner-created assignment in the target user's list", async () => {
+  test("shows an owner-created pending assignment in the target user's list", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
     const track = await createTrack(alice.token, "Math");
@@ -828,11 +841,13 @@ describe("track owner assignment management", () => {
       userId: bob.userId,
       trackId: track.id,
       trackTitle: "Math",
-      isActive: true,
+      isActive: false,
+      status: "pending",
+      acceptedAt: null,
     });
   });
 
-  test("clears the previous current flag when assigning another track", async () => {
+  test("clears the previous current flag when accepting another shared track", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
     const firstTrack = await createTrack(alice.token, "First");
@@ -850,6 +865,8 @@ describe("track owner assignment management", () => {
     );
     expect(firstRes.status).toBe(201);
     const first = await firstRes.json<TrackAssignmentWithUser>();
+    const firstAccepted = await acceptAssignment(bob.token, first.id);
+    expect(firstAccepted.isActive).toBe(true);
 
     const secondRes = await app.request(
       authRequest(
@@ -863,6 +880,9 @@ describe("track owner assignment management", () => {
     );
     expect(secondRes.status).toBe(201);
     const second = await secondRes.json<TrackAssignmentWithUser>();
+    expect(second.isActive).toBe(false);
+    const secondAccepted = await acceptAssignment(bob.token, second.id);
+    expect(secondAccepted.isActive).toBe(true);
 
     const listRes = await app.request(
       authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
@@ -894,7 +914,7 @@ describe("track owner assignment management", () => {
     });
   });
 
-  test("makes an owner-created assignment current even when another track was current", async () => {
+  test("makes an accepted owner-created assignment current even when another track was current", async () => {
     const alice = await signUpNamed("Alice Owner");
     const bob = await signUpNamed("Bob Learner");
     const firstTrack = await createTrack(alice.token, "First");
@@ -912,9 +932,10 @@ describe("track owner assignment management", () => {
     );
     expect(firstRes.status).toBe(201);
     const first = await firstRes.json<TrackAssignmentWithUser>();
+    await acceptAssignment(bob.token, first.id);
 
     // Create no longer accepts isActive. A legacy field must not clear the
-    // current flag of the new assignment.
+    // current flag of the first accepted assignment.
     const secondRes = await app.request(
       authRequest(
         `/api/v1/tracks/${secondTrack.id}/assignments`,
@@ -927,7 +948,21 @@ describe("track owner assignment management", () => {
     );
     expect(secondRes.status).toBe(201);
     const second = await secondRes.json<TrackAssignmentWithUser>();
-    expect(second.isActive).toBe(true);
+    expect(second.isActive).toBe(false);
+    expect(second.status).toBe("pending");
+
+    const beforeRes = await app.request(
+      authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
+      undefined,
+      env,
+    );
+    expect(beforeRes.status).toBe(200);
+    const beforeBody = await beforeRes.json<AssignmentListResponse>();
+    expect(beforeBody.assignments.filter((row) => row.isActive)).toEqual([
+      expect.objectContaining({ id: first.id, isActive: true }),
+    ]);
+
+    await acceptAssignment(bob.token, second.id);
 
     const listRes = await app.request(
       authRequest("/api/v1/tracks/assignments?limit=100", "GET", bob.token),
@@ -1017,9 +1052,13 @@ describe("track owner assignment management", () => {
     const body = await res.json<TrackAssignmentWithUser>();
     expect(body.id).not.toBe(first.id);
     expect(body.userId).toBe(bob.userId);
-    expect(body.isActive).toBe(true);
+    expect(body.isActive).toBe(false);
+    expect(body.status).toBe("pending");
     expect(body.userName).toBe("Bob Learner");
     expect(body.userEmail).toBe(bob.email);
+
+    const accepted = await acceptAssignment(bob.token, body.id);
+    expect(accepted.isActive).toBe(true);
   });
 
   test("allows a track owner to assign and un-assign their own user id", async () => {
@@ -1122,22 +1161,27 @@ describe("track owner assignment management", () => {
     const mainTrack = await createTrack(alice.token, "Main");
     const otherTrack = await createTrack(alice.token, "Other");
 
-    const createOne = async (trackId: string, userId: string) => {
+    const createOne = async (
+      trackId: string,
+      user: { token: string; userId: string },
+    ) => {
       const res = await app.request(
         authRequest(`/api/v1/tracks/${trackId}/assignments`, "POST", alice.token, {
-          userId,
+          userId: user.userId,
         }),
         undefined,
         env,
       );
       expect(res.status).toBe(201);
-      return res.json<TrackAssignmentWithUser>();
+      const created = await res.json<TrackAssignmentWithUser>();
+      await acceptAssignment(user.token, created.id);
+      return created;
     };
 
-    const bobMain = await createOne(mainTrack.id, bob.userId);
-    await createOne(otherTrack.id, bob.userId);
-    const carolMain = await createOne(mainTrack.id, carol.userId);
-    const daveMain = await createOne(mainTrack.id, dave.userId);
+    const bobMain = await createOne(mainTrack.id, bob);
+    await createOne(otherTrack.id, bob);
+    const carolMain = await createOne(mainTrack.id, carol);
+    const daveMain = await createOne(mainTrack.id, dave);
 
     const deleteRes = await app.request(
       authRequest(
@@ -1172,9 +1216,11 @@ describe("track owner assignment management", () => {
 
     for (const row of body.assignments) {
       expect(Object.keys(row).sort()).toEqual([
+        "acceptedAt",
         "createdAt",
         "id",
         "isActive",
+        "status",
         "trackId",
         "trackTitle",
         "updatedAt",
@@ -1185,6 +1231,8 @@ describe("track owner assignment management", () => {
       expect(row.trackId).toBe(mainTrack.id);
       expect(row.trackTitle).toBe("Main");
       expect(typeof row.isActive).toBe("boolean");
+      expect(row.status).toBe("accepted");
+      expect(typeof row.acceptedAt).toBe("string");
       expect(typeof row.userName).toBe("string");
       expect(typeof row.userEmail).toBe("string");
     }
