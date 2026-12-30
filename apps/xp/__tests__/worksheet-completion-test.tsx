@@ -1,5 +1,5 @@
 import { ApiError } from "@/api/client";
-import IdScreen from "@/app/(protected)/(tabs)/worksheets/[id]";
+import IdScreen from "@/app/(protected)/worksheets/[id]";
 import type {
   AnswerResponse,
   ProgressBadge,
@@ -427,7 +427,8 @@ describe("Worksheet completion", () => {
       screen.queryByRole("button", { name: "Review answers" }),
     ).toBeNull();
     expect(screen.getByLabelText("Question 1 of 1, current")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Home" })).toBeTruthy();
+    expect(screen.getByTestId("worksheet-back-button")).toBeTruthy();
+    expect(screen.queryByText("Home")).toBeNull();
   });
 
   test("shows a fallback tile when the badge image fails to load", async () => {
@@ -513,6 +514,7 @@ describe("Worksheet completion", () => {
     expect(screen.queryByText(congratsHeading)).toBeNull();
     expect(screen.queryByLabelText("New badge")).toBeNull();
     expect(screen.getByLabelText("Question 1 of 1, current")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Home" })).toBeTruthy();
+    expect(screen.getByTestId("worksheet-back-button")).toBeTruthy();
+    expect(screen.queryByText("Home")).toBeNull();
   });
 });

@@ -1,14 +1,21 @@
+import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
 import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
-import { Link } from "expo-router";
+import { Link, router } from "expo-router";
 import type { ComponentProps } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export default function Index() {
+export default function IndexScreen() {
   const {
     data: trackOutline,
     isPending,
@@ -39,6 +46,10 @@ export default function Index() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <AppText style={styles.trackTitle}>{trackOutline.trackTitle}</AppText>
+        <AppButton
+          title="Switch track"
+          onPress={() => router.navigate("/tracks")}
+        />
         {trackOutline.units.length === 0 ? (
           <AppText>This track has no units yet.</AppText>
         ) : (
@@ -102,7 +113,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 12,
-    marginTop: 48,
+    marginTop: Platform.OS === "web" ? 80 : 48,
     gap: 12,
   },
   trackTitle: {

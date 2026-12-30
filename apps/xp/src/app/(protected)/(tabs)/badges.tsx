@@ -8,7 +8,7 @@ import { useBadgeEarnings } from "@/hooks/queries/use-badge-earnings";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export default function Index() {
+export default function BadgesScreen() {
   const {
     data,
     isPending,

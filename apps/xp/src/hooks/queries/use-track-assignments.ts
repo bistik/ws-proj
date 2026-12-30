@@ -18,3 +18,20 @@ export function useLatestTrackAssignment() {
     },
   });
 }
+
+export function useTrackAssignments() {
+  return useQuery({
+    queryKey: ["track-assignments", "list"],
+    queryFn: TrackAssignmentsApi.list,
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500
+      ) {
+        return false;
+      }
+      return failureCount < 3;
+    },
+  });
+}

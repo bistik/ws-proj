@@ -1,9 +1,32 @@
 import Index from "@/app/(protected)/(tabs)/index";
 import type { TrackOutline } from "@/types/api";
-import { render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 
 const mockUseLatestTrackAssignment = jest.fn();
+const mockNavigate = jest.fn();
+const mockLinkHrefs: unknown[] = [];
+
+jest.mock("expo-router", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  return {
+    router: {
+      navigate: (...args: unknown[]) => mockNavigate(...args),
+    },
+    Link: ({
+      href,
+      children,
+    }: {
+      href: unknown;
+      children: ReactElement<Record<string, unknown>>;
+    }) =>
+      React.cloneElement(children, {
+        accessibilityRole: "link",
+        onPress: () => mockLinkHrefs.push(href),
+      }),
+  };
+});
 
 jest.mock("@/hooks/queries/use-track-assignments", () => ({
   useLatestTrackAssignment: () => mockUseLatestTrackAssignment(),
@@ -63,6 +86,8 @@ const trackOutline: TrackOutline = {
 describe("Home outline", () => {
   beforeEach(() => {
     mockUseLatestTrackAssignment.mockReset();
+    mockNavigate.mockReset();
+    mockLinkHrefs.length = 0;
   });
 
   test("shows the loading indicator while pending", async () => {
@@ -80,6 +105,7 @@ describe("Home outline", () => {
 
     expect(textContent(screen.toJSON())).toEqual([
       "Math",
+      "Switch track",
       "Fractions",
       "Add fractions",
       "Decimals",
@@ -98,7 +124,11 @@ describe("Home outline", () => {
 
     await render(<Index />);
 
-    expect(textContent(screen.toJSON())).toEqual(["Math", "Fractions"]);
+    expect(textContent(screen.toJSON())).toEqual([
+      "Math",
+      "Switch track",
+      "Fractions",
+    ]);
   });
 
   test("shows the empty track message", async () => {
@@ -190,5 +220,32 @@ describe("Home outline", () => {
     expect(screen.getByLabelText("Multiply decimals")).toBeTruthy();
     expect(screen.queryByText("✓")).toBeNull();
     expect(screen.queryByLabelText(/completed/)).toBeNull();
+  });
+
+  test("opens the Tracks tab from Switch track", async () => {
+    mockQuery({ data: trackOutline });
+
+    await render(<Index />);
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Switch track" }),
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith("/tracks");
+  });
+
+  test("links worksheet rows to the worksheet detail route", async () => {
+    mockQuery({ data: trackOutline });
+
+    await render(<Index />);
+
+    await fireEvent.press(
+      screen.getByRole("link", { name: "Add fractions" }),
+    );
+
+    expect(mockLinkHrefs).toContainEqual({
+      pathname: "/worksheets/[id]",
+      params: { id: "worksheet-1" },
+    });
   });
 });
