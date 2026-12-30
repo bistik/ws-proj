@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -6,6 +7,7 @@ import { z } from 'zod'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { StatusPage } from '@/components/ui/status-page'
 import { createTrackAssignment } from '@/server/tracks/create-track-assignment'
@@ -32,10 +34,65 @@ export const Route = createFileRoute(
 // The user field is required.
 const userSchema = z.string().min(1, 'Select a user.')
 
+type UserOption = {
+  id: string
+  name: string
+  email: string
+}
+
 function NewTrackAssignment() {
   const { track, users } = Route.useLoaderData()
   const { trackId } = Route.useParams()
   const navigate = useNavigate()
+  const [options, setOptions] = useState<UserOption[]>(users?.users ?? [])
+  const [query, setQuery] = useState('')
+  const [selectedUser, setSelectedUser] = useState<UserOption | null>(null)
+  const [hasSearched, setHasSearched] = useState(false)
+  const generation = useRef(0)
+
+  const trimmedQuery = query.trim()
+  const showShortHint = trimmedQuery.length < 2
+  const displayedUsers =
+    selectedUser !== null &&
+    !options.some((user) => user.id === selectedUser.id)
+      ? [...options, selectedUser]
+      : options
+
+  useEffect(() => {
+    const search = query.trim()
+    if (search.length < 2) {
+      return
+    }
+    const requestId = generation.current
+    const searchField = search.includes('@') ? 'email' : 'name'
+    const timer = setTimeout(() => {
+      void (async () => {
+        const result = await listUsers({
+          data: { page: 1, limit: 100, search, searchField },
+        })
+        if (requestId !== generation.current || result === null) {
+          return
+        }
+        setOptions(result.users)
+        setHasSearched(true)
+      })()
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  function clearSearch() {
+    generation.current += 1
+    const requestId = generation.current
+    setQuery('')
+    void (async () => {
+      const result = await listUsers({ data: { page: 1, limit: 100 } })
+      if (requestId !== generation.current || result === null) {
+        return
+      }
+      setOptions(result.users)
+      setHasSearched(false)
+    })()
+  }
 
   const form = useForm({
     defaultValues: { userId: '' },
@@ -132,9 +189,48 @@ function NewTrackAssignment() {
         >
           {(field) => {
             const issue = field.state.meta.errors.at(0)
+            function selectUser(value: string) {
+              field.handleChange(value)
+              if (value === '') {
+                setSelectedUser(null)
+                return
+              }
+              const selected = displayedUsers.find((user) => user.id === value)
+              if (selected !== undefined) {
+                setSelectedUser(selected)
+              }
+            }
             return (
               <div className="grid gap-2">
                 <Label htmlFor="userId">User</Label>
+                <div className="grid gap-2">
+                  <Label htmlFor="user-search">Search users</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="user-search"
+                      placeholder="Search by name or email"
+                      value={query}
+                      onChange={(event) => {
+                        generation.current += 1
+                        setQuery(event.target.value)
+                      }}
+                    />
+                    {query.length > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={clearSearch}
+                      >
+                        Clear
+                      </Button>
+                    ) : null}
+                  </div>
+                  {showShortHint ? (
+                    <p className="text-muted-foreground text-sm">
+                      Type at least 2 characters to search.
+                    </p>
+                  ) : null}
+                </div>
                 <select
                   id="userId"
                   name="userId"
@@ -143,18 +239,23 @@ function NewTrackAssignment() {
                   onBlur={(event) => {
                     // A change before hydration never reaches the form
                     // state. The blur syncs the select value as a catch.
-                    field.handleChange(event.target.value)
+                    selectUser(event.target.value)
                     field.handleBlur()
                   }}
-                  onChange={(event) => field.handleChange(event.target.value)}
+                  onChange={(event) => selectUser(event.target.value)}
                 >
                   <option value="">Select a user</option>
-                  {users.users.map((user) => (
+                  {displayedUsers.map((user) => (
                     <option key={user.id} value={user.id}>
                       {user.name} ({user.email})
                     </option>
                   ))}
                 </select>
+                {hasSearched && options.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">
+                    No users match the search.
+                  </p>
+                ) : null}
                 {issue ? (
                   <p className="text-destructive text-sm">{issue.message}</p>
                 ) : null}

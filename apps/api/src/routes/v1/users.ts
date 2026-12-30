@@ -29,8 +29,9 @@ const listRoute = createRoute({
   tags: ["users"],
   summary: "List users for the assignment picker",
   description:
-    "Admin only. Search matches the name or the email, " +
-    "case-insensitively. The default sort is by name, then id.",
+    "Admin only. Search matches the name, the email, or both, " +
+    "case-insensitively. Use searchField to pick name or email. " +
+    "The default sort is by name, then id.",
   security,
   request: { query: UserListQuerySchema },
   responses: {
@@ -51,9 +52,14 @@ const listRoute = createRoute({
 
 users.openapi(listRoute, async (c) => {
   assertPermission(c, { user: ["list"] });
-  const { page, limit, search } = c.req.valid("query");
+  const { page, limit, search, searchField } = c.req.valid("query");
   const db = c.get("db");
-  const { rows, total } = await listUsers(db, { page, limit, search });
+  const { rows, total } = await listUsers(db, {
+    page,
+    limit,
+    search,
+    searchField,
+  });
   return c.json({ users: rows, page, limit, total }, 200);
 });
 

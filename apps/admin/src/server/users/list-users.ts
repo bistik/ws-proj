@@ -17,15 +17,28 @@ type ListUsersResult = {
   total: number
 }
 
+type ListUsersInput = {
+  page: number
+  limit: number
+  search?: string
+  searchField?: 'name' | 'email'
+}
+
 // Server only. Lists one page of users and forwards the cookie header.
 // Null on any error, so the page can show its own message.
 export const listUsers = createServerFn({ method: 'GET' })
-  .validator((input: { page: number; limit: number }) => input)
+  .validator((input: ListUsersInput) => input)
   .handler(async ({ data }): Promise<ListUsersResult | null> => {
     const query = new URLSearchParams({
       page: String(data.page),
       limit: String(data.limit),
     })
+    if (data.search !== undefined) {
+      query.set('search', data.search)
+    }
+    if (data.searchField !== undefined) {
+      query.set('searchField', data.searchField)
+    }
     const cookie = getRequest().headers.get('cookie')
     let res: Response
     try {

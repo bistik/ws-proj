@@ -11,10 +11,11 @@ type ListUsersOptions = {
   page: number;
   limit: number;
   search?: string;
+  searchField?: "name" | "email";
 };
 
 // List one page of users, sorted by name, then id. Search matches the
-// name or the email, case-insensitively.
+// chosen field case-insensitively, or the name and email when omitted.
 export async function listUsers(
   db: Db,
   options: ListUsersOptions,
@@ -39,11 +40,18 @@ export async function listUsers(
   // non-ASCII names and emails match case-insensitively.
   const needle = search.toLowerCase();
   const matched = (await baseQuery())
-    .filter(
-      (row) =>
+    .filter((row) => {
+      if (options.searchField === "name") {
+        return row.name.toLowerCase().includes(needle);
+      }
+      if (options.searchField === "email") {
+        return row.email.toLowerCase().includes(needle);
+      }
+      return (
         row.name.toLowerCase().includes(needle) ||
-        row.email.toLowerCase().includes(needle),
-    )
+        row.email.toLowerCase().includes(needle)
+      );
+    })
     .sort((left, right) => {
       if (left.name < right.name) return -1;
       if (left.name > right.name) return 1;
