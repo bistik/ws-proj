@@ -228,7 +228,7 @@ test('rejects an empty user without sending a request', async ({
   expect(posts.count).toBe(0)
 })
 
-test('creates an assignment without an active flag and shows it as current', async ({
+test('creates a pending assignment without an active flag', async ({
   browser,
   context,
   page,
@@ -253,7 +253,7 @@ test('creates an assignment without an active flag and shows it as current', asy
   await expect(row).toContainText(user.name)
   await expect(row).toContainText(user.email)
   await expect(
-    row.getByRole('cell', { name: 'Current', exact: true }),
+    row.getByRole('cell', { name: 'Not current', exact: true }),
   ).toBeVisible()
   expect(posts.count).toBe(1)
   expect(posts.bodies[0]).not.toContain('isActive')
