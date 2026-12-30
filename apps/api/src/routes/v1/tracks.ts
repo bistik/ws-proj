@@ -31,7 +31,7 @@ import {
   type TrackAssignmentWithUser,
 } from "../../db/track-assignment/get-track-assignment";
 import {
-  insertTrackAssignment,
+  insertPendingTrackAssignment,
   softDeleteTrackAssignmentFromTrack,
 } from "../../db/track-assignment/mutate-track-assignment";
 import { assertPermission, ownerScope, type Env } from "./session";
@@ -116,6 +116,8 @@ function toTrackAssignmentWithUserJson(row: TrackAssignmentWithUser) {
     trackId: row.trackId,
     trackTitle: row.trackTitle,
     isActive: row.isActive,
+    status: row.acceptedAt ? ("accepted" as const) : ("pending" as const),
+    acceptedAt: row.acceptedAt ? row.acceptedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -630,8 +632,9 @@ const assignUserRoute = createRoute({
   description:
     "Requires the teacher or admin role on an owned track. " +
     "The track must be active and owned by the caller. The target " +
-    "user must exist. The new assignment becomes the current track of " +
-    "the target user and clears the previous current flag.",
+    "user must exist. The new share is pending and notifies the target " +
+    "user. The target accepts before it becomes the current track and " +
+    "clears the previous current flag.",
   security,
   request: {
     params: IdParamsSchema,
@@ -684,10 +687,12 @@ tracks.openapi(assignUserRoute, async (c) => {
     throw httpError(409, "Track assignment already exists");
   }
   try {
-    const row = await insertTrackAssignment(db, {
+    const row = await insertPendingTrackAssignment(db, {
       id: crypto.randomUUID(),
+      notificationId: crypto.randomUUID(),
       userId,
       trackId: id,
+      actorId: c.get("userId"),
     });
     return c.json(
       toTrackAssignmentWithUserJson({

@@ -186,8 +186,8 @@ export const track = sqliteTable(
   ],
 );
 
-// One assignment of a track to a learner. Every row with deleted_at
-// null is an available track. is_active marks the current track. Only
+// One assignment of a track to a learner. A row with accepted_at null
+// is pending. An accepted non-deleted row is an available track. Only
 // one assignment of a learner is current.
 export const trackAssignment = sqliteTable(
   "track_assignment",
@@ -202,6 +202,7 @@ export const trackAssignment = sqliteTable(
     isActive: integer("is_active", { mode: "boolean" })
       .notNull()
       .default(false),
+    acceptedAt: integer("accepted_at", { mode: "timestamp" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),

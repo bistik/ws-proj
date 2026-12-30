@@ -24,8 +24,8 @@ async function deleteTrack(context: BrowserContext, trackId: string) {
   expect(res.status()).toBe(204)
 }
 
-// Signs up a separate user and returns its id, name, and email.
-async function createUser(browser: Browser, name: string) {
+// Signs up a separate user and keeps its session context open.
+async function createUserWithContext(browser: Browser, name: string) {
   const other = await browser.newContext()
   const email = await signUp(other, name, 'admin')
   const res = await other.request.get(
@@ -37,11 +37,18 @@ async function createUser(browser: Browser, name: string) {
     users: { id: string; name: string; email: string }[]
   }
   const user = data.users.find((row) => row.email === email)
-  await other.close()
   if (user === undefined) {
+    await other.close()
     throw new Error(`the created user ${email} is not in the user list`)
   }
-  return user
+  return { user, context: other }
+}
+
+// Signs up a separate user and returns its id, name, and email.
+async function createUser(browser: Browser, name: string) {
+  const created = await createUserWithContext(browser, name)
+  await created.context.close()
+  return created.user
 }
 
 // Assigns one user to one track through the API.
@@ -61,18 +68,11 @@ async function createAssignment(
   return (await res.json()) as { id: string; createdAt: string }
 }
 
-// Sets the current-track flag of one assignment through the API.
-async function setAssignmentActive(
-  context: BrowserContext,
-  assignmentId: string,
-  isActive: boolean,
-) {
-  const res = await context.request.patch(
-    `${API_URL}/api/v1/tracks/assignments/${assignmentId}`,
-    {
-      headers: { Origin: ADMIN_URL },
-      data: { isActive },
-    },
+// Accepts one pending assignment as its target user.
+async function acceptAssignment(context: BrowserContext, assignmentId: string) {
+  const res = await context.request.post(
+    `${API_URL}/api/v1/tracks/assignments/${assignmentId}/accept`,
+    { headers: { Origin: ADMIN_URL } },
   )
   expect(res.status()).toBe(200)
 }
@@ -217,11 +217,15 @@ test('lists assignment rows with User, Current, and Created columns', async ({
 }) => {
   await signUp(context, 'Assignments List Owner', 'admin')
   const track = await createTrack(context, 'Assignments List Track')
-  const activeUser = await createUser(browser, 'Assigned Active User')
+  const activeUser = await createUserWithContext(
+    browser,
+    'Assigned Active User',
+  )
   const inactiveUser = await createUser(browser, 'Assigned Inactive User')
-  const active = await createAssignment(context, track.id, activeUser.id)
+  const active = await createAssignment(context, track.id, activeUser.user.id)
   const inactive = await createAssignment(context, track.id, inactiveUser.id)
-  await setAssignmentActive(context, inactive.id, false)
+  await acceptAssignment(activeUser.context, active.id)
+  await activeUser.context.close()
 
   await page.goto(assignmentsUrl(track.id))
 
@@ -233,9 +237,9 @@ test('lists assignment rows with User, Current, and Created columns', async ({
     'Created',
   ])
 
-  const activeRow = assignmentRow(page, activeUser.email)
-  await expect(activeRow).toContainText(activeUser.name)
-  await expect(activeRow).toContainText(activeUser.email)
+  const activeRow = assignmentRow(page, activeUser.user.email)
+  await expect(activeRow).toContainText(activeUser.user.name)
+  await expect(activeRow).toContainText(activeUser.user.email)
   await expect(
     activeRow.getByRole('cell', { name: 'Current', exact: true }),
   ).toBeVisible()
@@ -258,18 +262,21 @@ test('clears the previous current mark when the same student gets a new assignme
   await signUp(context, 'Assignments Switch Owner', 'admin')
   const firstTrack = await createTrack(context, 'Current Switch First Track')
   const secondTrack = await createTrack(context, 'Current Switch Second Track')
-  const user = await createUser(browser, 'Current Switch User')
-  await createAssignment(context, firstTrack.id, user.id)
-  await createAssignment(context, secondTrack.id, user.id)
+  const user = await createUserWithContext(browser, 'Current Switch User')
+  const first = await createAssignment(context, firstTrack.id, user.user.id)
+  const second = await createAssignment(context, secondTrack.id, user.user.id)
+  await acceptAssignment(user.context, first.id)
+  await acceptAssignment(user.context, second.id)
+  await user.context.close()
 
   await page.goto(assignmentsUrl(firstTrack.id))
-  const firstRow = assignmentRow(page, user.email)
+  const firstRow = assignmentRow(page, user.user.email)
   await expect(
     firstRow.getByRole('cell', { name: 'Not current', exact: true }),
   ).toBeVisible()
 
   await page.goto(assignmentsUrl(secondTrack.id))
-  const secondRow = assignmentRow(page, user.email)
+  const secondRow = assignmentRow(page, user.user.email)
   await expect(
     secondRow.getByRole('cell', { name: 'Current', exact: true }),
   ).toBeVisible()

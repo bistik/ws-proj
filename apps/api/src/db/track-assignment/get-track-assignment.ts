@@ -3,7 +3,7 @@
  * not returned. Callers check track ownership where it applies.
  */
 
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   track,
   trackAssignment,
@@ -98,9 +98,9 @@ export type TrackOutline = {
   units: TrackOutlineUnit[];
 };
 
-// Load the current non-deleted assignment of one user, or the newest
-// non-deleted assignment when no row is current. Include ordered units
-// and worksheets ordered by position.
+// Load the current accepted non-deleted assignment of one user, or the
+// newest accepted non-deleted assignment when no row is current. Include
+// ordered units and worksheets ordered by position.
 export async function findLatestTrackOutline(
   db: Db,
   userId: string,
@@ -116,6 +116,7 @@ export async function findLatestTrackOutline(
       and(
         eq(trackAssignment.userId, userId),
         isNull(trackAssignment.deletedAt),
+        isNotNull(trackAssignment.acceptedAt),
       ),
     )
     .orderBy(

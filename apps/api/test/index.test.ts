@@ -197,6 +197,8 @@ describe("documentation", () => {
         "/api/v1/tracks/assignments",
         "/api/v1/tracks/assignments/latest",
         "/api/v1/tracks/assignments/{id}",
+        "/api/v1/tracks/assignments/{id}/accept",
+        "/api/v1/tracks/assignments/{id}/decline",
         "/api/v1/tracks",
         "/api/v1/tracks/{id}",
         "/api/v1/tracks/{id}/units",

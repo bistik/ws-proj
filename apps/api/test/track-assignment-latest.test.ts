@@ -433,6 +433,17 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
       env,
     );
     expect(assignRes.status).toBe(201);
+    const assignment = await assignRes.json<{ id: string }>();
+    const acceptRes = await app.request(
+      authRequest(
+        `/api/v1/tracks/assignments/${assignment.id}/accept`,
+        "POST",
+        bob.token,
+      ),
+      undefined,
+      env,
+    );
+    expect(acceptRes.status).toBe(200);
 
     const res = await getLatest(bob.token);
     expect(res.status).toBe(200);

@@ -16,8 +16,8 @@ export const CreateTrackAssignmentInputSchema = z
   })
   .openapi("CreateTrackAssignmentInput");
 
-// Body of the track owner assignment create endpoint. A new assignment
-// is always current for the target user.
+// Body of the track owner assignment create endpoint. A new share is
+// pending until the target user accepts it.
 export const AssignTrackUserInputSchema = z
   .object({
     userId: z
@@ -32,9 +32,9 @@ export const UpdateTrackAssignmentInputSchema = z
     isActive: z.boolean().openapi({
       example: true,
       description:
-        "The current-track flag of the assignment. True selects this " +
-        "row as current and clears the previous current row in the " +
-        "same write. False clears the current flag.",
+        "The current-track flag of the assignment. True selects an " +
+        "accepted row as current and clears the previous current row " +
+        "in the same write. False clears the current flag.",
     }),
   })
   .openapi("UpdateTrackAssignmentInput");
@@ -111,8 +111,19 @@ export const TrackAssignmentSchema = z
     isActive: z.boolean().openapi({
       example: true,
       description:
-        "The current-track flag. True while this is the current assignment of the learner.",
+        "The current-track flag. True while this is the current accepted " +
+        "assignment of the learner.",
     }),
+    status: z.enum(["pending", "accepted"]).openapi({
+      example: "accepted",
+      description:
+        "Pending shares wait for the target user to accept. Accepted " +
+        "assignments are available tracks.",
+    }),
+    acceptedAt: z
+      .string()
+      .nullable()
+      .openapi({ format: "date-time", example: null }),
     trackTitle: z.string().openapi({ example: "Math" }),
     createdAt: z.string().openapi({ format: "date-time" }),
     updatedAt: z.string().openapi({ format: "date-time" }),
