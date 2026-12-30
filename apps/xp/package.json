@@ -41,7 +41,7 @@
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.17",
-    "typescript": "catalog:"
+    "typescript": "catalog:expo"
   },
   "scripts": {
     "start": "expo start",

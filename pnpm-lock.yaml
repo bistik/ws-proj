@@ -201,6 +201,10 @@ catalogs:
     zod:
       specifier: ^4.6.7
       version: 4.6.7
+  expo:
+    typescript:
+      specifier: ~6.0.3
+      version: 6.0.3
 
 importers:
 
@@ -461,7 +465,7 @@ importers:
         specifier: ~58.0.17
         version: 58.0.17(269010f67a0c28218e9dc11eb09fc9e2)
       typescript:
-        specifier: 'catalog:'
+        specifier: catalog:expo
         version: 6.0.3
 
   packages/auth-permissions:

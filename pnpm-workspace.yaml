@@ -10,6 +10,10 @@ catalog:
   wrangler: "^4.170.0"
   zod: "^4.6.7"
 
+catalogs:
+  expo:
+    typescript: "~6.0.3"
+
 # Packages allowed to run install scripts (set by "pnpm approve-builds").
 # pnpm reads this setting only from the workspace root.
 allowBuilds:
