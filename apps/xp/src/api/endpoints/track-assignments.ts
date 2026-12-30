@@ -5,6 +5,14 @@ import type {
   TrackOutline,
 } from "@/types/api";
 
+export const TRACK_ASSIGNMENTS_PAGE_SIZE = 100;
+
+function listPage(page: number) {
+  return apiClient<TrackAssignmentList>(
+    `/api/v1/tracks/assignments?page=${page}&limit=${TRACK_ASSIGNMENTS_PAGE_SIZE}&order=desc`,
+  );
+}
+
 export const TrackAssignmentsApi = {
   getLatest: async () => {
     try {
@@ -16,10 +24,24 @@ export const TrackAssignmentsApi = {
       throw error;
     }
   },
-  list: async () =>
-    apiClient<TrackAssignmentList>(
-      "/api/v1/tracks/assignments?limit=100&order=desc",
-    ),
+  list: async () => {
+    const first = await listPage(1);
+    const assignments = [...first.assignments];
+    let current = first;
+
+    while (
+      assignments.length < first.total &&
+      current.assignments.length === TRACK_ASSIGNMENTS_PAGE_SIZE
+    ) {
+      current = await listPage(current.page + 1);
+      if (current.assignments.length === 0) {
+        break;
+      }
+      assignments.push(...current.assignments);
+    }
+
+    return { ...first, assignments };
+  },
   selectTrack: async (assignmentId: string) =>
     apiClient<TrackAssignment>(`/api/v1/tracks/assignments/${assignmentId}`, {
       method: "PATCH",
