@@ -12,6 +12,7 @@ const statements = {
   badge: ["create", "read", "update", "delete"],
   badgeSetting: ["read", "update"],
   teacherStudent: ["request", "list", "approve", "reject"],
+  follow: ["request", "read", "accept", "decline", "cancel", "delete", "list"],
 } as const;
 
 export const ac = createAccessControl(statements);
@@ -27,6 +28,7 @@ export const adminAc = ac.newRole({
   badge: [...statements.badge],
   badgeSetting: [...statements.badgeSetting],
   teacherStudent: [...statements.teacherStudent],
+  follow: [...statements.follow],
 });
 
 // Teacher can author content, read submissions, and manage requests.
@@ -37,6 +39,14 @@ export const teacherAc = ac.newRole({
   track: [...statements.track],
   submission: [...statements.submission],
   teacherStudent: [...statements.teacherStudent],
+  follow: [
+    "request",
+    "read",
+    "accept",
+    "decline",
+    "cancel",
+    "delete",
+  ],
 });
 
 // User has no admin or authoring actions.
@@ -51,6 +61,14 @@ export const userAc = ac.newRole({
   badge: [],
   badgeSetting: [],
   teacherStudent: [],
+  follow: [
+    "request",
+    "read",
+    "accept",
+    "decline",
+    "cancel",
+    "delete",
+  ],
 });
 
 export const roles = {

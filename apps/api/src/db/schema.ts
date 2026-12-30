@@ -600,6 +600,79 @@ export const llmCall = sqliteTable(
   ],
 );
 
+// One follow request or accepted mutual follow between two users. A
+// null accepted_at means pending. The pair is unordered: a unique
+// expression index blocks rows in both directions. A decline, cancel,
+// or unfollow deletes the row.
+export const follow = sqliteTable(
+  "follow",
+  {
+    id: text("id").primaryKey(),
+    requesterId: text("requester_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    addresseeId: text("addressee_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    acceptedAt: integer("accepted_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    // One row per unordered pair, whatever the direction.
+    uniqueIndex("follow_pair_unique").on(
+      sql`min(${table.requesterId}, ${table.addresseeId})`,
+      sql`max(${table.requesterId}, ${table.addresseeId})`,
+    ),
+    // Incoming pending requests and accepted pairs of an addressee.
+    index("follow_addressee_id_accepted_at_idx").on(
+      table.addresseeId,
+      table.acceptedAt,
+    ),
+    // Outgoing pending requests and accepted pairs of a requester.
+    index("follow_requester_id_accepted_at_idx").on(
+      table.requesterId,
+      table.acceptedAt,
+    ),
+    check(
+      "follow_no_self_check",
+      sql`${table.requesterId} <> ${table.addresseeId}`,
+    ),
+  ],
+);
+
+// One in-app notification of one recipient. entity_id points to the
+// follow or track_assignment row of the notification.
+export const notification = sqliteTable(
+  "notification",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    entityId: text("entity_id").notNull(),
+    readAt: integer("read_at", { mode: "timestamp" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    index("notification_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    check(
+      "notification_type_check",
+      sql`${table.type} in ('follow_request', 'track_share_request')`,
+    ),
+  ],
+);
+
 export const verification = sqliteTable(
   "verification",
   {
