@@ -78,6 +78,30 @@ async function signUp() {
   return { token: body.token, userId: body.user.id };
 }
 
+// Create one accepted mutual follow between two users.
+async function mutualFollow(
+  requester: { token: string; userId: string },
+  addressee: { token: string; userId: string },
+) {
+  const pendingRes = await app.request(
+    authRequest("/api/v1/follows", "POST", requester.token, {
+      addresseeId: addressee.userId,
+    }),
+    undefined,
+    env,
+  );
+  expect(pendingRes.status, "POST /api/v1/follows").toBe(201);
+  const pending = await pendingRes.json<{ id: string }>();
+  const acceptRes = await app.request(
+    authRequest(`/api/v1/follows/${pending.id}`, "PATCH", addressee.token, {
+      accepted: true,
+    }),
+    undefined,
+    env,
+  );
+  expect(acceptRes.status, "PATCH /api/v1/follows/{id}").toBe(200);
+}
+
 // Create one track. Return the response body.
 async function createTrack(token: string, title: string) {
   const res = await app.request(
@@ -416,6 +440,7 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
   test("returns units and worksheets of a track owned by another user", async () => {
     const alice = await signUp();
     const bob = await signUp();
+    await mutualFollow(alice, bob);
     const track = await createTrack(alice.token, "Alice track");
     const unit = await createUnit(alice.token, "Alice unit");
     await linkUnit(alice.token, track.id, unit.id);
