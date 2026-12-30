@@ -302,6 +302,38 @@ describe("shared track acceptance", () => {
     ]);
   });
 
+  test("rejects selecting a pending share as the current track", async () => {
+    const alice = await signUp("teacher", "Alice Owner");
+    const bob = await signUp("user", "Bob Learner");
+    const track = await createTrack(alice.token, "Math");
+    const pending = await sharedTrack(alice.token, track.id, bob.userId);
+    expect(pending.status).toBe("pending");
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/tracks/assignments/${pending.id}`,
+        "PATCH",
+        bob.token,
+        { isActive: true },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(404);
+    const row = await getAssignment(bob.token, pending.id);
+    expect(row.status).toBe(200);
+    expect(await row.json<TrackAssignment>()).toMatchObject({
+      id: pending.id,
+      status: "pending",
+      acceptedAt: null,
+      isActive: false,
+    });
+
+    const latest = await getLatest(bob.token);
+    expect(latest.status).toBe(404);
+  });
+
   test("declines a pending share and soft-deletes the row", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");

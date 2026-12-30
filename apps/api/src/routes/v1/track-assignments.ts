@@ -277,9 +277,9 @@ const patchRoute = createRoute({
   tags: ["tracks"],
   summary: "Update one track assignment",
   description:
-    "Setting isActive to true selects this row as the current track " +
-    "of the user and clears the previous current row. False clears the " +
-    "current flag.",
+    "Setting isActive to true selects this accepted row as the current " +
+    "track of the user and clears the previous current row. A pending " +
+    "share is rejected. False clears the current flag.",
   security,
   request: {
     params: IdParamsSchema,

@@ -32,9 +32,9 @@ export const UpdateTrackAssignmentInputSchema = z
     isActive: z.boolean().openapi({
       example: true,
       description:
-        "The current-track flag of the assignment. True selects this " +
-        "row as current and clears the previous current row in the " +
-        "same write. False clears the current flag.",
+        "The current-track flag of the assignment. True selects an " +
+        "accepted row as current and clears the previous current row " +
+        "in the same write. False clears the current flag.",
     }),
   })
   .openapi("UpdateTrackAssignmentInput");

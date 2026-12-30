@@ -3,7 +3,7 @@
  * filter by owner and by deleted_at inside the SQL statement.
  */
 
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { notification, trackAssignment } from "../schema";
 import type { Db } from "../db";
@@ -88,8 +88,8 @@ type UpdateTrackAssignmentInput = {
 };
 
 // Update one non-deleted assignment of one owner. Setting isActive to
-// true selects it as current and clears the previous current row in the
-// same D1 batch.
+// true selects one accepted row as current and clears the previous
+// current row in the same D1 batch.
 export async function updateTrackAssignment(
   db: Db,
   input: UpdateTrackAssignmentInput,
@@ -101,6 +101,7 @@ export async function updateTrackAssignment(
       and(
         eq(trackAssignment.id, input.id),
         eq(trackAssignment.userId, input.userId),
+        input.isActive ? isNotNull(trackAssignment.acceptedAt) : undefined,
         isNull(trackAssignment.deletedAt),
       ),
     )
@@ -113,8 +114,9 @@ export async function updateTrackAssignment(
 
   // Unset every other active assignment of the user first, or the
   // partial unique index rejects the update. The guard keeps the unset
-  // from running when a concurrent delete removed the target row.
-  const targetExists = sql`exists (select 1 from track_assignment where track_assignment.id = ${input.id} and track_assignment.user_id = ${input.userId} and track_assignment.deleted_at is null)`;
+  // from running when a concurrent delete removed the target row or the
+  // target is pending.
+  const targetExists = sql`exists (select 1 from track_assignment where track_assignment.id = ${input.id} and track_assignment.user_id = ${input.userId} and track_assignment.accepted_at is not null and track_assignment.deleted_at is null)`;
   const unset = db
     .update(trackAssignment)
     .set({ isActive: false, updatedAt: new Date() })

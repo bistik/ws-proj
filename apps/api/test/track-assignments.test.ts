@@ -1440,7 +1440,7 @@ describe("track owner assignment management", () => {
     );
     expect(inactiveRes.status).toBe(201);
     const inactive = await inactiveRes.json<TrackAssignmentWithUser>();
-    await selectAssignment(bob.token, active.id);
+    await acceptAssignment(bob.token, active.id);
 
     const deleteRes = await app.request(
       authRequest(
