@@ -6,7 +6,13 @@ import { LoadingView } from "@/components/status/LoadingView";
 import { useLatestTrackAssignment } from "@/hooks/queries/use-track-assignments";
 import { Link, router } from "expo-router";
 import type { ComponentProps } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function IndexScreen() {
@@ -107,7 +113,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 12,
-    marginTop: 48,
+    marginTop: Platform.OS === "web" ? 80 : 48,
     gap: 12,
   },
   trackTitle: {
