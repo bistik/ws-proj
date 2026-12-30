@@ -2,7 +2,7 @@
  * INSERT, UPDATE, and DELETE queries for the follow table.
  */
 
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { follow, notification } from "../schema";
 import type { Db } from "../db";
 import type { FollowRow } from "./get-follow";
@@ -25,7 +25,6 @@ export async function insertFollowRequest(
       id: input.followId,
       requesterId: input.requesterId,
       addresseeId: input.addresseeId,
-      status: "pending",
     })
     .returning();
   const notificationInsert = db.insert(notification).values({
@@ -52,12 +51,12 @@ export async function acceptFollowRequest(
 ): Promise<FollowRow | undefined> {
   const [row] = await db
     .update(follow)
-    .set({ status: "accepted", acceptedAt: input.acceptedAt })
+    .set({ acceptedAt: input.acceptedAt })
     .where(
       and(
         eq(follow.id, input.id),
         eq(follow.addresseeId, input.addresseeId),
-        eq(follow.status, "pending"),
+        isNull(follow.acceptedAt),
       ),
     )
     .returning();
@@ -80,7 +79,7 @@ export async function declineFollowRequest(
       and(
         eq(follow.id, input.id),
         eq(follow.addresseeId, input.addresseeId),
-        eq(follow.status, "pending"),
+        isNull(follow.acceptedAt),
       ),
     )
     .returning();
@@ -103,7 +102,7 @@ export async function cancelFollowRequest(
       and(
         eq(follow.id, input.id),
         eq(follow.requesterId, input.requesterId),
-        eq(follow.status, "pending"),
+        isNull(follow.acceptedAt),
       ),
     )
     .returning();
@@ -125,7 +124,7 @@ export async function deleteAcceptedFollowForParticipant(
     .where(
       and(
         eq(follow.id, input.id),
-        eq(follow.status, "accepted"),
+        isNotNull(follow.acceptedAt),
         or(
           eq(follow.requesterId, input.userId),
           eq(follow.addresseeId, input.userId),

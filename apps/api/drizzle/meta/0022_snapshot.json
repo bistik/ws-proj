@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "36b0ab23-d78b-4282-a20e-0e75f9a79b85",
+  "id": "fb77d87f-824f-4b07-b14f-b365d69db3f4",
   "prevId": "3d8e7dea-233e-4e68-a1b3-e11eee7c4cd8",
   "tables": {
     "account": {
@@ -534,14 +534,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -567,19 +559,19 @@
           ],
           "isUnique": true
         },
-        "follow_addressee_id_status_idx": {
-          "name": "follow_addressee_id_status_idx",
+        "follow_addressee_id_accepted_at_idx": {
+          "name": "follow_addressee_id_accepted_at_idx",
           "columns": [
             "addressee_id",
-            "status"
+            "accepted_at"
           ],
           "isUnique": false
         },
-        "follow_requester_id_status_idx": {
-          "name": "follow_requester_id_status_idx",
+        "follow_requester_id_accepted_at_idx": {
+          "name": "follow_requester_id_accepted_at_idx",
           "columns": [
             "requester_id",
-            "status"
+            "accepted_at"
           ],
           "isUnique": false
         }
@@ -618,10 +610,6 @@
         "follow_no_self_check": {
           "name": "follow_no_self_check",
           "value": "\"follow\".\"requester_id\" <> \"follow\".\"addressee_id\""
-        },
-        "follow_status_check": {
-          "name": "follow_status_check",
-          "value": "\"follow\".\"status\" in ('pending', 'accepted')"
         }
       }
     },

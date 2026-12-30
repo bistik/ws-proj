@@ -600,9 +600,10 @@ export const llmCall = sqliteTable(
   ],
 );
 
-// One follow request or accepted mutual follow between two users. The
-// pair is unordered: a unique expression index blocks rows in both
-// directions. A decline, cancel, or unfollow deletes the row.
+// One follow request or accepted mutual follow between two users. A
+// null accepted_at means pending. The pair is unordered: a unique
+// expression index blocks rows in both directions. A decline, cancel,
+// or unfollow deletes the row.
 export const follow = sqliteTable(
   "follow",
   {
@@ -613,7 +614,6 @@ export const follow = sqliteTable(
     addresseeId: text("addressee_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    status: text("status").notNull().default("pending"),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -626,22 +626,18 @@ export const follow = sqliteTable(
       sql`max(${table.requesterId}, ${table.addresseeId})`,
     ),
     // Incoming pending requests and accepted pairs of an addressee.
-    index("follow_addressee_id_status_idx").on(
+    index("follow_addressee_id_accepted_at_idx").on(
       table.addresseeId,
-      table.status,
+      table.acceptedAt,
     ),
     // Outgoing pending requests and accepted pairs of a requester.
-    index("follow_requester_id_status_idx").on(
+    index("follow_requester_id_accepted_at_idx").on(
       table.requesterId,
-      table.status,
+      table.acceptedAt,
     ),
     check(
       "follow_no_self_check",
       sql`${table.requesterId} <> ${table.addresseeId}`,
-    ),
-    check(
-      "follow_status_check",
-      sql`${table.status} in ('pending', 'accepted')`,
     ),
   ],
 );

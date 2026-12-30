@@ -54,7 +54,7 @@ function toFollowJson(row: FollowRow) {
     id: row.id,
     requesterId: row.requesterId,
     addresseeId: row.addresseeId,
-    status: row.status as "pending" | "accepted",
+    status: row.acceptedAt ? ("accepted" as const) : ("pending" as const),
     acceptedAt: row.acceptedAt ? row.acceptedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };

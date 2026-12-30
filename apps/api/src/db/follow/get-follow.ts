@@ -2,26 +2,23 @@
  * SELECT queries for the follow table.
  */
 
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { follow, user } from "../schema";
 import type { Db } from "../db";
 import type { UserRow } from "../user/find-user";
 
 // One row of the follow table.
 export type FollowRow = typeof follow.$inferSelect;
-
-// Load one follow row by id, whatever its status.
-export async function findFollowById(
-  db: Db,
-  id: string,
-): Promise<FollowRow | undefined> {
-  const [row] = await db
-    .select()
-    .from(follow)
-    .where(eq(follow.id, id))
-    .limit(1);
-  return row;
-}
 
 // Load the active row of one unordered user pair in either direction.
 export async function findFollowByPair(
@@ -57,7 +54,7 @@ export async function listIncomingRequests(
     .select()
     .from(follow)
     .where(
-      and(eq(follow.addresseeId, userId), eq(follow.status, "pending")),
+      and(eq(follow.addresseeId, userId), isNull(follow.acceptedAt)),
     )
     .orderBy(desc(follow.createdAt), sql`follow.rowid desc`);
 }
@@ -71,7 +68,7 @@ export async function listOutgoingRequests(
     .select()
     .from(follow)
     .where(
-      and(eq(follow.requesterId, userId), eq(follow.status, "pending")),
+      and(eq(follow.requesterId, userId), isNull(follow.acceptedAt)),
     )
     .orderBy(desc(follow.createdAt), sql`follow.rowid desc`);
 }
@@ -90,7 +87,7 @@ export async function listAcceptedPeers(
     .from(follow)
     .where(
       and(
-        eq(follow.status, "accepted"),
+        isNotNull(follow.acceptedAt),
         or(eq(follow.requesterId, userId), eq(follow.addresseeId, userId)),
       ),
     )

@@ -2,20 +2,18 @@ CREATE TABLE `follow` (
 	`id` text PRIMARY KEY NOT NULL,
 	`requester_id` text NOT NULL,
 	`addressee_id` text NOT NULL,
-	`status` text DEFAULT 'pending' NOT NULL,
 	`created_at` integer DEFAULT (unixepoch()) NOT NULL,
 	`accepted_at` integer,
 	FOREIGN KEY (`requester_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`addressee_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "follow_no_self_check" CHECK("follow"."requester_id" <> "follow"."addressee_id"),
-	CONSTRAINT "follow_status_check" CHECK("follow"."status" in ('pending', 'accepted'))
+	CONSTRAINT "follow_no_self_check" CHECK("follow"."requester_id" <> "follow"."addressee_id")
 );--> statement-breakpoint
 
 CREATE UNIQUE INDEX `follow_pair_unique` ON `follow` (min("requester_id", "addressee_id"), max("requester_id", "addressee_id"));--> statement-breakpoint
 
-CREATE INDEX `follow_addressee_id_status_idx` ON `follow` (`addressee_id`,`status`);--> statement-breakpoint
+CREATE INDEX `follow_addressee_id_accepted_at_idx` ON `follow` (`addressee_id`,`accepted_at`);--> statement-breakpoint
 
-CREATE INDEX `follow_requester_id_status_idx` ON `follow` (`requester_id`,`status`);--> statement-breakpoint
+CREATE INDEX `follow_requester_id_accepted_at_idx` ON `follow` (`requester_id`,`accepted_at`);--> statement-breakpoint
 
 CREATE TABLE `notification` (
 	`id` text PRIMARY KEY NOT NULL,
