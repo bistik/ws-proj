@@ -48,6 +48,8 @@ function NewTrackAssignment() {
   const [query, setQuery] = useState('')
   const [selectedUser, setSelectedUser] = useState<UserOption | null>(null)
   const [hasSearched, setHasSearched] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const hasSearchedRef = useRef(false)
   const generation = useRef(0)
 
   const trimmedQuery = query.trim()
@@ -59,21 +61,48 @@ function NewTrackAssignment() {
       : options
 
   useEffect(() => {
+    generation.current += 1
+    const requestId = generation.current
     const search = query.trim()
+
     if (search.length < 2) {
+      const restoreInitial = hasSearchedRef.current
+      hasSearchedRef.current = false
+      setHasSearched(false)
+      setSearchError(null)
+      if (!restoreInitial) {
+        return
+      }
+      void (async () => {
+        const result = await listUsers({ data: { page: 1, limit: 100 } })
+        if (requestId !== generation.current) {
+          return
+        }
+        if (result === null) {
+          setSearchError('Could not load users. Try again.')
+          return
+        }
+        setOptions(result.users)
+      })()
       return
     }
-    const requestId = generation.current
+
+    setSearchError(null)
     const searchField = search.includes('@') ? 'email' : 'name'
     const timer = setTimeout(() => {
       void (async () => {
         const result = await listUsers({
           data: { page: 1, limit: 100, search, searchField },
         })
-        if (requestId !== generation.current || result === null) {
+        if (requestId !== generation.current) {
+          return
+        }
+        if (result === null) {
+          setSearchError('Could not load users. Try again.')
           return
         }
         setOptions(result.users)
+        hasSearchedRef.current = true
         setHasSearched(true)
       })()
     }, 500)
@@ -82,16 +111,7 @@ function NewTrackAssignment() {
 
   function clearSearch() {
     generation.current += 1
-    const requestId = generation.current
     setQuery('')
-    void (async () => {
-      const result = await listUsers({ data: { page: 1, limit: 100 } })
-      if (requestId !== generation.current || result === null) {
-        return
-      }
-      setOptions(result.users)
-      setHasSearched(false)
-    })()
   }
 
   const form = useForm({
@@ -228,6 +248,11 @@ function NewTrackAssignment() {
                   {showShortHint ? (
                     <p className="text-muted-foreground text-sm">
                       Type at least 2 characters to search.
+                    </p>
+                  ) : null}
+                  {searchError ? (
+                    <p className="text-destructive text-sm" role="alert">
+                      {searchError}
                     </p>
                   ) : null}
                 </div>

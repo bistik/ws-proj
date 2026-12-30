@@ -114,9 +114,7 @@ async function selectUser(page: Page, user: UserOption) {
 
 // The search input of the user picker.
 function userSearchInput(page: Page) {
-  return page
-    .getByLabel(/search/i)
-    .or(page.getByPlaceholder(/search/i))
+  return page.getByLabel(/search/i).or(page.getByPlaceholder(/search/i))
 }
 
 // Signs up one user through the API without a browser context.
@@ -176,8 +174,7 @@ function listUsersInput(url: string) {
   try {
     const parsed = JSON.parse(payload) as { t?: SerovalNode }
     const root = serovalValue(parsed.t) as
-      | { data?: Record<string, unknown> }
-      | undefined
+      { data?: Record<string, unknown> } | undefined
     return root?.data ?? {}
   } catch {
     return {}
@@ -548,8 +545,12 @@ test('searches users by name without an @ and finds matching users', async ({
   expect(data.searchField).toBe('name')
 
   const select = userSelect(page)
-  await expect(select.locator('option', { hasText: first.email })).toHaveCount(1)
-  await expect(select.locator('option', { hasText: second.email })).toHaveCount(1)
+  await expect(select.locator('option', { hasText: first.email })).toHaveCount(
+    1,
+  )
+  await expect(select.locator('option', { hasText: second.email })).toHaveCount(
+    1,
+  )
 })
 
 test('searches users by email with an @ and finds a user beyond the first 100', async ({
@@ -581,7 +582,9 @@ test('searches users by email with an @ and finds a user beyond the first 100', 
   await page.reload()
   await waitForHydration(page)
   const select = userSelect(page)
-  await expect(select.locator('option', { hasText: targetEmail })).toHaveCount(0)
+  await expect(select.locator('option', { hasText: targetEmail })).toHaveCount(
+    0,
+  )
 
   const requests = await collectListUsersRequests(page)
   const input = userSearchInput(page)
@@ -591,7 +594,9 @@ test('searches users by email with an @ and finds a user beyond the first 100', 
   const data = listUsersInput(requests[0] ?? '')
   expect(data.search).toBe(targetEmail)
   expect(data.searchField).toBe('email')
-  await expect(select.locator('option', { hasText: targetEmail })).toHaveCount(1)
+  await expect(select.locator('option', { hasText: targetEmail })).toHaveCount(
+    1,
+  )
 })
 
 test('ignores an older user search response after a newer search starts', async ({
@@ -639,7 +644,9 @@ test('ignores an older user search response after a newer search starts', async 
   await expect.poll(() => oldRoute !== null, { timeout: 3000 }).toBe(true)
   await input.fill(newToken)
   const select = userSelect(page)
-  await expect(select.locator('option', { hasText: newUser.email })).toHaveCount(1)
+  await expect(
+    select.locator('option', { hasText: newUser.email }),
+  ).toHaveCount(1)
 
   const stale = oldRoute as Route | null
   if (stale !== null) {
@@ -656,8 +663,12 @@ test('ignores an older user search response after a newer search starts', async 
       // A canceled older request also does not replace newer results.
     }
   }
-  await expect(select.locator('option', { hasText: newUser.email })).toHaveCount(1)
-  await expect(select.locator('option', { hasText: oldUser.email })).toHaveCount(0)
+  await expect(
+    select.locator('option', { hasText: newUser.email }),
+  ).toHaveCount(1)
+  await expect(
+    select.locator('option', { hasText: oldUser.email }),
+  ).toHaveCount(0)
 })
 
 test('clears the user search, reloads the first 100 users, and keeps the selected user', async ({
@@ -699,8 +710,12 @@ test('clears the user search, reloads the first 100 users, and keeps the selecte
   expect(data.limit).toBe(100)
 
   await expect(select).toHaveValue(selected.id)
-  await expect(select.locator('option', { hasText: selected.email })).toHaveCount(1)
-  await expect(select.locator('option', { hasText: first.email })).toHaveCount(1)
+  await expect(
+    select.locator('option', { hasText: selected.email }),
+  ).toHaveCount(1)
+  await expect(select.locator('option', { hasText: first.email })).toHaveCount(
+    1,
+  )
   await expect(clearButton).toBeHidden()
 })
 
@@ -726,10 +741,14 @@ test('keeps the selected user as an option when the search does not include it',
   await input.fill(selectedToken)
   await selectUser(page, selected)
   await input.fill(otherToken)
-  await expect(select.locator('option', { hasText: other.email })).toHaveCount(1)
+  await expect(select.locator('option', { hasText: other.email })).toHaveCount(
+    1,
+  )
 
   await expect(select).toHaveValue(selected.id)
-  await expect(select.locator('option', { hasText: selected.email })).toHaveCount(1)
+  await expect(
+    select.locator('option', { hasText: selected.email }),
+  ).toHaveCount(1)
 })
 
 test('shows an empty state when no users match the search', async ({
@@ -749,6 +768,111 @@ test('shows an empty state when no users match the search', async ({
   await expect(
     page.getByText(/no (users|matches|matching|results)/i).first(),
   ).toBeVisible({ timeout: 5000 })
+})
+
+test('restores the initial users when the query drops below 2 characters after a search', async ({
+  browser,
+  context,
+  page,
+}) => {
+  const suffix = crypto.randomUUID().slice(0, 8)
+  await signUp(context, 'Search Restore Owner', 'admin')
+  const track = await createTrack(context, 'Restore Search Track')
+  const keep = await createUser(browser, `! Restore Keep Option ${suffix}`)
+
+  await page.goto(newAssignmentUrl(track.id))
+  await waitForHydration(page)
+  const input = userSearchInput(page)
+  await expect(input).toBeVisible()
+  const requests = await collectListUsersRequests(page)
+
+  await input.fill(`nomatch${suffix}`)
+  await expect.poll(() => requests.length, { timeout: 3000 }).toBe(1)
+  await expect(page.getByText('No users match the search.')).toBeVisible()
+
+  await input.fill('n')
+  await expect.poll(() => requests.length, { timeout: 3000 }).toBe(2)
+  const data = listUsersInput(requests[1] ?? '')
+  expect(data.search ?? null).toBeNull()
+  expect(data.searchField ?? null).toBeNull()
+  expect(data.page).toBe(1)
+  expect(data.limit).toBe(100)
+
+  await expect(page.getByText('No users match the search.')).toHaveCount(0)
+  const select = userSelect(page)
+  await expect(select.locator('option', { hasText: keep.email })).toHaveCount(1)
+})
+
+test('shows an error message when the user search fails', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Search Failure Owner', 'admin')
+  const track = await createTrack(context, 'Search Failure Track')
+
+  await page.goto(newAssignmentUrl(track.id))
+  await waitForHydration(page)
+  await page.route('**/_serverFn/**', async (route) => {
+    const request = route.request()
+    if (
+      request.method() === 'GET' &&
+      isListUsersRequest(request.url()) &&
+      listUsersInput(request.url()).search !== undefined
+    ) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ result: null }),
+      })
+      return
+    }
+    await route.continue()
+  })
+
+  const input = userSearchInput(page)
+  await expect(input).toBeVisible()
+  await input.fill('failuretoken')
+  await expect(page.getByText('Could not load users. Try again.')).toBeVisible({
+    timeout: 5000,
+  })
+})
+
+test('shows an error message when the user search cannot clear', async ({
+  context,
+  page,
+}) => {
+  await signUp(context, 'Clear Failure Owner', 'admin')
+  const track = await createTrack(context, 'Clear Failure Track')
+
+  await page.goto(newAssignmentUrl(track.id))
+  await waitForHydration(page)
+  const input = userSearchInput(page)
+  await expect(input).toBeVisible()
+  await input.fill('cleartoken')
+  await expect(page.getByText('No users match the search.')).toBeVisible({
+    timeout: 5000,
+  })
+  await page.route('**/_serverFn/**', async (route) => {
+    const request = route.request()
+    if (
+      request.method() === 'GET' &&
+      isListUsersRequest(request.url()) &&
+      listUsersInput(request.url()).search === undefined
+    ) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ result: null }),
+      })
+      return
+    }
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: /clear/i }).click()
+  await expect(page.getByText('Could not load users. Try again.')).toBeVisible({
+    timeout: 5000,
+  })
 })
 
 test('keeps the selected user when a failed submit follows a search', async ({
@@ -774,7 +898,9 @@ test('keeps the selected user when a failed submit follows a search', async ({
   await input.fill(selectedToken)
   await selectUser(page, selected)
   await input.fill(otherToken)
-  await expect(select.locator('option', { hasText: other.email })).toHaveCount(1)
+  await expect(select.locator('option', { hasText: other.email })).toHaveCount(
+    1,
+  )
 
   await submitButton(page).click()
   await expect(
@@ -783,5 +909,7 @@ test('keeps the selected user when a failed submit follows a search', async ({
     ),
   ).toBeVisible()
   await expect(select).toHaveValue(selected.id)
-  await expect(select.locator('option', { hasText: selected.email })).toHaveCount(1)
+  await expect(
+    select.locator('option', { hasText: selected.email }),
+  ).toHaveCount(1)
 })
