@@ -21,7 +21,9 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import badgeEarningsRoutes from "./badge-earnings";
 import badgeSettingsRoutes from "./badge-settings";
 import badgesRoutes from "./badges";
+import followsRoutes from "./follows";
 import llmCallsRoutes from "./llm-calls";
+import notificationsRoutes from "./notifications";
 import questionsRoutes from "./questions";
 import { requireSession, type Env } from "./session";
 import submissionsRoutes from "./submissions";
@@ -44,6 +46,8 @@ v1Routes.use("/badge-settings/*", requireSession);
 v1Routes.use("/badge-earnings/*", requireSession);
 v1Routes.use("/users/*", requireSession);
 v1Routes.use("/llm-calls/*", requireSession);
+v1Routes.use("/follows/*", requireSession);
+v1Routes.use("/notifications/*", requireSession);
 
 // Worksheets REST endpoints. Served at /api/v1/worksheets.
 v1Routes.route("/worksheets", worksheetsRoutes);
@@ -92,5 +96,11 @@ v1Routes.route("/users", usersRoutes);
 // zod-openapi routes, so the OpenAPI document shows them beside the
 // other paths.
 v1Routes.route("/llm-calls", llmCallsRoutes);
+
+// Follow REST endpoints. Served at /api/v1/follows.
+v1Routes.route("/follows", followsRoutes);
+
+// Notification REST endpoints. Served at /api/v1/notifications.
+v1Routes.route("/notifications", notificationsRoutes);
 
 export default v1Routes;

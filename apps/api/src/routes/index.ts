@@ -68,6 +68,11 @@ routes.doc31("/api/openapi.json", {
     { name: "units", description: "Units of the user." },
     { name: "questions", description: "Questions of a worksheet." },
     { name: "submissions", description: "Submissions of a worksheet." },
+    { name: "follows", description: "Mutual follows and follow requests." },
+    {
+      name: "notifications",
+      description: "In-app notifications of the user.",
+    },
   ],
 });
 

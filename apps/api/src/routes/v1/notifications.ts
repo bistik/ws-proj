@@ -1,0 +1,105 @@
+/**
+ * Version 1 of the notifications REST endpoints.
+ *
+ * A user reads and marks only their own notifications. A notification
+ * of another user is hidden with 404.
+ */
+
+import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import {
+  listNotifications,
+  type NotificationRow,
+} from "../../db/notification/get-notification";
+import { markNotificationRead } from "../../db/notification/mutate-notification";
+import { httpError } from "../../http-error";
+import type { Env } from "./session";
+import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
+import {
+  NotificationListSchema,
+  NotificationSchema,
+} from "../../schemas/v1/notification";
+
+const notifications = new OpenAPIHono<Env>();
+
+// Both security schemes below are defined in src/routes/index.ts.
+// A request must satisfy bearerAuth or cookieAuth.
+const security: Array<Record<string, string[]>> = [
+  { bearerAuth: [] },
+  { cookieAuth: [] },
+];
+
+// Convert one notification row to JSON.
+function toNotificationJson(row: NotificationRow) {
+  return {
+    id: row.id,
+    type: row.type as "follow_request" | "track_share_request",
+    entityId: row.entityId,
+    actorId: row.actorId,
+    readAt: row.readAt ? row.readAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+const listRoute = createRoute({
+  method: "get",
+  path: "/",
+  tags: ["notifications"],
+  summary: "List the notifications of the authenticated user",
+  security,
+  responses: {
+    200: {
+      description: "The notifications of the caller, newest first.",
+      content: { "application/json": { schema: NotificationListSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+notifications.openapi(listRoute, async (c) => {
+  const rows = await listNotifications(c.get("db"), c.get("userId"));
+  return c.json({ notifications: rows.map(toNotificationJson) }, 200);
+});
+
+const readRoute = createRoute({
+  method: "post",
+  path: "/{id}/read",
+  tags: ["notifications"],
+  summary: "Mark one notification read",
+  description: "Only the recipient can mark a notification read.",
+  security,
+  request: { params: IdParamsSchema },
+  responses: {
+    200: {
+      description: "The notification after it was marked read.",
+      content: { "application/json": { schema: NotificationSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description:
+        "Notification not found. The id is unknown or belongs to " +
+        "another user.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+notifications.openapi(readRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const row = await markNotificationRead(c.get("db"), {
+    id,
+    userId: c.get("userId"),
+    readAt: new Date(),
+  });
+  if (!row) {
+    throw httpError(404, "Notification not found");
+  }
+  return c.json(toNotificationJson(row), 200);
+});
+
+export default notifications;
