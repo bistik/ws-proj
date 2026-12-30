@@ -26,6 +26,13 @@ export const UserListQuerySchema = z.object({
       example: "alice",
       description: "Match the name or the email, case-insensitively.",
     }),
+  searchField: z
+    .enum(["name", "email"])
+    .optional()
+    .openapi({
+      description:
+        "Match only the name or only the email. Omit to match both.",
+    }),
 });
 
 // One user in a JSON response. Private fields are not here.
