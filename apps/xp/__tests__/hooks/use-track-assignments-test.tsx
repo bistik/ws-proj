@@ -241,7 +241,9 @@ describe("useSelectTrackAssignment", () => {
       await result.current.mutateAsync("assignment-2");
     });
 
-    expect(result.current.isSuccess).toBe(true);
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
     expect(mockSelectTrack).toHaveBeenCalledWith("assignment-2");
     expect(
       queryClient.getQueryState(["track-assignments", "list"])?.isInvalidated,
