@@ -343,7 +343,7 @@ test('shows the empty state for a track with no assignments', async ({
 
   const cell = page.getByRole('table').locator('tbody td')
   await expect(cell).toHaveText('No users assigned to this track yet.')
-  await expect(cell).toHaveAttribute('colspan', '3')
+  await expect(cell).toHaveAttribute('colspan', '4')
 })
 
 test('opens the add assignment form from the Assign user to this track link', async ({
