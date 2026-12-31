@@ -24,7 +24,7 @@ test('navigates to /login from the log-in link', async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('navigates to /signup from the sign-up link and shows the placeholder', async ({
+test('navigates to /signup from the sign-up link and shows the form', async ({
   page,
 }) => {
   await page.goto('/')
@@ -32,7 +32,9 @@ test('navigates to /signup from the sign-up link and shows the placeholder', asy
   await page.getByRole('link', { name: /^sign up$/i }).click()
 
   await expect(page).toHaveURL(/\/signup$/)
-  await expect(page.getByText('Sign-up is not available yet')).toBeVisible()
+  await expect(page.getByLabel('Name')).toBeVisible()
+  await expect(page.getByLabel('Email')).toBeVisible()
+  await expect(page.getByLabel('Password')).toBeVisible()
 })
 
 test('redirects a signed-in user from / to /dashboard', async ({

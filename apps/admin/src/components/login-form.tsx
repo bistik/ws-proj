@@ -1,7 +1,7 @@
 import { Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { authClient, isAllowedRole } from '@/lib/auth'
 
-export function SignInForm() {
+export function LoginForm() {
   const { redirect, callback } = useSearch({ from: '/login' })
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
@@ -156,6 +156,12 @@ export function SignInForm() {
               Sign in with Google
             </Button>
           </div>
+          <p className="text-muted-foreground text-sm">
+            New here?{' '}
+            <Link className="underline" to="/signup">
+              Sign up
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </div>
