@@ -18,6 +18,13 @@ import { follow, track, trackAssignment, user } from "../schema";
 import type { Db } from "../db";
 import type { UserRow } from "../user/find-user";
 
+// Accepted follow peer returned by the admin user detail follows list.
+export type FollowPeerRow = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 // One row of the follow table.
 export type FollowRow = typeof follow.$inferSelect;
 
@@ -28,6 +35,42 @@ export type FollowWithUsersRow = FollowRow & {
   activeTrackId: string | null;
   activeTrackTitle: string | null;
 };
+
+// List the accepted follow peers of one user in both directions.
+export async function listAcceptedFollowPeers(
+  db: Db,
+  userId: string,
+): Promise<FollowPeerRow[]> {
+  const outgoing = await db
+    .select({
+      id: addresseeUser.id,
+      name: addresseeUser.name,
+      email: addresseeUser.email,
+    })
+    .from(follow)
+    .innerJoin(addresseeUser, eq(addresseeUser.id, follow.addresseeId))
+    .where(
+      and(
+        eq(follow.requesterId, userId),
+        isNotNull(follow.acceptedAt),
+      ),
+    );
+  const incoming = await db
+    .select({
+      id: requesterUser.id,
+      name: requesterUser.name,
+      email: requesterUser.email,
+    })
+    .from(follow)
+    .innerJoin(requesterUser, eq(requesterUser.id, follow.requesterId))
+    .where(
+      and(
+        eq(follow.addresseeId, userId),
+        isNotNull(follow.acceptedAt),
+      ),
+    );
+  return [...outgoing, ...incoming];
+}
 
 // Load the active row of one unordered user pair in either direction.
 export async function findFollowByPair(

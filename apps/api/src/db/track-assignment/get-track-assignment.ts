@@ -182,6 +182,36 @@ export async function findLatestTrackOutline(
   };
 }
 
+// List the accepted non-deleted assignments of one user with track titles.
+export async function listAcceptedAssignmentsByUser(
+  db: Db,
+  userId: string,
+): Promise<TrackAssignmentWithTitle[]> {
+  const groups = await db
+    .select({ assignment: trackAssignment, trackTitle: track.title })
+    .from(trackAssignment)
+    .innerJoin(
+      track,
+      and(eq(track.id, trackAssignment.trackId), isNull(track.deletedAt)),
+    )
+    .where(
+      and(
+        eq(trackAssignment.userId, userId),
+        isNotNull(trackAssignment.acceptedAt),
+        isNull(trackAssignment.deletedAt),
+      ),
+    )
+    .orderBy(
+      desc(trackAssignment.isActive),
+      desc(trackAssignment.createdAt),
+      sql`track_assignment.rowid desc`,
+    );
+  return groups.map((group) => ({
+    ...group.assignment,
+    trackTitle: group.trackTitle,
+  }));
+}
+
 type AssignmentListOptions = {
   page: number;
   limit: number;

@@ -7,7 +7,7 @@ const statements = {
   worksheet: ["create", "read", "update", "delete"],
   question: ["create", "read", "update", "delete"],
   unit: ["create", "read", "update", "delete"],
-  track: ["create", "read", "update", "delete"],
+  track: ["create", "read", "read-all", "update", "delete"],
   submission: ["read"],
   badge: ["create", "read", "update", "delete"],
   badgeSetting: ["read", "update"],
@@ -36,7 +36,7 @@ export const teacherAc = ac.newRole({
   worksheet: [...statements.worksheet],
   question: [...statements.question],
   unit: [...statements.unit],
-  track: [...statements.track],
+  track: ["create", "read", "update", "delete"],
   submission: [...statements.submission],
   teacherStudent: [...statements.teacherStudent],
   follow: [

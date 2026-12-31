@@ -44,6 +44,16 @@ export const UserSchema = z
   })
   .openapi("User");
 
+// One user in the admin detail response.
+export const UserDetailSchema = z
+  .object({
+    id: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    name: z.string().openapi({ example: "Alice Owner" }),
+    email: z.string().openapi({ example: "alice@example.com" }),
+    role: z.string().openapi({ example: "user" }),
+  })
+  .openapi("UserDetail");
+
 // Body of the user list response.
 export const UserListSchema = z
   .object({
