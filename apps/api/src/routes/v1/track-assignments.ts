@@ -279,7 +279,9 @@ const patchRoute = createRoute({
   description:
     "Setting isActive to true selects this accepted row as the current " +
     "track of the user and clears the previous current row. A pending " +
-    "share is rejected. False clears the current flag.",
+    "share is rejected. False clears the current flag. A status of " +
+    "accepted accepts a pending share as current. A status of declined " +
+    "soft-deletes a pending share and returns 204.",
   security,
   request: {
     params: IdParamsSchema,
@@ -295,6 +297,7 @@ const patchRoute = createRoute({
       description: "The assignment after the update.",
       content: { "application/json": { schema: TrackAssignmentSchema } },
     },
+    204: { description: "The pending assignment was declined." },
     400: {
       description: "The body values are invalid.",
       content: { "application/json": { schema: ErrorSchema } },
@@ -305,8 +308,8 @@ const patchRoute = createRoute({
     },
     404: {
       description:
-        "Assignment not found. The id is unknown, soft-deleted, or " +
-        "owned by another user.",
+        "Assignment not found. The id is unknown, soft-deleted, " +
+        "already accepted for a status update, or owned by another user.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
@@ -314,8 +317,43 @@ const patchRoute = createRoute({
 
 assignments.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
-  const { isActive } = c.req.valid("json");
+  const body = c.req.valid("json");
   const db = c.get("db");
+
+  if (body.status !== undefined) {
+    const userId = c.get("userId");
+    const current = await findActiveAssignment(db, id, {
+      userId,
+      allOwners: false,
+    });
+    if (!current || current.acceptedAt) {
+      throw notFound();
+    }
+    if (body.status === "declined") {
+      const row = await declineTrackAssignment(db, { id, userId });
+      if (!row) {
+        throw notFound();
+      }
+      return c.body(null, 204);
+    }
+    const row = await acceptTrackAssignment(db, {
+      id,
+      userId,
+      acceptedAt: new Date(),
+    });
+    if (!row) {
+      throw notFound();
+    }
+    return c.json(
+      toAssignmentJson({ ...row, trackTitle: current.trackTitle }),
+      200,
+    );
+  }
+
+  const isActive = body.isActive;
+  if (isActive === undefined) {
+    throw httpError(400, "The body values are invalid");
+  }
   // Load the row first. The unset of the previous current row must not
   // run when the target row does not exist.
   const current = await findActiveAssignment(db, id, ownerScope(c));
@@ -334,103 +372,6 @@ assignments.openapi(patchRoute, async (c) => {
     toAssignmentJson({ ...row, trackTitle: current.trackTitle }),
     200,
   );
-});
-
-const acceptRoute = createRoute({
-  method: "post",
-  path: "/{id}/accept",
-  tags: ["tracks"],
-  summary: "Accept a pending track assignment",
-  description:
-    "Only the target user can accept a pending share. The server sets " +
-    "acceptedAt and isActive, and clears the previous current row in " +
-    "the same batch.",
-  security,
-  request: { params: IdParamsSchema },
-  responses: {
-    200: {
-      description: "The accepted track assignment.",
-      content: { "application/json": { schema: TrackAssignmentSchema } },
-    },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-    404: {
-      description:
-        "Assignment not found. The id is unknown, soft-deleted, " +
-        "already accepted, or not addressed to the caller.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-assignments.openapi(acceptRoute, async (c) => {
-  const { id } = c.req.valid("param");
-  const db = c.get("db");
-  const userId = c.get("userId");
-  const current = await findActiveAssignment(db, id, {
-    userId,
-    allOwners: false,
-  });
-  if (!current || current.acceptedAt) {
-    throw notFound();
-  }
-  const row = await acceptTrackAssignment(db, {
-    id,
-    userId,
-    acceptedAt: new Date(),
-  });
-  if (!row) {
-    throw notFound();
-  }
-  return c.json(
-    toAssignmentJson({ ...row, trackTitle: current.trackTitle }),
-    200,
-  );
-});
-
-const declineRoute = createRoute({
-  method: "post",
-  path: "/{id}/decline",
-  tags: ["tracks"],
-  summary: "Decline a pending track assignment",
-  description:
-    "Only the target user can decline a pending share. The server " +
-    "soft-deletes the pending row.",
-  security,
-  request: { params: IdParamsSchema },
-  responses: {
-    204: { description: "The assignment was declined. The body is empty." },
-    401: {
-      description: "No authenticated session.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-    404: {
-      description:
-        "Assignment not found. The id is unknown, soft-deleted, " +
-        "already accepted, or not addressed to the caller.",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-assignments.openapi(declineRoute, async (c) => {
-  const { id } = c.req.valid("param");
-  const db = c.get("db");
-  const userId = c.get("userId");
-  const current = await findActiveAssignment(db, id, {
-    userId,
-    allOwners: false,
-  });
-  if (!current || current.acceptedAt) {
-    throw notFound();
-  }
-  const row = await declineTrackAssignment(db, { id, userId });
-  if (!row) {
-    throw notFound();
-  }
-  return c.body(null, 204);
 });
 
 const deleteRoute = createRoute({

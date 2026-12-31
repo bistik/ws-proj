@@ -198,11 +198,13 @@ async function sharedTrack(token: string, trackId: string, userId: string) {
 // Accept a pending share as the target user and expect 200.
 async function acceptShare(token: string, id: string) {
   const res = await app.request(
-    authRequest(`/api/v1/tracks/assignments/${id}/accept`, "POST", token),
+    authRequest(`/api/v1/tracks/assignments/${id}`, "PATCH", token, {
+      status: "accepted",
+    }),
     undefined,
     env,
   );
-  expect(res.status, "POST /api/v1/tracks/assignments/{id}/accept").toBe(200);
+  expect(res.status, "PATCH /api/v1/tracks/assignments/{id}").toBe(200);
   return res.json<TrackAssignment>();
 }
 

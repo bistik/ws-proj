@@ -461,9 +461,10 @@ describe("GET /api/v1/tracks/assignments/latest", () => {
     const assignment = await assignRes.json<{ id: string }>();
     const acceptRes = await app.request(
       authRequest(
-        `/api/v1/tracks/assignments/${assignment.id}/accept`,
-        "POST",
+        `/api/v1/tracks/assignments/${assignment.id}`,
+        "PATCH",
         bob.token,
+        { status: "accepted" },
       ),
       undefined,
       env,

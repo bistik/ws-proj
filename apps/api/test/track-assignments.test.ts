@@ -168,11 +168,13 @@ async function selectAssignment(token: string, id: string) {
 // Accept one pending shared assignment as the target user.
 async function acceptAssignment(token: string, id: string) {
   const res = await app.request(
-    authRequest(`/api/v1/tracks/assignments/${id}/accept`, "POST", token),
+    authRequest(`/api/v1/tracks/assignments/${id}`, "PATCH", token, {
+      status: "accepted",
+    }),
     undefined,
     env,
   );
-  expect(res.status, "POST accept must accept the assignment").toBe(200);
+  expect(res.status, "PATCH accept must accept the assignment").toBe(200);
   return res.json<TrackAssignment>();
 }
 
