@@ -7,6 +7,10 @@ import { user } from "../schema";
 import type { Db } from "../db";
 import type { UserRow } from "./find-user";
 
+type UserListRow = UserRow & {
+  role: string;
+};
+
 type ListUsersOptions = {
   page: number;
   limit: number;
@@ -19,11 +23,18 @@ type ListUsersOptions = {
 export async function listUsers(
   db: Db,
   options: ListUsersOptions,
-): Promise<{ rows: UserRow[]; total: number }> {
+): Promise<{ rows: UserListRow[]; total: number }> {
   const search = options.search?.trim();
   const start = (options.page - 1) * options.limit;
   const baseQuery = () =>
-    db.select({ id: user.id, name: user.name, email: user.email }).from(user);
+    db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      })
+      .from(user);
 
   if (search === undefined || search === "") {
     const [rows, [countRow]] = await Promise.all([

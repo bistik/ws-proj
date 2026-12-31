@@ -53,6 +53,12 @@ export function Navbar({ user }: { user: User }) {
               LLM Calls
             </Link>
             <Link
+              to="/users"
+              className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              Users
+            </Link>
+            <Link
               to="/badges"
               className="text-sm font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2"
             >

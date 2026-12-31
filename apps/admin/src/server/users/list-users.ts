@@ -3,11 +3,12 @@ import { getRequest } from '@tanstack/react-start/server'
 
 import { API_URL } from '@/lib/auth'
 
-// One user in the picker. Only these fields come from the API.
-type UserOption = {
+// One user row from the API. The picker and the Users page share it.
+export type UserOption = {
   id: string
   name: string
   email: string
+  role: string
 }
 
 type ListUsersResult = {

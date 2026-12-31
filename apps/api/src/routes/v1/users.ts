@@ -38,7 +38,7 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   tags: ["users"],
-  summary: "List users for the assignment picker",
+  summary: "List users with their roles",
   description:
     "Admin only. Search matches the name, the email, or both, " +
     "case-insensitively. Use searchField to pick name or email. " +
@@ -47,7 +47,7 @@ const listRoute = createRoute({
   request: { query: UserListQuerySchema },
   responses: {
     200: {
-      description: "One page of users with only id, name, and email.",
+      description: "One page of users with id, name, email, and role.",
       content: { "application/json": { schema: UserListSchema } },
     },
     400: {
@@ -56,6 +56,10 @@ const listRoute = createRoute({
     },
     401: {
       description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    403: {
+      description: "The admin role is required.",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },

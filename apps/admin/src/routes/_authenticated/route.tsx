@@ -18,7 +18,7 @@ export const Route = createFileRoute('/_authenticated')({
       throw redirect({ to: '/login', search: { redirect: undefined } })
     }
     const path = location.pathname.toLowerCase()
-    const adminOnly = ['/badges', '/llm-calls']
+    const adminOnly = ['/badges', '/llm-calls', '/users']
     if (
       adminOnly.some(
         (prefix) => path === prefix || path.startsWith(`${prefix}/`),

@@ -28,10 +28,13 @@ export type FollowPeerRow = {
 // One row of the follow table.
 export type FollowRow = typeof follow.$inferSelect;
 
+// One user summary in a follow with the role.
+type FollowUserRow = UserRow & { role: string };
+
 // One follow row with both user summaries and the peer's current track.
 export type FollowWithUsersRow = FollowRow & {
-  requester: UserRow;
-  addressee: UserRow;
+  requester: FollowUserRow;
+  addressee: FollowUserRow;
   activeTrackId: string | null;
   activeTrackTitle: string | null;
 };
@@ -145,8 +148,10 @@ export async function listFollows(
         follow,
         requesterName: requesterUser.name,
         requesterEmail: requesterUser.email,
+        requesterRole: requesterUser.role,
         addresseeName: addresseeUser.name,
         addresseeEmail: addresseeUser.email,
+        addresseeRole: addresseeUser.role,
       })
       .from(follow)
       .innerJoin(requesterUser, eq(requesterUser.id, follow.requesterId))
@@ -200,11 +205,13 @@ export async function listFollows(
           id: row.follow.requesterId,
           name: row.requesterName,
           email: row.requesterEmail,
+          role: row.requesterRole,
         },
         addressee: {
           id: row.follow.addresseeId,
           name: row.addresseeName,
           email: row.addresseeEmail,
+          role: row.addresseeRole,
         },
         activeTrackId: activeTrack?.id ?? null,
         activeTrackTitle: activeTrack?.title ?? null,
