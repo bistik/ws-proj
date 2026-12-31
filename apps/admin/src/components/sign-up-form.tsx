@@ -46,7 +46,10 @@ export function SignUpForm() {
           sitekey: TURNSTILE_SITE_KEY,
           callback: (token) => setCaptchaToken(token),
           'expired-callback': () => setCaptchaToken(null),
-          'error-callback': () => setCaptchaToken(null),
+          'error-callback': () => {
+            setCaptchaToken(null)
+            setError('Captcha check failed. Reload the page and try again.')
+          },
         })
       })
       .catch(() => {
