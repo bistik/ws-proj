@@ -34,12 +34,16 @@ jest.mock("@/api/endpoints/track-assignments", () => ({
     getLatest: jest.fn(),
     list: jest.fn(),
     selectTrack: jest.fn(),
+    acceptTrack: jest.fn(),
+    declineTrack: jest.fn(),
   },
 }));
 
 const mockGetLatest = jest.mocked(TrackAssignmentsApi.getLatest);
 const mockList = jest.mocked(TrackAssignmentsApi.list);
 const mockSelectTrack = jest.mocked(TrackAssignmentsApi.selectTrack);
+const mockAcceptTrack = jest.mocked(TrackAssignmentsApi.acceptTrack);
+const mockDeclineTrack = jest.mocked(TrackAssignmentsApi.declineTrack);
 
 function makeAssignment(
   overrides: Partial<TrackAssignment> = {},
@@ -49,6 +53,8 @@ function makeAssignment(
     userId: "user-1",
     trackId: "track-1",
     isActive: false,
+    status: "accepted",
+    acceptedAt: "2026-12-24T00:00:00.000Z",
     trackTitle: "Math",
     createdAt: "2026-12-24T00:00:00.000Z",
     updatedAt: "2026-12-24T00:00:00.000Z",
@@ -90,7 +96,9 @@ function createQueryClient() {
 
 function LatestOutlineProbe() {
   const { data } = useLatestTrackAssignment();
-  return <AppText testID="latest-outline">{data?.trackTitle ?? "none"}</AppText>;
+  return (
+    <AppText testID="latest-outline">{data?.trackTitle ?? "none"}</AppText>
+  );
 }
 
 async function renderScreen(withOutline = false) {
@@ -108,6 +116,8 @@ describe("Tracks tab", () => {
     mockGetLatest.mockReset();
     mockList.mockReset();
     mockSelectTrack.mockReset();
+    mockAcceptTrack.mockReset();
+    mockDeclineTrack.mockReset();
   });
 
   test("shows the loading indicator while pending", async () => {
@@ -132,7 +142,11 @@ describe("Tracks tab", () => {
   test("shows only the returned assignments and marks the current row", async () => {
     mockList.mockResolvedValue(
       makeList([
-        makeAssignment({ id: "assignment-1", trackTitle: "Math", isActive: true }),
+        makeAssignment({
+          id: "assignment-1",
+          trackTitle: "Math",
+          isActive: true,
+        }),
         makeAssignment({ id: "assignment-2", trackTitle: "Science" }),
       ]),
     );
@@ -146,7 +160,10 @@ describe("Tracks tab", () => {
       screen
         .getAllByTestId(/^track-assignment-/)
         .map((row) => row.props.testID),
-    ).toEqual(["track-assignment-assignment-1", "track-assignment-assignment-2"]);
+    ).toEqual([
+      "track-assignment-assignment-1",
+      "track-assignment-assignment-2",
+    ]);
 
     const currentRow = screen.getByTestId("track-assignment-assignment-1");
     const otherRow = screen.getByTestId("track-assignment-assignment-2");
@@ -219,9 +236,7 @@ describe("Tracks tab", () => {
   });
 
   test("does not select the current assignment", async () => {
-    mockList.mockResolvedValue(
-      makeList([makeAssignment({ isActive: true })]),
-    );
+    mockList.mockResolvedValue(makeList([makeAssignment({ isActive: true })]));
 
     await renderScreen();
 
@@ -292,5 +307,139 @@ describe("Tracks tab", () => {
     });
     expect(mockSelectTrack).toHaveBeenCalledWith("assignment-2");
     expect(mockList).toHaveBeenCalledTimes(2);
+  });
+
+  test("shows pending shares with actions and excludes them from accepted rows", async () => {
+    mockList.mockResolvedValue(
+      makeList([
+        makeAssignment({
+          id: "pending-1",
+          trackTitle: "History",
+          status: "pending",
+          acceptedAt: null,
+        }),
+        makeAssignment({
+          id: "accepted-1",
+          trackTitle: "Math",
+          isActive: true,
+        }),
+      ]),
+    );
+
+    await renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("History")).toBeTruthy();
+    });
+    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+    expect(screen.queryByTestId("track-assignment-pending-1")).toBeNull();
+    expect(screen.getByTestId("track-assignment-accepted-1")).toBeTruthy();
+  });
+
+  test("accepts a pending share and refreshes the list and latest outline", async () => {
+    const pending = makeAssignment({
+      id: "pending-1",
+      trackTitle: "History",
+      status: "pending",
+      acceptedAt: null,
+    });
+    const accepted = {
+      ...pending,
+      isActive: true,
+      status: "accepted" as const,
+      acceptedAt: "2026-12-24T00:00:00.000Z",
+    };
+    mockList
+      .mockResolvedValueOnce(makeList([pending]))
+      .mockResolvedValueOnce(makeList([accepted]));
+    mockGetLatest
+      .mockResolvedValueOnce(makeOutline("Outline A"))
+      .mockResolvedValueOnce(makeOutline("Outline B"));
+    mockAcceptTrack.mockResolvedValue(accepted);
+
+    await renderScreen(true);
+
+    await waitFor(() => {
+      expect(screen.getByText("Outline A")).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
+
+    expect(mockAcceptTrack).toHaveBeenCalledWith("pending-1");
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId("track-assignment-pending-1")).getByText(
+          "Current",
+        ),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText("Outline B")).toBeTruthy();
+    });
+    expect(mockGetLatest).toHaveBeenCalledTimes(2);
+    expect(mockList).toHaveBeenCalledTimes(2);
+  });
+
+  test("declines a pending share and removes it from the list", async () => {
+    const pending = makeAssignment({
+      id: "pending-1",
+      trackTitle: "History",
+      status: "pending",
+      acceptedAt: null,
+    });
+    mockList
+      .mockResolvedValueOnce(makeList([pending]))
+      .mockResolvedValueOnce(makeList([]));
+    mockDeclineTrack.mockResolvedValue(undefined);
+
+    await renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("History")).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
+
+    expect(mockDeclineTrack).toHaveBeenCalledWith("pending-1");
+    await waitFor(() => {
+      expect(screen.getByText("No track assignments yet")).toBeTruthy();
+    });
+    expect(screen.queryByText("History")).toBeNull();
+  });
+
+  test("shows an error when the share was removed before accept", async () => {
+    const pending = makeAssignment({
+      id: "pending-1",
+      trackTitle: "History",
+      status: "pending",
+      acceptedAt: null,
+    });
+    const accepted = makeAssignment({
+      id: "accepted-1",
+      trackTitle: "Math",
+      isActive: true,
+    });
+    mockList
+      .mockResolvedValueOnce(makeList([pending, accepted]))
+      .mockResolvedValueOnce(makeList([accepted]));
+    mockAcceptTrack.mockRejectedValue(
+      new ApiError(404, "Track assignment not found"),
+    );
+
+    await renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("History")).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Track assignment not found")).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("History")).toBeNull();
+    });
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.getByTestId("track-assignment-accepted-1")).toBeTruthy();
   });
 });

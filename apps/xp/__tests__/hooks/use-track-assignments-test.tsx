@@ -1,5 +1,7 @@
 import { ApiError } from "@/api/client";
 import { TrackAssignmentsApi } from "@/api/endpoints/track-assignments";
+import { useAcceptTrackAssignment } from "@/hooks/mutations/use-accept-track-assignment";
+import { useDeclineTrackAssignment } from "@/hooks/mutations/use-decline-track-assignment";
 import { useSelectTrackAssignment } from "@/hooks/mutations/use-select-track-assignment";
 import {
   useLatestTrackAssignment,
@@ -30,12 +32,16 @@ jest.mock("@/api/endpoints/track-assignments", () => ({
     getLatest: jest.fn(),
     list: jest.fn(),
     selectTrack: jest.fn(),
+    acceptTrack: jest.fn(),
+    declineTrack: jest.fn(),
   },
 }));
 
 const mockGetLatest = jest.mocked(TrackAssignmentsApi.getLatest);
 const mockList = jest.mocked(TrackAssignmentsApi.list);
 const mockSelectTrack = jest.mocked(TrackAssignmentsApi.selectTrack);
+const mockAcceptTrack = jest.mocked(TrackAssignmentsApi.acceptTrack);
+const mockDeclineTrack = jest.mocked(TrackAssignmentsApi.declineTrack);
 
 function createQueryClient() {
   return new QueryClient({
@@ -68,6 +74,8 @@ function makeAssignment(
     userId: "user-1",
     trackId: "track-1",
     isActive: false,
+    status: "accepted",
+    acceptedAt: "2026-12-24T00:00:00.000Z",
     trackTitle: "Math",
     createdAt: "2026-12-24T00:00:00.000Z",
     updatedAt: "2026-12-24T00:00:00.000Z",
@@ -115,9 +123,9 @@ describe("useLatestTrackAssignment", () => {
       expect(result.current.isSuccess).toBe(true);
     });
     expect(result.current.data).toEqual(trackOutline);
-    expect(
-      queryClient.getQueryData(["track-assignments", "latest"]),
-    ).toEqual(trackOutline);
+    expect(queryClient.getQueryData(["track-assignments", "latest"])).toEqual(
+      trackOutline,
+    );
     expect(mockGetLatest).toHaveBeenCalledTimes(1);
   });
 
@@ -152,9 +160,7 @@ describe("useLatestTrackAssignment", () => {
   });
 
   test("retries server errors three times", async () => {
-    mockGetLatest.mockRejectedValue(
-      new ApiError(500, "Internal Server Error"),
-    );
+    mockGetLatest.mockRejectedValue(new ApiError(500, "Internal Server Error"));
     const queryClient = createQueryClient();
 
     const { result } = await renderHook(() => useLatestTrackAssignment(), {
@@ -249,8 +255,126 @@ describe("useSelectTrackAssignment", () => {
       queryClient.getQueryState(["track-assignments", "list"])?.isInvalidated,
     ).toBe(true);
     expect(
-      queryClient.getQueryState(["track-assignments", "latest"])
-        ?.isInvalidated,
+      queryClient.getQueryState(["track-assignments", "latest"])?.isInvalidated,
+    ).toBe(true);
+  });
+});
+
+describe("useAcceptTrackAssignment", () => {
+  beforeEach(() => {
+    mockAcceptTrack.mockReset();
+  });
+
+  test("accepts a track and invalidates the list and latest outline", async () => {
+    const pending = makeAssignment({
+      id: "assignment-2",
+      status: "pending",
+      acceptedAt: null,
+    });
+    const accepted = {
+      ...pending,
+      isActive: true,
+      status: "accepted" as const,
+      acceptedAt: "2026-12-24T00:00:00.000Z",
+    };
+    mockAcceptTrack.mockResolvedValue(accepted);
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(
+      ["track-assignments", "list"],
+      makeList([pending]),
+    );
+    queryClient.setQueryData(["track-assignments", "latest"], trackOutline);
+
+    const { result } = await renderHook(() => useAcceptTrackAssignment(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync("assignment-2");
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockAcceptTrack).toHaveBeenCalledWith("assignment-2");
+    expect(
+      queryClient.getQueryState(["track-assignments", "list"])?.isInvalidated,
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(["track-assignments", "latest"])?.isInvalidated,
+    ).toBe(true);
+  });
+
+  test("invalidates the queries when accept returns 404", async () => {
+    mockAcceptTrack.mockRejectedValue(
+      new ApiError(404, "Track assignment not found"),
+    );
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(
+      ["track-assignments", "list"],
+      makeList([makeAssignment({ id: "assignment-2" })]),
+    );
+    queryClient.setQueryData(["track-assignments", "latest"], trackOutline);
+
+    const { result } = await renderHook(() => useAcceptTrackAssignment(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync("assignment-2"),
+      ).rejects.toThrow("Track assignment not found");
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(
+      queryClient.getQueryState(["track-assignments", "list"])?.isInvalidated,
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(["track-assignments", "latest"])?.isInvalidated,
+    ).toBe(true);
+  });
+});
+
+describe("useDeclineTrackAssignment", () => {
+  beforeEach(() => {
+    mockDeclineTrack.mockReset();
+  });
+
+  test("declines a track and invalidates the list and latest outline", async () => {
+    mockDeclineTrack.mockResolvedValue(undefined);
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(
+      ["track-assignments", "list"],
+      makeList([
+        makeAssignment({
+          id: "assignment-2",
+          status: "pending",
+          acceptedAt: null,
+        }),
+      ]),
+    );
+    queryClient.setQueryData(["track-assignments", "latest"], trackOutline);
+
+    const { result } = await renderHook(() => useDeclineTrackAssignment(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync("assignment-2");
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockDeclineTrack).toHaveBeenCalledWith("assignment-2");
+    expect(
+      queryClient.getQueryState(["track-assignments", "list"])?.isInvalidated,
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(["track-assignments", "latest"])?.isInvalidated,
     ).toBe(true);
   });
 });
