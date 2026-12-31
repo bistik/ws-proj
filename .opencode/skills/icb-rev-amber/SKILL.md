@@ -42,6 +42,9 @@ Review rules:
   needed. If there is no image, post a blocking comment that asks for one.
   If the pull request has no visible UI change, state that no screenshot is
   needed.
+- Screenshots must NEVER be committed to the repository. Attach the screenshot
+  to the pull request body or a comment. If the diff commits a screenshot, post
+  a blocking comment that asks for its removal.
 - Keep every comment concise. State the problem, the condition, and the fix.
   Remove filler and praise.
 
