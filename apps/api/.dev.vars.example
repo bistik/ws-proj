@@ -25,6 +25,11 @@ PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8787/api/dev/static
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# Cloudflare Turnstile secret key for sign-up captcha.
+# Local dev and E2E use the always-pass test secret key.
+# Production uses the real secret key, set with `wrangler secret put`.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
 # OpenCode Go settings for the question remix endpoint.
 # Optional overrides: OPENCODE_MODEL (default mimo-v2.6-flash) and
 # OPENCODE_BASE_URL (default https://opencode.ai/inference/go/openai/v1).

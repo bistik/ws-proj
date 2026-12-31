@@ -1,5 +1,5 @@
 import { Loader2Icon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Link } from '@tanstack/react-router'
 
@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { authClient } from '@/lib/auth'
+import { loadTurnstile, TURNSTILE_SITE_KEY } from '@/lib/turnstile'
 
 export function SignUpForm() {
   const [error, setError] = useState<string | null>(null)
@@ -22,11 +23,48 @@ export function SignUpForm() {
   // form natively. The effect enables it once the page is live.
   const [pending, setPending] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const widgetContainer = useRef<HTMLDivElement>(null)
+  const widgetId = useRef<string | null>(null)
 
-  const busy = pending || submitting
+  const busy = pending || submitting || !captchaToken
 
   useEffect(() => {
     setPending(false)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    loadTurnstile()
+      .then(() => {
+        const container = widgetContainer.current
+        const api = window.turnstile
+        if (!active || !container || !api || widgetId.current) {
+          return
+        }
+        widgetId.current = api.render(container, {
+          sitekey: TURNSTILE_SITE_KEY,
+          callback: (token) => setCaptchaToken(token),
+          'expired-callback': () => setCaptchaToken(null),
+          'error-callback': () => {
+            setCaptchaToken(null)
+            setError('Captcha check failed. Reload the page and try again.')
+          },
+        })
+      })
+      .catch(() => {
+        if (active) {
+          setError('Captcha could not load. Reload the page and try again.')
+        }
+      })
+    return () => {
+      active = false
+      const id = widgetId.current
+      widgetId.current = null
+      if (id && window.turnstile) {
+        window.turnstile.remove(id)
+      }
+    }
   }, [])
 
   async function signUp(event: React.FormEvent<HTMLFormElement>) {
@@ -39,13 +77,20 @@ export function SignUpForm() {
     setSubmitting(true)
     setError(null)
     try {
-      const { error: authError } = await authClient.signUp.email({
-        name,
-        email,
-        password,
-      })
+      const { error: authError } = await authClient.signUp.email(
+        { name, email, password },
+        {
+          headers: {
+            'x-captcha-response': captchaToken ?? '',
+          },
+        },
+      )
       if (authError) {
         setError(authError.message ?? 'Sign-up failed. Try again.')
+        setCaptchaToken(null)
+        if (widgetId.current && window.turnstile) {
+          window.turnstile.reset(widgetId.current)
+        }
         return
       }
       // A new account has role user and cannot open the admin app.
@@ -88,13 +133,9 @@ export function SignUpForm() {
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                />
+                <Input id="password" name="password" type="password" required />
               </div>
+              <div ref={widgetContainer} />
               {error ? (
                 <p className="text-destructive text-sm">{error}</p>
               ) : null}

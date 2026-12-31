@@ -36,6 +36,9 @@ export default defineConfig({
               "http://localhost:3000,xp://,exp://**",
             // Test-only binding. The setup file applies these migrations.
             TEST_MIGRATIONS: migrations,
+            // Disable the sign-up captcha. The turnstile tests set
+            // their own secret and mock the verification endpoint.
+            TURNSTILE_SECRET_KEY: "",
             OPENCODE_API_KEY: "test-opencode-key",
             OPENCODE_MODEL: "mimo-v2.6-flash",
             OPENCODE_BASE_URL:

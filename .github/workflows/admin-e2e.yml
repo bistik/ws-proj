@@ -148,6 +148,7 @@ jobs:
           ENVIRONMENT=development
           BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3100
           PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8788/api/dev/static
+          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
           EOF
 
       - name: Install the Playwright browser

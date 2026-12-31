@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import { TURNSTILE_TEST_TOKEN } from '../captcha'
 import { ADMIN_URL, API_URL } from '../urls'
 
 const PASSWORD = 'password123'
@@ -13,7 +14,10 @@ async function createUser(
 ) {
   const email = `e2e-${crypto.randomUUID()}@example.com`
   const res = await request.post(`${API_URL}/api/auth/sign-up/email`, {
-    headers: { Origin: ADMIN_URL },
+    headers: {
+      Origin: ADMIN_URL,
+      'x-captcha-response': TURNSTILE_TEST_TOKEN,
+    },
     data: { name, email, password: PASSWORD },
   })
   expect(res.status()).toBe(200)
@@ -51,6 +55,154 @@ async function submitSignUp(page: Page) {
   const button = page.getByRole('button', { name: /^sign up$/i })
   await expect(button).toBeVisible()
   await button.click()
+}
+
+// Replaces the Turnstile script with a fake widget that records render
+// and reset calls on window.__turnstileTest.
+async function installFakeTurnstile(page: Page) {
+  await page.addInitScript(() => {
+    type FakeOptions = { callback?: (token: string) => void }
+    type FakeContainer = HTMLElement & { __turnstileOptions?: FakeOptions }
+
+    const state = { renders: 0, resets: 0, tokens: 0 }
+    const host = window as unknown as Window & {
+      __turnstileTest: typeof state
+      turnstile: unknown
+      [key: string]: unknown
+    }
+    host.__turnstileTest = state
+
+    function createInput(container: FakeContainer): HTMLInputElement {
+      const existing = container.querySelector<HTMLInputElement>(
+        'input[name="cf-turnstile-response"]',
+      )
+      if (existing) {
+        return existing
+      }
+      const input = document.createElement('input')
+      input.type = 'hidden'
+      input.name = 'cf-turnstile-response'
+      container.appendChild(input)
+      return input
+    }
+
+    function render(
+      container: FakeContainer | string,
+      options: FakeOptions = {},
+    ): string {
+      const element =
+        typeof container === 'string'
+          ? document.querySelector<FakeContainer>(container)
+          : container
+      if (!element) {
+        return ''
+      }
+      state.renders += 1
+      const id = `widget-${state.renders}`
+      element.setAttribute('data-turnstile-id', id)
+      element.__turnstileOptions = options
+      if (!element.querySelector('iframe[data-turnstile-test]')) {
+        const iframe = document.createElement('iframe')
+        iframe.setAttribute('data-turnstile-test', '')
+        iframe.title = 'Turnstile'
+        iframe.src = 'about:blank'
+        element.appendChild(iframe)
+      }
+      const token = `fake-turnstile-token-${state.tokens++}`
+      const input = createInput(element)
+      input.value = token
+      if (typeof options.callback === 'function') {
+        options.callback(token)
+      }
+      return id
+    }
+
+    function findContainer(id: unknown): FakeContainer | null {
+      if (id && typeof id !== 'string') {
+        return id as FakeContainer
+      }
+      if (typeof id === 'string') {
+        return document.querySelector<FakeContainer>(
+          `[data-turnstile-id="${id}"]`,
+        )
+      }
+      return document.querySelector<FakeContainer>('[data-turnstile-id]')
+    }
+
+    function autoRender() {
+      document
+        .querySelectorAll<FakeContainer>('.cf-turnstile')
+        .forEach((container) => {
+          if (container.hasAttribute('data-turnstile-id')) {
+            return
+          }
+          const callbackName = container.getAttribute('data-callback')
+          const callback =
+            callbackName && typeof host[callbackName] === 'function'
+              ? (host[callbackName] as (token: string) => void)
+              : undefined
+          render(container, { callback })
+        })
+    }
+
+    host.turnstile = {
+      render,
+      reset(id?: unknown) {
+        state.resets += 1
+        const container = findContainer(id)
+        if (container) {
+          const input = container.querySelector<HTMLInputElement>(
+            'input[name="cf-turnstile-response"]',
+          )
+          if (input) {
+            input.value = ''
+          }
+        }
+      },
+      remove(id?: unknown) {
+        state.resets += 1
+        const container = findContainer(id)
+        container?.querySelector('iframe[data-turnstile-test]')?.remove()
+      },
+      getResponse(id?: unknown) {
+        const container = findContainer(id)
+        return (
+          container?.querySelector<HTMLInputElement>(
+            'input[name="cf-turnstile-response"]',
+          )?.value ?? ''
+        )
+      },
+      ready(callback: () => void) {
+        Promise.resolve().then(callback)
+      },
+      implicitRender() {
+        autoRender()
+      },
+    }
+
+    const start = () => {
+      autoRender()
+      new MutationObserver(autoRender).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+      })
+    }
+    if (document.documentElement) {
+      start()
+    } else {
+      document.addEventListener('DOMContentLoaded', start)
+    }
+  })
+  await page.route(
+    'https://challenges.cloudflare.com/turnstile/v0/api.js*',
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: '',
+      })
+    },
+  )
 }
 
 test('links between the sign-in and sign-up pages', async ({ page }) => {
@@ -104,6 +256,44 @@ test('shows an error when the email already exists', async ({
       )
       .first(),
   ).toBeVisible()
+})
+
+test('shows an error and resets the widget after a rejected sign-up', async ({
+  page,
+}) => {
+  await installFakeTurnstile(page)
+  await page.route('**/api/auth/sign-up/email', async (route) => {
+    const headers = { ...route.request().headers() }
+    for (const key of Object.keys(headers)) {
+      if (key.toLowerCase() === 'x-captcha-response') {
+        delete headers[key]
+      }
+    }
+    await route.continue({ headers })
+  })
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  await page.goto('/signup')
+  await fillSignUpForm(page, 'Captcha User', email)
+  await expect(page.locator('iframe[data-turnstile-test]')).toBeVisible()
+  await submitSignUp(page)
+
+  await expect(
+    page
+      .getByText(/captcha|verification|verify|sign[- ]?up failed|try again/i)
+      .first(),
+  ).toBeVisible()
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const state = (
+          window as unknown as {
+            __turnstileTest?: { renders: number; resets: number }
+          }
+        ).__turnstileTest
+        return state ? state.resets > 0 || state.renders > 1 : false
+      }),
+    )
+    .toBe(true)
 })
 
 test('shows the role message after sign-up and blocks the dashboard', async ({

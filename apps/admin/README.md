@@ -9,6 +9,15 @@ pnpm install
 pnpm dev
 ```
 
+## Turnstile captcha
+
+The sign-up form uses Cloudflare Turnstile with the site key from
+`VITE_TURNSTILE_SITE_KEY`. Copy `.env.example` to `.env` for local development.
+Local dev and E2E default to the always-pass test site key
+`1x00000000000000000000AA`. Production sets the real site key for
+`admin.icecreambat.com` at build time, for example as the GitHub Actions
+variable `VITE_TURNSTILE_SITE_KEY`.
+
 # Building For Production
 
 To build this application for production:

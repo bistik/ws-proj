@@ -23,6 +23,10 @@ export type Bindings = {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 
+  // Optional. Cloudflare Turnstile secret key for sign-up captcha.
+  // When it is absent, sign-up captcha is not enabled (local tests).
+  TURNSTILE_SECRET_KEY?: string;
+
   // OpenCode Go settings for question remixing.
   OPENCODE_API_KEY: string;
   // Optional. Defaults are in src/utils/remix-question.ts.

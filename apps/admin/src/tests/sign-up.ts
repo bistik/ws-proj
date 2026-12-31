@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { BrowserContext } from '@playwright/test'
 
+import { TURNSTILE_TEST_TOKEN } from './captcha'
 import { ADMIN_URL, API_URL } from './urls'
 
 // Signs up through the API and gives the user the requested role.
@@ -14,7 +15,10 @@ export async function signUp(
   // Unique per run. Keeps the test independent of stored users.
   const email = `e2e-${crypto.randomUUID()}@example.com`
   const res = await context.request.post(`${API_URL}/api/auth/sign-up/email`, {
-    headers: { Origin: ADMIN_URL },
+    headers: {
+      Origin: ADMIN_URL,
+      'x-captcha-response': TURNSTILE_TEST_TOKEN,
+    },
     data: { name, email, password: 'password123' },
   })
   expect(res.status()).toBe(200)

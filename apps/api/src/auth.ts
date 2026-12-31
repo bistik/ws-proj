@@ -1,7 +1,7 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, bearer, openAPI } from "better-auth/plugins";
+import { admin, bearer, captcha, openAPI } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import { ac, roles } from "@ws-proj/auth-permissions";
 import type { Bindings } from "./bindings";
@@ -63,6 +63,21 @@ export function createAuth(env: Bindings, baseURL: string) {
       // The Expo plugin lets the mobile app in apps/xp authenticate.
       // It checks the expo-origin header when React Native sends no Origin.
       expo(),
+      // Protect only sign-up with Cloudflare Turnstile. The test secret
+      // returns hostname example.com, so allow it outside production.
+      ...(env.TURNSTILE_SECRET_KEY
+        ? [
+            captcha({
+              provider: "cloudflare-turnstile",
+              secretKey: env.TURNSTILE_SECRET_KEY,
+              endpoints: ["/sign-up/email"],
+              allowedHostnames:
+                env.ENVIRONMENT === "production"
+                  ? ["admin.icecreambat.com"]
+                  : ["admin.icecreambat.com", "localhost", "example.com"],
+            }),
+          ]
+        : []),
       // OpenAPI docs are enabled only outside production.
       ...(env.ENVIRONMENT === "production" ? [] : [openAPI()]),
     ],
