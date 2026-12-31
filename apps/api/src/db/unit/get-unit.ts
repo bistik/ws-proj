@@ -80,6 +80,7 @@ export type UnitListRow = UnitRow & {
   worksheetCount: number;
   ownerName: string;
   ownerEmail: string;
+  trackTitle: string | null;
 };
 
 // List one page of active units in the actor scope, with the count of
@@ -120,12 +121,14 @@ export async function listActiveUnits(
         worksheetCount: worksheetCount,
         ownerName: user.name,
         ownerEmail: user.email,
+        trackTitle: track.title,
       })
       .from(unit)
       .innerJoin(user, eq(user.id, unit.userId))
+      .leftJoin(track, and(eq(track.id, unit.trackId), isNull(track.deletedAt)))
       .leftJoin(worksheet, linkedWorksheets)
       .where(active)
-      .groupBy(unit.id, user.id)
+      .groupBy(unit.id, user.id, track.title)
       .orderBy(...orderBy)
       .limit(options.limit)
       .offset((options.page - 1) * options.limit),
@@ -137,6 +140,7 @@ export async function listActiveUnits(
     worksheetCount: Number(group.worksheetCount),
     ownerName: group.ownerName,
     ownerEmail: group.ownerEmail,
+    trackTitle: group.trackTitle ?? null,
   }));
 
   return { rows, total: Number(countRow?.count ?? 0) };

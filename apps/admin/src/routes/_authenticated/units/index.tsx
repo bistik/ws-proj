@@ -81,6 +81,17 @@ function UnitRow({ unit }: { unit: UnitWithWorksheets }) {
           {unit.title}
         </Link>
       </td>
+      <td className="px-4 py-2">
+        {unit.trackId && unit.trackTitle ? (
+          <Link
+            to="/tracks/$trackId"
+            params={{ trackId: unit.trackId }}
+            className="hover:underline"
+          >
+            {unit.trackTitle}
+          </Link>
+        ) : null}
+      </td>
       <td className="px-4 py-2">{unit.worksheetCount}</td>
       <td className="px-4 py-2">
         <div>{unit.ownerName}</div>
@@ -158,6 +169,7 @@ function Units() {
         <thead>
           <tr>
             <th className="border-b px-4 py-2">Title</th>
+            <th className="border-b px-4 py-2">Track</th>
             <th className="border-b px-4 py-2">Worksheets</th>
             <th className="border-b px-4 py-2">Owner</th>
             <th className="border-b px-4 py-2">Created</th>
@@ -167,7 +179,7 @@ function Units() {
         <tbody>
           {units.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={5}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={6}>
                 No units yet.
               </td>
             </tr>

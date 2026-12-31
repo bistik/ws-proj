@@ -128,6 +128,12 @@ export const UnitWithWorksheetsSchema = UnitSchema.extend({
   }),
   ownerName: z.string().openapi({ example: "Owner Name" }),
   ownerEmail: z.string().openapi({ example: "owner@example.com" }),
+  trackTitle: z.string().nullable().openapi({
+    example: "My track",
+    description:
+      "Title of the active track of the unit. Null means the unit " +
+      "has no active track.",
+  }),
 }).openapi("UnitWithWorksheets");
 
 // Body of the list response.

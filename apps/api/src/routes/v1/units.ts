@@ -105,6 +105,7 @@ units.openapi(listRoute, async (c) => {
         worksheetCount: row.worksheetCount,
         ownerName: row.ownerName,
         ownerEmail: row.ownerEmail,
+        trackTitle: row.trackTitle,
       })),
       page,
       limit,
