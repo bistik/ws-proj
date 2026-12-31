@@ -1,7 +1,7 @@
 import { Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -156,6 +156,12 @@ export function SignInForm() {
               Sign in with Google
             </Button>
           </div>
+          <p className="text-muted-foreground text-sm">
+            New here?{' '}
+            <Link className="underline" to="/signup">
+              Sign up
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </div>
