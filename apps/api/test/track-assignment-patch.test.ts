@@ -268,7 +268,11 @@ describe("track assignment PATCH status updates", () => {
       secondTrack.id,
       bob.userId,
     );
-    const secondRes = await patchStatus(bob.token, secondPending.id, "accepted");
+    const secondRes = await patchStatus(
+      bob.token,
+      secondPending.id,
+      "accepted",
+    );
     expect(secondRes.status).toBe(200);
     const second = await secondRes.json<TrackAssignment>();
     expect(second).toMatchObject({
@@ -339,11 +343,7 @@ describe("track assignment PATCH status updates", () => {
       .bind(accepted.id)
       .run();
 
-    const deleted = await sharedTrack(
-      alice.token,
-      deletedTrack.id,
-      bob.userId,
-    );
+    const deleted = await sharedTrack(alice.token, deletedTrack.id, bob.userId);
     await env.DB.prepare(
       "UPDATE track_assignment SET deleted_at = unixepoch(), " +
         "updated_at = unixepoch() WHERE id = ?",
@@ -351,11 +351,7 @@ describe("track assignment PATCH status updates", () => {
       .bind(deleted.id)
       .run();
 
-    const foreign = await sharedTrack(
-      alice.token,
-      foreignTrack.id,
-      bob.userId,
-    );
+    const foreign = await sharedTrack(alice.token, foreignTrack.id, bob.userId);
 
     const cases: Array<[string, string, string]> = [
       ["missing", crypto.randomUUID(), bob.token],
@@ -373,6 +369,35 @@ describe("track assignment PATCH status updates", () => {
         );
       }
     }
+  });
+
+  test("keeps the isActive update after accepting a status", async () => {
+    const alice = await signUp("teacher", "Alice Owner");
+    const bob = await signUp("user", "Bob Learner");
+    await mutualFollow(alice, bob);
+    const track = await createTrack(alice.token, "Math");
+    const pending = await sharedTrack(alice.token, track.id, bob.userId);
+    const accepted = await patchStatus(bob.token, pending.id, "accepted");
+    expect(accepted.status).toBe(200);
+
+    const res = await app.request(
+      authRequest(
+        `/api/v1/tracks/assignments/${pending.id}`,
+        "PATCH",
+        bob.token,
+        {
+          isActive: false,
+        },
+      ),
+      undefined,
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json<TrackAssignment>()).toMatchObject({
+      id: pending.id,
+      isActive: false,
+    });
   });
 
   test("removes the POST accept and decline action routes", async () => {
