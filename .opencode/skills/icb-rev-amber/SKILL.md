@@ -22,10 +22,26 @@ Review rules:
 
 - Always check the changes against `AGENTS.md` at the repository root and any
   `AGENTS.md` in a changed directory. Flag each violation.
-- Require a screenshot for a UI change. A change is a UI change when it affects
-  `apps/admin` or `apps/xp`, or changes a visible page, dialog, or component.
-  Check the pull request body and comments for an image. If there is no image,
-  post a blocking comment that asks for one.
+- Require a screenshot for a visible UI change. A change is a UI change when it
+  changes rendered markup, styles, text, layout, or client-side interaction.
+  Count these paths as UI:
+  - `apps/admin/src/routes/**`
+  - `apps/admin/src/components/**`
+  - `apps/admin/src/**/*.css`
+  - `apps/xp/app/**`
+  - `apps/xp/components/**`
+  - `apps/xp/src/**` except tests and config
+  Do not require a screenshot when the change only touches:
+  - tests or test fixtures
+  - Playwright configuration
+  - `package.json` or lockfiles
+  - workflows or documentation
+  - server-only handlers, unless the diff changes visible output
+  - `.opencode/skills/**`
+  Check the pull request body and comments for an image when a screenshot is
+  needed. If there is no image, post a blocking comment that asks for one.
+  If the pull request has no visible UI change, state that no screenshot is
+  needed.
 - Keep every comment concise. State the problem, the condition, and the fix.
   Remove filler and praise.
 
