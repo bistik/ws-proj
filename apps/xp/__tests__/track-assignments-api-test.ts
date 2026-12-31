@@ -24,6 +24,8 @@ function makeAssignment(index: number): TrackAssignment {
     userId: "user-1",
     trackId: `track-${index}`,
     isActive: index === 1,
+    status: "accepted",
+    acceptedAt: "2026-12-24T00:00:00.000Z",
     trackTitle: `Track ${index}`,
     createdAt: "2026-12-24T00:00:00.000Z",
     updatedAt: "2026-12-24T00:00:00.000Z",
@@ -49,11 +51,7 @@ describe("TrackAssignmentsApi.list", () => {
   });
 
   test("fetches one page when all assignments fit", async () => {
-    const list = makePage(
-      [makeAssignment(1), makeAssignment(2)],
-      1,
-      2,
-    );
+    const list = makePage([makeAssignment(1), makeAssignment(2)], 1, 2);
     mockApiClient.mockResolvedValue(list);
 
     const result = await TrackAssignmentsApi.list();
@@ -103,5 +101,46 @@ describe("TrackAssignmentsApi.list", () => {
 
     expect(result.assignments).toEqual(firstPage);
     expect(mockApiClient).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("TrackAssignmentsApi accept and decline", () => {
+  beforeEach(() => {
+    mockApiClient.mockReset();
+  });
+
+  test("accepts an assignment with a PATCH status update", async () => {
+    const assignment = {
+      ...makeAssignment(1),
+      status: "accepted" as const,
+      acceptedAt: "2026-12-24T00:00:00.000Z",
+    };
+    mockApiClient.mockResolvedValue(assignment);
+
+    const result = await TrackAssignmentsApi.acceptTrack("assignment-1");
+
+    expect(result).toEqual(assignment);
+    expect(mockApiClient).toHaveBeenCalledWith(
+      "/api/v1/tracks/assignments/assignment-1",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: "accepted" }),
+      },
+    );
+  });
+
+  test("declines an assignment with a PATCH status update", async () => {
+    mockApiClient.mockResolvedValue(undefined);
+
+    await expect(
+      TrackAssignmentsApi.declineTrack("assignment-1"),
+    ).resolves.toBeUndefined();
+    expect(mockApiClient).toHaveBeenCalledWith(
+      "/api/v1/tracks/assignments/assignment-1",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: "declined" }),
+      },
+    );
   });
 });

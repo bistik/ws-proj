@@ -12,6 +12,7 @@ export type TrackAssignmentWithUser = {
   trackId: string
   trackTitle: string
   isActive: boolean
+  status: 'pending' | 'accepted'
   createdAt: string
   updatedAt: string
 }

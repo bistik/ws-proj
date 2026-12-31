@@ -3,6 +3,8 @@ export type TrackAssignment = {
   userId: string;
   trackId: string;
   isActive: boolean;
+  status: "pending" | "accepted";
+  acceptedAt: string | null;
   trackTitle: string;
   createdAt: string;
   updatedAt: string;

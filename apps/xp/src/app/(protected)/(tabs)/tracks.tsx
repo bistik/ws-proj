@@ -2,27 +2,20 @@ import { AppText } from "@/components/AppText";
 import { EmptyView } from "@/components/status/EmptyView";
 import { ErrorView } from "@/components/status/ErrorView";
 import { LoadingView } from "@/components/status/LoadingView";
+import { TrackAssignmentPendingRow } from "@/components/tracks/TrackAssignmentPendingRow";
+import { TrackAssignmentRow } from "@/components/tracks/TrackAssignmentRow";
+import { useAcceptTrackAssignment } from "@/hooks/mutations/use-accept-track-assignment";
+import { useDeclineTrackAssignment } from "@/hooks/mutations/use-decline-track-assignment";
 import { useSelectTrackAssignment } from "@/hooks/mutations/use-select-track-assignment";
 import { useTrackAssignments } from "@/hooks/queries/use-track-assignments";
-import type { TrackAssignment } from "@/types/api";
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function TracksScreen() {
-  const {
-    data,
-    isPending,
-    isError,
-    error,
-    refetch,
-  } = useTrackAssignments();
+  const { data, isPending, isError, error, refetch } = useTrackAssignments();
   const selectTrack = useSelectTrackAssignment();
+  const acceptTrack = useAcceptTrackAssignment();
+  const declineTrack = useDeclineTrackAssignment();
 
   if (isPending) {
     return <LoadingView testId="tracks-loading-indicator" />;
@@ -39,6 +32,12 @@ export default function TracksScreen() {
   }
 
   const assignments = data?.assignments ?? [];
+  const pending = assignments.filter(
+    (assignment) => assignment.status === "pending",
+  );
+  const accepted = assignments.filter(
+    (assignment) => assignment.status === "accepted",
+  );
 
   if (assignments.length === 0) {
     return <EmptyView message="No track assignments yet" />;
@@ -49,7 +48,18 @@ export default function TracksScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <AppText style={styles.title}>Your tracks</AppText>
         <View style={styles.list}>
-          {assignments.map((assignment) => (
+          {pending.map((assignment) => (
+            <TrackAssignmentPendingRow
+              key={assignment.id}
+              assignment={assignment}
+              isPending={acceptTrack.isPending || declineTrack.isPending}
+              onAccept={() => acceptTrack.mutate(assignment.id)}
+              onDecline={() => declineTrack.mutate(assignment.id)}
+            />
+          ))}
+        </View>
+        <View style={styles.list}>
+          {accepted.map((assignment) => (
             <TrackAssignmentRow
               key={assignment.id}
               assignment={assignment}
@@ -58,46 +68,17 @@ export default function TracksScreen() {
             />
           ))}
         </View>
+        {acceptTrack.isError ? (
+          <AppText style={styles.error}>{acceptTrack.error.message}</AppText>
+        ) : null}
+        {declineTrack.isError ? (
+          <AppText style={styles.error}>{declineTrack.error.message}</AppText>
+        ) : null}
         {selectTrack.isError ? (
           <AppText style={styles.error}>{selectTrack.error.message}</AppText>
         ) : null}
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function TrackAssignmentRow({
-  assignment,
-  isPending,
-  onSelect,
-}: {
-  assignment: TrackAssignment;
-  isPending: boolean;
-  onSelect: () => void;
-}) {
-  const isCurrent = assignment.isActive;
-
-  return (
-    <Pressable
-      testID={`track-assignment-${assignment.id}`}
-      accessibilityRole={isCurrent ? undefined : "button"}
-      accessibilityLabel={
-        isCurrent
-          ? `${assignment.trackTitle}, current`
-          : assignment.trackTitle
-      }
-      disabled={isCurrent || isPending}
-      onPress={onSelect}
-      style={({ pressed }) => [
-        styles.row,
-        pressed && !isCurrent && styles.pressed,
-      ]}
-    >
-      <AppText style={styles.trackTitle}>{assignment.trackTitle}</AppText>
-      {isCurrent ? (
-        <AppText style={styles.currentLabel}>Current</AppText>
-      ) : null}
-    </Pressable>
   );
 }
 
@@ -116,29 +97,6 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: 8,
-  },
-  row: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 12,
-  },
-  trackTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  currentLabel: {
-    color: "#2776f5",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  pressed: {
-    opacity: 0.6,
   },
   error: {
     color: "#b91c1c",

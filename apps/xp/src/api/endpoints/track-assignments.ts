@@ -47,4 +47,14 @@ export const TrackAssignmentsApi = {
       method: "PATCH",
       body: JSON.stringify({ isActive: true }),
     }),
+  acceptTrack: async (assignmentId: string) =>
+    apiClient<TrackAssignment>(`/api/v1/tracks/assignments/${assignmentId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "accepted" }),
+    }),
+  declineTrack: async (assignmentId: string): Promise<void> =>
+    apiClient<void>(`/api/v1/tracks/assignments/${assignmentId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "declined" }),
+    }),
 };

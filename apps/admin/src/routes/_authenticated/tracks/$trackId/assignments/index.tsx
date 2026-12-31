@@ -93,6 +93,7 @@ function TrackAssignments() {
         <thead>
           <tr>
             <th className="border-b px-4 py-2">User</th>
+            <th className="border-b px-4 py-2">State</th>
             <th className="border-b px-4 py-2">Current</th>
             <th className="border-b px-4 py-2">Created</th>
           </tr>
@@ -100,7 +101,7 @@ function TrackAssignments() {
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="px-4 py-2 text-neutral-500" colSpan={3}>
+              <td className="px-4 py-2 text-neutral-500" colSpan={4}>
                 No users assigned to this track yet.
               </td>
             </tr>
@@ -118,6 +119,9 @@ function TrackAssignments() {
                   ) : (
                     assignment.userId
                   )}
+                </td>
+                <td className="px-4 py-2">
+                  {assignment.status === 'pending' ? 'Pending' : 'Accepted'}
                 </td>
                 <td className="px-4 py-2">
                   {assignment.isActive ? 'Current' : 'Not current'}

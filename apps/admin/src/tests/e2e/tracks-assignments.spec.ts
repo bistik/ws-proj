@@ -213,7 +213,7 @@ test('shows the Tracks / Assignments breadcrumb', async ({ context, page }) => {
   await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible()
 })
 
-test('lists assignment rows with User, Current, and Created columns', async ({
+test('lists assignment rows with User, State, Current, and Created columns', async ({
   browser,
   context,
   page,
@@ -236,6 +236,7 @@ test('lists assignment rows with User, Current, and Created columns', async ({
   await expect(table).toBeVisible()
   await expect(table.locator('thead th')).toHaveText([
     'User',
+    'State',
     'Current',
     'Created',
   ])
@@ -244,6 +245,9 @@ test('lists assignment rows with User, Current, and Created columns', async ({
   await expect(activeRow).toContainText(activeUser.user.name)
   await expect(activeRow).toContainText(activeUser.user.email)
   await expect(
+    activeRow.getByRole('cell', { name: 'Accepted', exact: true }),
+  ).toBeVisible()
+  await expect(
     activeRow.getByRole('cell', { name: 'Current', exact: true }),
   ).toBeVisible()
   await expect(activeRow).toContainText(active.createdAt.slice(0, 10))
@@ -251,6 +255,9 @@ test('lists assignment rows with User, Current, and Created columns', async ({
   const inactiveRow = assignmentRow(page, inactiveUser.email)
   await expect(inactiveRow).toContainText(inactiveUser.name)
   await expect(inactiveRow).toContainText(inactiveUser.email)
+  await expect(
+    inactiveRow.getByRole('cell', { name: 'Pending', exact: true }),
+  ).toBeVisible()
   await expect(
     inactiveRow.getByRole('cell', { name: 'Not current', exact: true }),
   ).toBeVisible()
@@ -336,7 +343,7 @@ test('shows the empty state for a track with no assignments', async ({
 
   const cell = page.getByRole('table').locator('tbody td')
   await expect(cell).toHaveText('No users assigned to this track yet.')
-  await expect(cell).toHaveAttribute('colspan', '3')
+  await expect(cell).toHaveAttribute('colspan', '4')
 })
 
 test('opens the add assignment form from the Assign user to this track link', async ({
