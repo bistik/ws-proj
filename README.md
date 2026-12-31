@@ -79,7 +79,12 @@ Run the tests from the repository root.
 | --- | --- | --- |
 | API | `pnpm --filter api test` | Runs Vitest one time. Use `pnpm --filter api test:watch` for watch mode. |
 | XP | `pnpm --filter xp test` | Runs Jest one time. Use `pnpm --filter xp test:watch` for watch mode. |
-| Admin | `pnpm --filter admin test` | Runs Playwright e2e tests. Starts the API and admin servers automatically. |
+| Admin | `pnpm --filter admin test` | Runs Playwright e2e tests. Starts isolated API and admin servers automatically. |
+
+Playwright starts the API on port `8788` and the admin app on port `3100`.
+The API keeps E2E storage in `apps/api/.wrangler/e2e-state`.
+Each run resets that directory, so E2E tests never change your development
+database. You can keep your dev servers running on ports `8787` and `3000`.
 
 Before the first Playwright run, install the Chromium browser:
 

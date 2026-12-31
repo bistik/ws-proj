@@ -146,8 +146,8 @@ jobs:
           cat > apps/api/.dev.vars <<'EOF'
           BETTER_AUTH_SECRET=ci-e2e-secret-value-that-is-long-enough
           ENVIRONMENT=development
-          BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3000
-          PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8787/api/dev/static
+          BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3100
+          PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8788/api/dev/static
           EOF
 
       - name: Install the Playwright browser

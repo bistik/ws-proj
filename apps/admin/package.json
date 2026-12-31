@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 3000",
+    "dev:e2e": "VITE_API_URL=http://localhost:8788 vite dev --port 3100 --bypass-lock",
     "generate-routes": "vite build",
     "build": "vite build",
     "preview": "vite preview",

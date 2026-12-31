@@ -130,7 +130,7 @@ Do the steps in order.
 3. If the command hits the 3 minute limit:
    - Stop the command when it is still in the background.
    - Kill the Playwright process and the dev servers for the project.
-   - Find the processes on ports `3000` and `8787` with `ss -ltnp`. Kill the
+   - Find the processes on ports `3100` and `8788` with `ss -ltnp`. Kill the
      full process tree. Include the parent `pnpm` process.
    - Run the same test command one time again with the same 3 minute limit.
    - If it hits the limit again, stop and report to the user. Include the

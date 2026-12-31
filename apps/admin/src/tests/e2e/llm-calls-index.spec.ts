@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url'
 import { signUp } from '../sign-up'
 import { ADMIN_URL, API_URL } from '../urls'
 
-// Local D1 files of the API dev server.
+// Local D1 files of the isolated E2E API server.
 const D1_DIR = fileURLToPath(
   new URL(
-    '../../../../api/.wrangler/state/v3/d1/miniflare-D1DatabaseObject',
+    '../../../../api/.wrangler/e2e-state/v3/d1/miniflare-D1DatabaseObject',
     import.meta.url,
   ),
 )
