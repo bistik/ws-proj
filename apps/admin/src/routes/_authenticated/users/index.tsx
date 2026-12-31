@@ -1,9 +1,11 @@
 import {
   createFileRoute,
+  redirect,
   stripSearchParams,
   useNavigate,
   useHydrated,
 } from '@tanstack/react-router'
+import type { SearchSchemaInput } from '@tanstack/react-router'
 import type { FormEvent } from 'react'
 
 import { pageTitle } from '@/lib/page-title'
@@ -28,7 +30,16 @@ function parsePositive(raw: unknown, fallback: number) {
 
 export const Route = createFileRoute('/_authenticated/users/')({
   head: () => ({ meta: [pageTitle('Users')] }),
-  validateSearch: (search: Record<string, unknown>): UserSearch => ({
+  // The marker type makes the router use the optional input type for
+  // links, so they stay clean without a search property.
+  validateSearch: (
+    search: SearchSchemaInput & {
+      search?: unknown
+      searchField?: unknown
+      page?: unknown
+      limit?: unknown
+    },
+  ): UserSearch => ({
     search: typeof search.search === 'string' ? search.search : '',
     searchField: search.searchField === 'email' ? 'email' : 'name',
     page: parsePositive(search.page, 1),
@@ -50,14 +61,26 @@ export const Route = createFileRoute('/_authenticated/users/')({
     page,
     limit,
   }),
-  loader: async ({ deps: { search, searchField, page, limit } }) =>
-    listUsers({
+  loader: async ({ deps: { search, searchField, page, limit } }) => {
+    const result = await listUsers({
       data: {
         page,
         limit,
         ...(search.trim() === '' ? {} : { search, searchField }),
       },
-    }),
+    })
+    // Redirect a page beyond the last page to the last page.
+    if (result && result.users.length === 0 && page > 1) {
+      const lastPage = Math.max(1, Math.ceil(result.total / limit))
+      if (page > lastPage) {
+        throw redirect({
+          to: '/users',
+          search: { search, searchField, page: lastPage, limit },
+        })
+      }
+    }
+    return result
+  },
   component: Users,
 })
 
