@@ -18,19 +18,20 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // The API owns the auth sessions. Apply the local D1 migrations,
-      // then start the dev server.
-      command: 'pnpm db:migrate:local && pnpm dev',
+      // The API owns the auth sessions. Reset the isolated E2E D1 state,
+      // apply migrations there, then start the dev server.
+      command: 'pnpm e2e:prepare && pnpm dev:e2e',
       cwd: '../api',
       url: `${API_URL}/`,
       timeout: 120_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
-      command: 'pnpm dev',
+      command: 'pnpm dev:e2e',
       url: ADMIN_URL,
       timeout: 120_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
+      env: { VITE_API_URL: API_URL },
     },
   ],
 })

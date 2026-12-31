@@ -168,7 +168,10 @@ request work.
    visible page, dialog, or component.
 2. Start the dev server of the affected app. `apps/admin` runs with
    `pnpm dev` on port 3000. Start the API too (`apps/api`, `pnpm dev`, port
-   8787) when the page needs it.
+   8787) when the page needs it. To use a test account, start the isolated
+   E2E servers instead: `pnpm --filter api e2e:prepare`, then
+   `pnpm --filter api dev:e2e` on port 8788, and `pnpm --filter admin dev:e2e`
+   on port 3100. Do not create test accounts in the development database.
 3. Install a headless browser:
 
    ```txt
@@ -183,9 +186,10 @@ request work.
      --wait-for-timeout=2000 "<url>" /tmp/opencode/screenshot-<number>.png
    ```
 
-5. If sign-in blocks the page, create a test account through the sign-up API
-   and load the session with Playwright storage state. If this fails, stop and
-   ask the user.
+5. If sign-in blocks the page, create a test account through the isolated E2E
+   sign-up API at `http://localhost:8788` and load the session with Playwright
+   storage state. Take the screenshot from `http://localhost:3100`. If this
+   fails, stop and ask the user.
 6. Upload the screenshot to GitHub. The endpoint needs the repository id
    as a query parameter. A plain POST to `github.com/user-attachments/assets`
    fails with an error page or 422. Use `uploads.github.com`:

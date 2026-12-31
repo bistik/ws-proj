@@ -7,9 +7,12 @@
     "cf-typegen": "wrangler types --env-interface CloudflareBindings",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply ws_prod --local",
+    "db:migrate:e2e": "wrangler d1 migrations apply ws_prod --local --persist-to .wrangler/e2e-state --force",
     "db:migrate:remote": "wrangler d1 migrations apply ws_prod --remote",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:e2e": "wrangler dev --ip 127.0.0.1 --port 8788 --persist-to .wrangler/e2e-state --var 'BETTER_AUTH_TRUSTED_ORIGINS:http://localhost:3100,xp://,exp://**' --var 'PUBLIC_BADGE_IMAGE_BASE_URL:http://localhost:8788/api/dev/static'",
+    "e2e:prepare": "node -e \"require('node:fs').rmSync('.wrangler/e2e-state', { recursive: true, force: true })\" && pnpm db:migrate:e2e"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
