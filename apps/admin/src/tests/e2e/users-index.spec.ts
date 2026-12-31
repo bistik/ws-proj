@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import { TURNSTILE_TEST_TOKEN } from '../captcha'
 import { signUp } from '../sign-up'
 import { ADMIN_URL, API_URL } from '../urls'
 
@@ -20,7 +21,10 @@ async function createUser(
   email = `e2e-${crypto.randomUUID()}@example.com`,
 ): Promise<TestUser> {
   const res = await request.post(`${API_URL}/api/auth/sign-up/email`, {
-    headers: { Origin: ADMIN_URL },
+    headers: {
+      Origin: ADMIN_URL,
+      'x-captcha-response': TURNSTILE_TEST_TOKEN,
+    },
     data: { name, email, password: 'password123' },
   })
   expect(res.status()).toBe(200)
@@ -103,7 +107,9 @@ test('lists users with their name, email, and role', async ({
   const table = page.getByRole('table')
   await expect(table).toBeVisible()
   await expect(table.getByRole('columnheader', { name: /name/i })).toBeVisible()
-  await expect(table.getByRole('columnheader', { name: /email/i })).toBeVisible()
+  await expect(
+    table.getByRole('columnheader', { name: /email/i }),
+  ).toBeVisible()
   await expect(table.getByRole('columnheader', { name: /role/i })).toBeVisible()
 
   for (const user of users) {
@@ -155,7 +161,9 @@ test('shows an error state when the user list request fails', async ({
   await expect(link).toBeVisible()
   await link.click()
 
-  await expect(page.getByText(/could not load|failed|error/i).first()).toBeVisible()
+  await expect(
+    page.getByText(/could not load|failed|error/i).first(),
+  ).toBeVisible()
 })
 
 test('filters the list by name and by email', async ({

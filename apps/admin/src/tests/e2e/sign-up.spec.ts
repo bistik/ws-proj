@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import { TURNSTILE_TEST_TOKEN } from '../captcha'
 import { ADMIN_URL, API_URL } from '../urls'
 
 const PASSWORD = 'password123'
@@ -13,7 +14,10 @@ async function createUser(
 ) {
   const email = `e2e-${crypto.randomUUID()}@example.com`
   const res = await request.post(`${API_URL}/api/auth/sign-up/email`, {
-    headers: { Origin: ADMIN_URL },
+    headers: {
+      Origin: ADMIN_URL,
+      'x-captcha-response': TURNSTILE_TEST_TOKEN,
+    },
     data: { name, email, password: PASSWORD },
   })
   expect(res.status()).toBe(200)

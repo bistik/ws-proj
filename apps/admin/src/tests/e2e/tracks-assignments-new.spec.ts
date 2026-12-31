@@ -7,6 +7,7 @@ import type {
   Route,
 } from '@playwright/test'
 
+import { TURNSTILE_TEST_TOKEN } from '../captcha'
 import { signUp } from '../sign-up'
 import { toasterList } from '../toaster'
 import { ADMIN_URL, API_URL } from '../urls'
@@ -124,7 +125,10 @@ async function createUserThroughApi(
   email = `e2e-${crypto.randomUUID()}@example.com`,
 ) {
   const res = await request.post(`${API_URL}/api/auth/sign-up/email`, {
-    headers: { Origin: ADMIN_URL },
+    headers: {
+      Origin: ADMIN_URL,
+      'x-captcha-response': TURNSTILE_TEST_TOKEN,
+    },
     data: { name, email, password: 'password123' },
   })
   expect(res.status()).toBe(200)
