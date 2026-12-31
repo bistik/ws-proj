@@ -70,9 +70,12 @@ async function createAssignment(
 
 // Accepts one pending assignment as its target user.
 async function acceptAssignment(context: BrowserContext, assignmentId: string) {
-  const res = await context.request.post(
-    `${API_URL}/api/v1/tracks/assignments/${assignmentId}/accept`,
-    { headers: { Origin: ADMIN_URL } },
+  const res = await context.request.patch(
+    `${API_URL}/api/v1/tracks/assignments/${assignmentId}`,
+    {
+      headers: { Origin: ADMIN_URL },
+      data: { status: 'accepted' },
+    },
   )
   expect(res.status()).toBe(200)
 }

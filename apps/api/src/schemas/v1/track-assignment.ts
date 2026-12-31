@@ -26,17 +26,35 @@ export const AssignTrackUserInputSchema = z
   })
   .openapi("AssignTrackUserInput");
 
-// Body of the assignment update endpoint.
+// Body of the assignment update endpoint. Provide either isActive or
+// status.
 export const UpdateTrackAssignmentInputSchema = z
   .object({
-    isActive: z.boolean().openapi({
-      example: true,
-      description:
-        "The current-track flag of the assignment. True selects an " +
-        "accepted row as current and clears the previous current row " +
-        "in the same write. False clears the current flag.",
-    }),
+    isActive: z
+      .boolean()
+      .optional()
+      .openapi({
+        example: true,
+        description:
+          "The current-track flag of the assignment. True selects an " +
+          "accepted row as current and clears the previous current row " +
+          "in the same write. False clears the current flag.",
+      }),
+    status: z
+      .enum(["accepted", "declined"])
+      .optional()
+      .openapi({
+        example: "accepted",
+        description:
+          "Accepted accepts a pending share and makes it current. " +
+          "Declined soft-deletes a pending share.",
+      }),
   })
+  .refine(
+    (body) =>
+      (body.isActive === undefined) !== (body.status === undefined),
+    { message: "Provide either isActive or status" },
+  )
   .openapi("UpdateTrackAssignmentInput");
 
 // Query parameters of the assignment list endpoint.

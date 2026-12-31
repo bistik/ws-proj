@@ -154,7 +154,9 @@ async function sharedTrack(token: string, trackId: string, userId: string) {
 // Accept a pending share as the target user.
 function acceptShare(token: string, id: string) {
   return app.request(
-    authRequest(`/api/v1/tracks/assignments/${id}/accept`, "POST", token),
+    authRequest(`/api/v1/tracks/assignments/${id}`, "PATCH", token, {
+      status: "accepted",
+    }),
     undefined,
     env,
   );
@@ -163,14 +165,16 @@ function acceptShare(token: string, id: string) {
 // Accept a pending share and expect 200.
 async function acceptedShare(token: string, id: string) {
   const res = await acceptShare(token, id);
-  expect(res.status, "POST /api/v1/tracks/assignments/{id}/accept").toBe(200);
+  expect(res.status, "PATCH /api/v1/tracks/assignments/{id}").toBe(200);
   return res.json<TrackAssignment>();
 }
 
 // Decline a pending share as the target user.
 function declineShare(token: string, id: string) {
   return app.request(
-    authRequest(`/api/v1/tracks/assignments/${id}/decline`, "POST", token),
+    authRequest(`/api/v1/tracks/assignments/${id}`, "PATCH", token, {
+      status: "declined",
+    }),
     undefined,
     env,
   );
@@ -650,7 +654,7 @@ describe("shared track acceptance", () => {
     expect(await notifications(alice.token)).toEqual([]);
   });
 
-  test("documents accept, decline, and assignment state in OpenAPI", async () => {
+  test("documents assignment status updates and state in OpenAPI", async () => {
     const res = await app.request(
       jsonRequest("/api/openapi.json", "GET"),
       undefined,
@@ -666,12 +670,14 @@ describe("shared track acceptance", () => {
       components: { schemas: Record<string, Schema> };
     }>();
 
-    const accept = spec.paths["/api/v1/tracks/assignments/{id}/accept"];
-    const decline = spec.paths["/api/v1/tracks/assignments/{id}/decline"];
-    expect(accept, "The accept path must exist").toBeDefined();
-    expect(decline, "The decline path must exist").toBeDefined();
-    expect(Object.keys(accept ?? {})).toContain("post");
-    expect(Object.keys(decline ?? {})).toContain("post");
+    expect(
+      spec.paths["/api/v1/tracks/assignments/{id}/accept"],
+    ).toBeUndefined();
+    expect(
+      spec.paths["/api/v1/tracks/assignments/{id}/decline"],
+    ).toBeUndefined();
+    const item = spec.paths["/api/v1/tracks/assignments/{id}"];
+    expect(Object.keys(item ?? {})).toContain("patch");
 
     const schema = spec.components.schemas.TrackAssignment;
     expect(schema?.properties).toHaveProperty("status");
