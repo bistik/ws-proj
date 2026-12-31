@@ -165,6 +165,24 @@ export const TrackAssignmentListSchema = z
   })
   .openapi("TrackAssignmentList");
 
+// One accepted assignment returned in the admin user tracks list.
+export const UserTrackAssignmentSchema = z
+  .object({
+    id: z.string().openapi({ example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b" }),
+    trackId: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+    trackTitle: z.string().openapi({ example: "Math" }),
+    status: z.enum(["pending", "accepted"]).openapi({ example: "accepted" }),
+    isActive: z.boolean().openapi({ example: true }),
+  })
+  .openapi("UserTrackAssignment");
+
+// Body of the accepted tracks response of one user.
+export const UserTrackAssignmentListSchema = z
+  .object({
+    assignments: z.array(UserTrackAssignmentSchema),
+  })
+  .openapi("UserTrackAssignmentList");
+
 // One worksheet of a track outline. Internal columns are not here.
 export const TrackOutlineWorksheetSchema = z
   .object({

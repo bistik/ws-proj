@@ -94,6 +94,22 @@ export const FollowListQuerySchema = z.object({
     }),
 });
 
+// One accepted follow peer of a user.
+export const FollowPeerSchema = z
+  .object({
+    id: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    name: z.string().openapi({ example: "Alice Owner" }),
+    email: z.string().openapi({ example: "alice@example.com" }),
+  })
+  .openapi("FollowPeer");
+
+// Body of the accepted follows response of one user.
+export const FollowPeerListSchema = z
+  .object({
+    follows: z.array(FollowPeerSchema),
+  })
+  .openapi("FollowPeerList");
+
 // Body of the follow list response.
 export const FollowListSchema = z
   .object({
