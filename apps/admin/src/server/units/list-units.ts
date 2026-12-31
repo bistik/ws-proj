@@ -18,6 +18,7 @@ export type UnitWithWorksheets = Unit & {
   worksheetCount: number
   ownerName: string
   ownerEmail: string
+  trackTitle: string | null
 }
 
 export type ListUnitsInput = {
