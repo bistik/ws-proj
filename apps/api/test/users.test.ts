@@ -12,6 +12,7 @@ type UserSummary = {
   id: string;
   name: string;
   email: string;
+  role: string;
 };
 
 // Shape of the user list response.
@@ -86,7 +87,7 @@ describe("users", () => {
     expect(await res.json()).toEqual({ error: "Unauthorized" });
   });
 
-  test("lists users with only id, name, and email", async () => {
+  test("lists users with id, name, email, and role", async () => {
     const token = `shape-${crypto.randomUUID()}`;
     const user = await signUp(
       `Picker ${token}`,
@@ -113,11 +114,13 @@ describe("users", () => {
       id: user.userId,
       name: user.name,
       email: user.email,
+      role: "admin",
     });
     expect(Object.keys(body.users[0]).sort()).toEqual([
       "email",
       "id",
       "name",
+      "role",
     ]);
   });
 

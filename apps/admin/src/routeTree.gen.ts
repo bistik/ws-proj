@@ -24,6 +24,7 @@ import { Route as AuthenticatedTracksIndexRouteImport } from './routes/_authenti
 import { Route as AuthenticatedTracksNewRouteImport } from './routes/_authenticated/tracks/new'
 import { Route as AuthenticatedUnitsIndexRouteImport } from './routes/_authenticated/units/index'
 import { Route as AuthenticatedUnitsNewRouteImport } from './routes/_authenticated/units/new'
+import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedWorksheetsIndexRouteImport } from './routes/_authenticated/worksheets/index'
 import { Route as AuthenticatedWorksheetsNewRouteImport } from './routes/_authenticated/worksheets/new'
 import { Route as AuthenticatedBadgesBadgeIdIndexRouteImport } from './routes/_authenticated/badges/$badgeId/index'
@@ -119,6 +120,11 @@ const AuthenticatedUnitsIndexRoute = AuthenticatedUnitsIndexRouteImport.update({
 const AuthenticatedUnitsNewRoute = AuthenticatedUnitsNewRouteImport.update({
   id: '/units/new',
   path: '/units/new',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedWorksheetsIndexRoute =
@@ -240,6 +246,7 @@ export interface FileRoutesByFullPath {
   '/submissions/': typeof AuthenticatedSubmissionsIndexRoute
   '/tracks/': typeof AuthenticatedTracksIndexRoute
   '/units/': typeof AuthenticatedUnitsIndexRoute
+  '/users/': typeof AuthenticatedUsersIndexRoute
   '/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
   '/badges/$badgeId/edit': typeof AuthenticatedBadgesBadgeIdEditRoute
   '/tracks/$trackId/edit': typeof AuthenticatedTracksTrackIdEditRoute
@@ -273,6 +280,7 @@ export interface FileRoutesByTo {
   '/submissions': typeof AuthenticatedSubmissionsIndexRoute
   '/tracks': typeof AuthenticatedTracksIndexRoute
   '/units': typeof AuthenticatedUnitsIndexRoute
+  '/users': typeof AuthenticatedUsersIndexRoute
   '/worksheets': typeof AuthenticatedWorksheetsIndexRoute
   '/badges/$badgeId/edit': typeof AuthenticatedBadgesBadgeIdEditRoute
   '/tracks/$trackId/edit': typeof AuthenticatedTracksTrackIdEditRoute
@@ -308,6 +316,7 @@ export interface FileRoutesById {
   '/_authenticated/submissions/': typeof AuthenticatedSubmissionsIndexRoute
   '/_authenticated/tracks/': typeof AuthenticatedTracksIndexRoute
   '/_authenticated/units/': typeof AuthenticatedUnitsIndexRoute
+  '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/worksheets/': typeof AuthenticatedWorksheetsIndexRoute
   '/_authenticated/badges/$badgeId/edit': typeof AuthenticatedBadgesBadgeIdEditRoute
   '/_authenticated/tracks/$trackId/edit': typeof AuthenticatedTracksTrackIdEditRoute
@@ -343,6 +352,7 @@ export interface FileRouteTypes {
     | '/submissions/'
     | '/tracks/'
     | '/units/'
+    | '/users/'
     | '/worksheets/'
     | '/badges/$badgeId/edit'
     | '/tracks/$trackId/edit'
@@ -376,6 +386,7 @@ export interface FileRouteTypes {
     | '/submissions'
     | '/tracks'
     | '/units'
+    | '/users'
     | '/worksheets'
     | '/badges/$badgeId/edit'
     | '/tracks/$trackId/edit'
@@ -410,6 +421,7 @@ export interface FileRouteTypes {
     | '/_authenticated/submissions/'
     | '/_authenticated/tracks/'
     | '/_authenticated/units/'
+    | '/_authenticated/users/'
     | '/_authenticated/worksheets/'
     | '/_authenticated/badges/$badgeId/edit'
     | '/_authenticated/tracks/$trackId/edit'
@@ -541,6 +553,13 @@ declare module '@tanstack/react-router' {
       path: '/units/new'
       fullPath: '/units/new'
       preLoaderRoute: typeof AuthenticatedUnitsNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/users/': {
+      id: '/_authenticated/users/'
+      path: '/users'
+      fullPath: '/users/'
+      preLoaderRoute: typeof AuthenticatedUsersIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/worksheets/': {
@@ -677,6 +696,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSubmissionsIndexRoute: typeof AuthenticatedSubmissionsIndexRoute
   AuthenticatedTracksIndexRoute: typeof AuthenticatedTracksIndexRoute
   AuthenticatedUnitsIndexRoute: typeof AuthenticatedUnitsIndexRoute
+  AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWorksheetsIndexRoute: typeof AuthenticatedWorksheetsIndexRoute
   AuthenticatedBadgesBadgeIdEditRoute: typeof AuthenticatedBadgesBadgeIdEditRoute
   AuthenticatedTracksTrackIdEditRoute: typeof AuthenticatedTracksTrackIdEditRoute
@@ -708,6 +728,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSubmissionsIndexRoute: AuthenticatedSubmissionsIndexRoute,
   AuthenticatedTracksIndexRoute: AuthenticatedTracksIndexRoute,
   AuthenticatedUnitsIndexRoute: AuthenticatedUnitsIndexRoute,
+  AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWorksheetsIndexRoute: AuthenticatedWorksheetsIndexRoute,
   AuthenticatedBadgesBadgeIdEditRoute: AuthenticatedBadgesBadgeIdEditRoute,
   AuthenticatedTracksTrackIdEditRoute: AuthenticatedTracksTrackIdEditRoute,
