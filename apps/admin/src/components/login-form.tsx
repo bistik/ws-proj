@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { authClient, isAllowedRole } from '@/lib/auth'
 
-export function SignInForm() {
+export function LoginForm() {
   const { redirect, callback } = useSearch({ from: '/login' })
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)

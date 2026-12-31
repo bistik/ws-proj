@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { SignInForm } from '@/components/sign-in-form'
+import { LoginForm } from '@/components/login-form'
 import { pageTitle } from '@/lib/page-title'
 
 // Accepts a relative path only: one leading slash, not two, and no
@@ -37,5 +37,5 @@ export const Route = createFileRoute('/login')({
 })
 
 function Login() {
-  return <SignInForm />
+  return <LoginForm />
 }
