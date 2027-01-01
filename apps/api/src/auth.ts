@@ -12,11 +12,22 @@ import { parseTrustedOrigins } from "./utils/origins";
 // Request-scoped email delivery state. The auth route reads it after sign-up.
 export type EmailState = { failed: boolean };
 
+// Auth path options. The mobile path omits the Turnstile captcha.
+export type AuthOptions = {
+  basePath?: string;
+  captcha?: boolean;
+};
+
 // Build a Better Auth instance for a request. Use the configured URL.
 // If it is absent, use the request origin.
-export function buildAuth(env: Bindings, url: string, emailState?: EmailState) {
+export function buildAuth(
+  env: Bindings,
+  url: string,
+  emailState?: EmailState,
+  options: AuthOptions = {},
+) {
   const baseURL = env.BETTER_AUTH_URL ?? new URL(url).origin;
-  return createAuth(env, baseURL, emailState);
+  return createAuth(env, baseURL, emailState, options);
 }
 
 /**
@@ -27,22 +38,31 @@ export function createAuth(
   env: Bindings,
   baseURL: string,
   emailState?: EmailState,
+  options: AuthOptions = {},
 ) {
   const db = drizzle(env.DB, { schema });
+  const captchaEnabled = options.captcha !== false;
 
-  // Add Google only when both credentials are present.
+  // Add Google only when both credentials are present. Keep its callback
+  // on /api/auth for both auth paths, because the Google console registers
+  // only that redirect URI.
   const socialProviders =
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? {
           google: {
             clientId: env.GOOGLE_CLIENT_ID,
             clientSecret: env.GOOGLE_CLIENT_SECRET,
+            redirectURI: new URL(
+              "/api/auth/callback/google",
+              baseURL,
+            ).toString(),
           },
         }
       : {};
 
   return betterAuth({
     baseURL,
+    basePath: options.basePath ?? "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: parseTrustedOrigins(env),
     database: drizzleAdapter(db, {
@@ -115,7 +135,7 @@ export function createAuth(
       expo(),
       // Protect only sign-up with Cloudflare Turnstile. The test secret
       // returns hostname example.com, so allow it outside production.
-      ...(env.TURNSTILE_SECRET_KEY
+      ...(captchaEnabled && env.TURNSTILE_SECRET_KEY
         ? [
             captcha({
               provider: "cloudflare-turnstile",
@@ -123,8 +143,13 @@ export function createAuth(
               endpoints: ["/sign-up/email"],
               allowedHostnames:
                 env.ENVIRONMENT === "production"
-                  ? ["admin.icecreambat.com"]
-                  : ["admin.icecreambat.com", "localhost", "example.com"],
+                  ? ["admin.icecreambat.com", "xp.icecreambat.com"]
+                  : [
+                      "admin.icecreambat.com",
+                      "xp.icecreambat.com",
+                      "localhost",
+                      "example.com",
+                    ],
             }),
           ]
         : []),

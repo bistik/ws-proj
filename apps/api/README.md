@@ -45,7 +45,10 @@ The API runs at <http://localhost:8787>.
 
 ## Authentication endpoints
 
-Better Auth serves all endpoints under `/api/auth`. Main endpoints:
+Better Auth serves all endpoints under `/api/auth`. The mobile app also uses
+`/api/xp-auth` for email sign-up and sign-in without the Turnstile captcha.
+Google sign-in keeps the `/api/auth/callback/google` redirect URI on both
+paths. Main endpoints:
 
 | Method | Path | Purpose |
 | --- | --- | --- |

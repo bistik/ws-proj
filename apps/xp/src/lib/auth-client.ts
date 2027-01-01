@@ -14,6 +14,9 @@ if (!baseURL) {
   throw new Error("EXPO_PUBLIC_API_URL is not set");
 }
 
+// The native app uses the mobile auth path without Turnstile.
+const basePath = Platform.OS === "web" ? "/api/auth" : "/api/xp-auth";
+
 const storagePrefix = "xp";
 const cookieKey = `${storagePrefix}_cookie`;
 const sessionCacheKey = `${storagePrefix}_session_data`;
@@ -134,6 +137,7 @@ const storePlugin: BetterAuthClientPlugin = {
 
 export const authClient = createAuthClient({
   baseURL,
+  basePath,
   fetchOptions: {
     plugins: [signOutGuardPlugin],
   },

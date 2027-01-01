@@ -56,40 +56,51 @@ async function blockUnverifiedSignIn(request: Request, env: Bindings) {
   );
 }
 
+// The web path keeps Turnstile. The mobile path omits it.
+const AUTH_PATHS = [
+  { basePath: "/api/auth", captcha: true },
+  { basePath: "/api/xp-auth", captcha: false },
+];
+
 // Use /*, not /**. Hono 4.13 misroutes /** when a static and a
 // parameter route are siblings under another prefix.
-authRoutes.on(["POST", "GET"], "/api/auth/*", async (c) => {
-  const pathname = new URL(c.req.url).pathname;
-  const isSignUp =
-    c.req.method === "POST" && pathname === "/api/auth/sign-up/email";
-  const isEmailSignIn =
-    c.req.method === "POST" && pathname === "/api/auth/sign-in/email";
-  const isSendVerification =
-    c.req.method === "POST" &&
-    pathname === "/api/auth/send-verification-email";
+for (const { basePath, captcha } of AUTH_PATHS) {
+  authRoutes.on(["POST", "GET"], `${basePath}/*`, async (c) => {
+    const pathname = new URL(c.req.url).pathname;
+    const isSignUp =
+      c.req.method === "POST" && pathname === `${basePath}/sign-up/email`;
+    const isEmailSignIn =
+      c.req.method === "POST" && pathname === `${basePath}/sign-in/email`;
+    const isSendVerification =
+      c.req.method === "POST" &&
+      pathname === `${basePath}/send-verification-email`;
 
-  if (isEmailSignIn) {
-    const blocked = await blockUnverifiedSignIn(c.req.raw, c.env);
-    if (blocked) {
-      return blocked;
+    if (isEmailSignIn) {
+      const blocked = await blockUnverifiedSignIn(c.req.raw, c.env);
+      if (blocked) {
+        return blocked;
+      }
     }
-  }
 
-  const signUpEmail = isSignUp ? await readEmail(c.req.raw) : null;
-  const emailState: EmailState = { failed: false };
-  const auth = buildAuth(c.env, c.req.url, emailState);
-  const response = await auth.handler(c.req.raw);
-  if (isSignUp && emailState.failed) {
-    // Remove the new account so the user can retry with the same email.
-    if (signUpEmail) {
-      await deleteUserByEmail(createDb(c.env.DB), signUpEmail);
+    const signUpEmail = isSignUp ? await readEmail(c.req.raw) : null;
+    const emailState: EmailState = { failed: false };
+    const auth = buildAuth(c.env, c.req.url, emailState, {
+      basePath,
+      captcha,
+    });
+    const response = await auth.handler(c.req.raw);
+    if (isSignUp && emailState.failed) {
+      // Remove the new account so the user can retry with the same email.
+      if (signUpEmail) {
+        await deleteUserByEmail(createDb(c.env.DB), signUpEmail);
+      }
+      return c.json({ message: EMAIL_ERROR }, 500);
     }
-    return c.json({ message: EMAIL_ERROR }, 500);
-  }
-  if (isSendVerification && emailState.failed) {
-    return c.json({ message: EMAIL_ERROR }, 500);
-  }
-  return response;
-});
+    if (isSendVerification && emailState.failed) {
+      return c.json({ message: EMAIL_ERROR }, 500);
+    }
+    return response;
+  });
+}
 
 export default authRoutes;
