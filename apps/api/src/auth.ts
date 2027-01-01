@@ -6,20 +6,28 @@ import { drizzle } from "drizzle-orm/d1";
 import { ac, roles } from "@ws-proj/auth-permissions";
 import type { Bindings } from "./bindings";
 import * as schema from "./db/schema";
+import { sendEmail } from "./email";
 import { parseTrustedOrigins } from "./utils/origins";
+
+// Request-scoped email delivery state. The auth route reads it after sign-up.
+export type EmailState = { failed: boolean };
 
 // Build a Better Auth instance for a request. Use the configured URL.
 // If it is absent, use the request origin.
-export function buildAuth(env: Bindings, url: string) {
+export function buildAuth(env: Bindings, url: string, emailState?: EmailState) {
   const baseURL = env.BETTER_AUTH_URL ?? new URL(url).origin;
-  return createAuth(env, baseURL);
+  return createAuth(env, baseURL, emailState);
 }
 
 /**
  * Creates a Better Auth instance.
  * Call it per request because Workers bindings are only available at runtime.
  */
-export function createAuth(env: Bindings, baseURL: string) {
+export function createAuth(
+  env: Bindings,
+  baseURL: string,
+  emailState?: EmailState,
+) {
   const db = drizzle(env.DB, { schema });
 
   // Add Google only when both credentials are present.
@@ -45,11 +53,53 @@ export function createAuth(env: Bindings, baseURL: string) {
       enabled: true,
       autoSignIn: true,
     },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: 3600,
+      async sendVerificationEmail({ user, url }) {
+        try {
+          await sendEmail(env, {
+            to: user.email,
+            subject: "Verify your email address",
+            text: `Verify your email address: ${url}`,
+            html: `<p>Verify your email address by opening this link:</p><p><a href="${url}">${url}</a></p>`,
+          });
+        } catch (error) {
+          console.error("Failed to send verification email:", error);
+          if (emailState) {
+            emailState.failed = true;
+          }
+          throw error;
+        }
+      },
+    },
+    rateLimit: {
+      // Local E2E tests create many users from one address.
+      enabled: env.ENVIRONMENT !== "development",
+      window: 10,
+      max: 100000,
+      customRules: {
+        // Apply the sign-up limit only when a client IP header is present.
+        "/sign-up/email": (request) =>
+          request.headers.has("x-forwarded-for") ||
+          request.headers.has("cf-connecting-ip")
+            ? { window: 10, max: 3 }
+            : false,
+        "/sign-in/email": (request) =>
+          request.headers.has("x-forwarded-for") ||
+          request.headers.has("cf-connecting-ip")
+            ? { window: 10, max: 3 }
+            : false,
+      },
+    },
     socialProviders,
     // In production the admin app runs on admin.icecreambat.com and
     // this API on api.icecreambat.com. Share the session cookie
     // across the subdomains, so a full page load carries it too.
     advanced: {
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
       crossSubDomainCookies: {
         enabled: env.ENVIRONMENT === "production",
         domain: ".icecreambat.com",

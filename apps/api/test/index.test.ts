@@ -90,6 +90,11 @@ describe("auth flow", () => {
 
     sessionCookie = cookieHeader(res);
     expect(sessionCookie).toContain("better-auth.session_token");
+
+    // Mark the user as verified so the sign-in tests can run.
+    await env.DB.prepare("UPDATE user SET email_verified = 1 WHERE id = ?")
+      .bind(body.user.id)
+      .run();
   });
 
   test("sign-in rejects a wrong password", async () => {

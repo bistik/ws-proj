@@ -133,6 +133,11 @@ async function createUserThroughApi(
   })
   expect(res.status()).toBe(200)
   const body = (await res.json()) as { user: { id: string } }
+  const verifyRes = await request.post(`${API_URL}/api/dev/verify-user`, {
+    headers: { Origin: ADMIN_URL },
+    data: { userId: body.user.id },
+  })
+  expect(verifyRes.status()).toBe(204)
   return { id: body.user.id, name, email }
 }
 

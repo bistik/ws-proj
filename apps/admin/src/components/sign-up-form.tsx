@@ -78,7 +78,12 @@ export function SignUpForm() {
     setError(null)
     try {
       const { error: authError } = await authClient.signUp.email(
-        { name, email, password },
+        {
+          name,
+          email,
+          password,
+          callbackURL: `${window.location.origin}/verify-email`,
+        },
         {
           headers: {
             'x-captcha-response': captchaToken ?? '',
@@ -118,8 +123,8 @@ export function SignUpForm() {
         <CardContent className="grid gap-6">
           {created ? (
             <p className="text-sm">
-              Your account was created. An administrator must assign a role
-              before you can sign in.
+              Your account was created. Check your email for a verification
+              link. An administrator must assign a role before you can sign in.
             </p>
           ) : (
             <form onSubmit={signUp} className="grid gap-4">
