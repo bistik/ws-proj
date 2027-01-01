@@ -57,7 +57,9 @@ test('blocks an unverified account from signing in and opening the dashboard', a
   await expect(page).toHaveURL(/\/login\?redirect=%2Fdashboard$/)
 })
 
-test('shows an error for an invalid verification link', async ({ page }) => {
+test('shows an error and a resend action for an invalid verification link', async ({
+  page,
+}) => {
   const callback = `${ADMIN_URL}/verify-email`
   await page.goto(
     `${API_URL}/api/auth/verify-email?token=invalid-token&callbackURL=${encodeURIComponent(callback)}`,
@@ -70,4 +72,39 @@ test('shows an error for an invalid verification link', async ({ page }) => {
       .filter({ visible: true })
       .first(),
   ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /resend verification email/i }),
+  ).toBeVisible()
+  await expect(page.getByText(/sign up again/i)).toHaveCount(0)
+})
+
+test('resends a verification email from the error page', async ({
+  page,
+  request,
+}) => {
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  const res = await request.post(`${API_URL}/api/auth/sign-up/email`, {
+    headers: {
+      Origin: ADMIN_URL,
+      'x-captcha-response': TURNSTILE_TEST_TOKEN,
+    },
+    data: { name: 'E2E Resend', email, password: PASSWORD },
+  })
+  expect(res.status()).toBe(200)
+
+  const callback = `${ADMIN_URL}/verify-email`
+  await page.goto(
+    `${API_URL}/api/auth/verify-email?token=invalid-token&callbackURL=${encodeURIComponent(callback)}`,
+  )
+  await page.getByLabel('Email').fill(email)
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/auth/send-verification-email') &&
+      response.request().method() === 'POST',
+  )
+  await page.getByRole('button', { name: /resend verification email/i }).click()
+  const response = await responsePromise
+
+  expect(response.status()).toBe(200)
+  await expect(page.getByText(/new verification email was sent/i)).toBeVisible()
 })

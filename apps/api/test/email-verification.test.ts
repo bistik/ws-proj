@@ -204,7 +204,7 @@ describe("email verification on sign-up", () => {
     );
   });
 
-  test("an email delivery failure returns a safe error and logs details", async () => {
+  test("an email delivery failure returns a safe error and removes the account", async () => {
     const capture = installEmailCapture({ fail: true });
     const email = uniqueEmail();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -226,6 +226,91 @@ describe("email verification on sign-up", () => {
       )
       .join("\n");
     expect(logged).toContain("email provider unavailable");
+
+    const row = await env.DB.prepare("SELECT id FROM user WHERE email = ?")
+      .bind(email)
+      .first();
+    expect(row).toBeNull();
+
+    // A retry with the same email must succeed.
+    const retry = installEmailCapture();
+    const retryRes = await app.request(
+      signUpRequest(email, "10.0.10.4"),
+      undefined,
+      withEmail(retry.email),
+    );
+    expect(retryRes.status).toBe(200);
+    expect(retry.sent).toHaveLength(1);
+  });
+
+  test("resending a verification email sends a new valid link", async () => {
+    const capture = installEmailCapture();
+    const email = uniqueEmail();
+    const emailEnv = withEmail(capture.email);
+
+    const signUpRes = await app.request(
+      signUpRequest(email, "10.0.10.6"),
+      undefined,
+      emailEnv,
+    );
+    expect(signUpRes.status).toBe(200);
+    expect(capture.sent).toHaveLength(1);
+
+    const resendRes = await app.request(
+      jsonRequest(
+        "/api/auth/send-verification-email",
+        { email, callbackURL: VERIFY_PAGE },
+        "10.0.10.6",
+      ),
+      undefined,
+      emailEnv,
+    );
+    expect(resendRes.status).toBe(200);
+    expect(capture.sent).toHaveLength(2);
+
+    const link = verificationLink(capture.sent[1]);
+    expect(link).not.toBeNull();
+    const verifyRes = await app.request(
+      new Request(link!.href, { headers: { Origin: ORIGIN } }),
+      undefined,
+      emailEnv,
+    );
+    expect([302, 303]).toContain(verifyRes.status);
+    expect(await emailVerified(email)).toBe(1);
+  });
+
+  test("a resend delivery failure returns a safe error and keeps the account", async () => {
+    const capture = installEmailCapture();
+    const email = uniqueEmail();
+    const signUpRes = await app.request(
+      signUpRequest(email, "10.0.10.7"),
+      undefined,
+      withEmail(capture.email),
+    );
+    expect(signUpRes.status).toBe(200);
+
+    const failing = installEmailCapture({ fail: true });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await app.request(
+      jsonRequest(
+        "/api/auth/send-verification-email",
+        { email, callbackURL: VERIFY_PAGE },
+        "10.0.10.7",
+      ),
+      undefined,
+      withEmail(failing.email),
+    );
+
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("email provider unavailable");
+    const logged = log.mock.calls
+      .flat()
+      .map((value) =>
+        value instanceof Error ? `${value.message}` : String(value),
+      )
+      .join("\n");
+    expect(logged).toContain("email provider unavailable");
+    expect(await emailVerified(email)).toBe(0);
   });
 
   test("repeated sign-up attempts hit the verification email rate limit", async () => {

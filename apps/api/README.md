@@ -52,6 +52,7 @@ Better Auth serves all endpoints under `/api/auth`. Main endpoints:
 | POST | `/api/auth/sign-up/email` | Create an account and send one verification email |
 | POST | `/api/auth/sign-in/email` | Sign in with a verified email and password |
 | GET | `/api/auth/verify-email` | Verify an email from the link token, then redirect |
+| POST | `/api/auth/send-verification-email` | Send a new verification email |
 | POST | `/api/auth/sign-in/social` | Start Google sign-in. Body: `{"provider":"google"}` |
 | GET | `/api/auth/get-session` | Read the current session |
 | POST | `/api/auth/sign-out` | End the session |
@@ -63,6 +64,9 @@ configured API URL and the admin `/verify-email` page as the callback URL.
 An email/password sign-in fails until the user opens a valid link.
 The API checks that the callback URL is a trusted origin, so no open redirect
 is allowed. Google accounts keep their verified email from the provider.
+A failed sign-up email removes the new account so the user can retry.
+The `/verify-email` page can request a new link when a link expires.
+Migration `0024` marks existing credential users as verified.
 
 The API sends email through the Cloudflare Email Sending binding `EMAIL`.
 `EMAIL_FROM` sets the sender address. Both are in `wrangler.jsonc`.

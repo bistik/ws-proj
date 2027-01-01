@@ -7,10 +7,23 @@ import { verifyPassword } from "better-auth/crypto";
 import { Hono } from "hono";
 import { buildAuth, type EmailState } from "../auth";
 import type { Bindings } from "../bindings";
+import { deleteUserByEmail } from "../db/auth/delete-user";
 import { findCredentialUserByEmail } from "../db/auth/find-credential-user";
 import { createDb } from "../db/db";
 
 const authRoutes = new Hono<{ Bindings: Bindings }>();
+
+const EMAIL_ERROR = "Could not send the verification email. Try again later.";
+
+// Read the email address from a JSON request body.
+async function readEmail(request: Request) {
+  try {
+    const body = await request.clone().json<{ email?: unknown }>();
+    return typeof body.email === "string" ? body.email : null;
+  } catch {
+    return null;
+  }
+}
 
 // Block an unverified password sign-in before Better Auth creates a session.
 async function blockUnverifiedSignIn(request: Request, env: Bindings) {
@@ -51,6 +64,9 @@ authRoutes.on(["POST", "GET"], "/api/auth/*", async (c) => {
     c.req.method === "POST" && pathname === "/api/auth/sign-up/email";
   const isEmailSignIn =
     c.req.method === "POST" && pathname === "/api/auth/sign-in/email";
+  const isSendVerification =
+    c.req.method === "POST" &&
+    pathname === "/api/auth/send-verification-email";
 
   if (isEmailSignIn) {
     const blocked = await blockUnverifiedSignIn(c.req.raw, c.env);
@@ -59,14 +75,19 @@ authRoutes.on(["POST", "GET"], "/api/auth/*", async (c) => {
     }
   }
 
+  const signUpEmail = isSignUp ? await readEmail(c.req.raw) : null;
   const emailState: EmailState = { failed: false };
   const auth = buildAuth(c.env, c.req.url, emailState);
   const response = await auth.handler(c.req.raw);
   if (isSignUp && emailState.failed) {
-    return c.json(
-      { message: "Could not send the verification email. Try again later." },
-      500,
-    );
+    // Remove the new account so the user can retry with the same email.
+    if (signUpEmail) {
+      await deleteUserByEmail(createDb(c.env.DB), signUpEmail);
+    }
+    return c.json({ message: EMAIL_ERROR }, 500);
+  }
+  if (isSendVerification && emailState.failed) {
+    return c.json({ message: EMAIL_ERROR }, 500);
   }
   return response;
 });
