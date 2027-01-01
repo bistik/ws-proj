@@ -15,14 +15,47 @@ function assertDev(env: Bindings) {
   }
 }
 
+// Check whether an error chain reports a busy SQLite database.
+function isBusyError(error: unknown) {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (
+      current.message.includes("SQLITE_BUSY") ||
+      current.message.includes("database is locked")
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
+// Retry transient D1 lock errors from parallel E2E test requests.
+async function retryBusy<T>(operation: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isBusyError(error) || attempt >= 5) {
+        throw error;
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, 25 * 2 ** (attempt - 1)),
+      );
+    }
+  }
+}
+
 devRoutes.post("/api/dev/reset-badges", async (c) => {
   assertDev(c.env);
   // Child tables first, so the foreign keys stay valid.
-  await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM badge_setting"),
-    c.env.DB.prepare("DELETE FROM badge_earning"),
-    c.env.DB.prepare("DELETE FROM badge"),
-  ]);
+  await retryBusy(() =>
+    c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM badge_setting"),
+      c.env.DB.prepare("DELETE FROM badge_earning"),
+      c.env.DB.prepare("DELETE FROM badge"),
+    ]),
+  );
   return c.body(null, 204);
 });
 
@@ -42,11 +75,11 @@ devRoutes.post("/api/dev/set-user-role", async (c) => {
   ) {
     throw httpError(400, "Invalid user id or role");
   }
-  const result = await c.env.DB.prepare(
-    "UPDATE user SET role = ? WHERE id = ?",
-  )
-    .bind(body.role, body.userId)
-    .run();
+  const result = await retryBusy(() =>
+    c.env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
+      .bind(body.role, body.userId)
+      .run(),
+  );
   if (!result.meta.changes) {
     throw httpError(404, "User not found");
   }
@@ -65,11 +98,11 @@ devRoutes.post("/api/dev/verify-user", async (c) => {
   if (typeof body.userId !== "string") {
     throw httpError(400, "Invalid user id");
   }
-  const result = await c.env.DB.prepare(
-    "UPDATE user SET email_verified = 1 WHERE id = ?",
-  )
-    .bind(body.userId)
-    .run();
+  const result = await retryBusy(() =>
+    c.env.DB.prepare("UPDATE user SET email_verified = 1 WHERE id = ?")
+      .bind(body.userId)
+      .run(),
+  );
   if (!result.meta.changes) {
     throw httpError(404, "User not found");
   }
