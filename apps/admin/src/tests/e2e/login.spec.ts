@@ -48,6 +48,50 @@ test('shows the email and password form on /login', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible()
 })
 
+test('hides the password with the show password label by default', async ({
+  page,
+}) => {
+  await page.goto('/login')
+
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'password')
+  await expect(
+    page.getByRole('button', { name: 'Show password' }),
+  ).toBeVisible()
+})
+
+test('shows the password after clicking the show password icon', async ({
+  page,
+}) => {
+  await page.goto('/login')
+  await page.getByLabel('Password').fill('secret123')
+  await page
+    .getByRole('button', { name: 'Show password' })
+    .click({ timeout: 5000 })
+
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'text')
+  await expect(page.getByLabel('Password')).toHaveValue('secret123')
+  await expect(
+    page.getByRole('button', { name: 'Hide password' }),
+  ).toBeVisible()
+})
+
+test('hides the password again after clicking the hide password icon', async ({
+  page,
+}) => {
+  await page.goto('/login')
+  await page
+    .getByRole('button', { name: 'Show password' })
+    .click({ timeout: 5000 })
+  await page
+    .getByRole('button', { name: 'Hide password' })
+    .click({ timeout: 5000 })
+
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'password')
+  await expect(
+    page.getByRole('button', { name: 'Show password' }),
+  ).toBeVisible()
+})
+
 test('shows the Google sign-in button on /login', async ({ page }) => {
   await page.goto('/login')
 
