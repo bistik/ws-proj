@@ -36,4 +36,14 @@ export type Bindings = {
   // Set to "production" in wrangler.jsonc for the deployed worker.
   // Local dev overrides this to "development" in .dev.vars.
   ENVIRONMENT?: string;
+
+  // Cloudflare Email Sending binding.
+  EMAIL: SendEmail;
+
+  // Sender address for verification emails.
+  EMAIL_FROM: string;
+
+  // Optional local Mailpit HTTP API base URL.
+  // Set it in .dev.vars. Do not set it in production.
+  MAILPIT_URL?: string;
 };

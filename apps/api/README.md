@@ -49,11 +49,26 @@ Better Auth serves all endpoints under `/api/auth`. Main endpoints:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/sign-up/email` | Create an account with email and password |
-| POST | `/api/auth/sign-in/email` | Sign in with email and password |
+| POST | `/api/auth/sign-up/email` | Create an account and send one verification email |
+| POST | `/api/auth/sign-in/email` | Sign in with a verified email and password |
+| GET | `/api/auth/verify-email` | Verify an email from the link token, then redirect |
 | POST | `/api/auth/sign-in/social` | Start Google sign-in. Body: `{"provider":"google"}` |
 | GET | `/api/auth/get-session` | Read the current session |
 | POST | `/api/auth/sign-out` | End the session |
+
+## Email verification
+
+Sign-up sends one verification email to the new user. The link uses the
+configured API URL and the admin `/verify-email` page as the callback URL.
+An email/password sign-in fails until the user opens a valid link.
+The API checks that the callback URL is a trusted origin, so no open redirect
+is allowed. Google accounts keep their verified email from the provider.
+
+The API sends email through the Cloudflare Email Sending binding `EMAIL`.
+`EMAIL_FROM` sets the sender address. Both are in `wrangler.jsonc`.
+In production, `EMAIL_FROM` must be in `allowed_sender_addresses`.
+Local development can set `MAILPIT_URL` to send to a Mailpit HTTP API instead.
+The API logs delivery failures and returns a safe error to the client.
 
 ## Roles and permissions
 

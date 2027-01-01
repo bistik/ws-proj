@@ -53,6 +53,29 @@ devRoutes.post("/api/dev/set-user-role", async (c) => {
   return c.body(null, 204);
 });
 
+// Mark one user as email verified, for e2e tests with verified accounts.
+devRoutes.post("/api/dev/verify-user", async (c) => {
+  assertDev(c.env);
+  let body: { userId?: unknown };
+  try {
+    body = await c.req.json<{ userId?: unknown }>();
+  } catch {
+    throw httpError(400, "Invalid JSON body");
+  }
+  if (typeof body.userId !== "string") {
+    throw httpError(400, "Invalid user id");
+  }
+  const result = await c.env.DB.prepare(
+    "UPDATE user SET email_verified = 1 WHERE id = ?",
+  )
+    .bind(body.userId)
+    .run();
+  if (!result.meta.changes) {
+    throw httpError(404, "User not found");
+  }
+  return c.body(null, 204);
+});
+
 devRoutes.get("/api/dev/static/*", async (c) => {
   assertDev(c.env);
   const key = c.req.path.slice("/api/dev/static/".length);

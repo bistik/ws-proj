@@ -109,7 +109,7 @@ describe("bearer plugin", () => {
     const email = `expo-${crypto.randomUUID()}@example.com`;
     const password = "password123";
 
-    await app.request(
+    const signUpRes = await app.request(
       jsonRequest("/api/auth/sign-up/email", "POST", { Origin: ORIGIN }, {
         name: "Expo User",
         email,
@@ -118,6 +118,10 @@ describe("bearer plugin", () => {
       undefined,
       env,
     );
+    const signUpBody = await signUpRes.json<{ user: { id: string } }>();
+    await env.DB.prepare("UPDATE user SET email_verified = 1 WHERE id = ?")
+      .bind(signUpBody.user.id)
+      .run();
 
     const res = await app.request(
       jsonRequest("/api/auth/sign-in/email", "POST", { Origin: ORIGIN }, {

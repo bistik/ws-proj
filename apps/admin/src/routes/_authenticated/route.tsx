@@ -17,6 +17,9 @@ export const Route = createFileRoute('/_authenticated')({
     if (!isAllowedRole(session.user.role)) {
       throw redirect({ to: '/login', search: { redirect: undefined } })
     }
+    if (!session.user.emailVerified) {
+      throw redirect({ to: '/login', search: { redirect: undefined } })
+    }
     const path = location.pathname.toLowerCase()
     const adminOnly = ['/badges', '/llm-calls', '/users']
     if (
