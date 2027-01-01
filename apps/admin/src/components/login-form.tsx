@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { authClient, isAllowedRole } from '@/lib/auth'
 
 export function LoginForm() {
-  const { redirect, callback } = useSearch({ from: '/login' })
+  const { redirect, callback, reset } = useSearch({ from: '/login' })
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   // Starts disabled so a click before hydration cannot submit the
@@ -143,6 +143,11 @@ export function LoginForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
+          {reset ? (
+            <p className="text-sm" role="status">
+              Your password was reset. Sign in with your new password.
+            </p>
+          ) : null}
           <form onSubmit={signIn} className="grid gap-4">
             <div className="grid gap-2">
               <Label htmlFor="email">Email</Label>
@@ -176,6 +181,11 @@ export function LoginForm() {
                   </span>
                 </Button>
               </div>
+            </div>
+            <div className="text-right text-sm">
+              <Link className="underline" to="/forgot-password">
+                Forgot password?
+              </Link>
             </div>
             {error ? <p className="text-destructive text-sm">{error}</p> : null}
             <Button type="submit" disabled={busy}>

@@ -25,7 +25,7 @@ PUBLIC_BADGE_IMAGE_BASE_URL=http://localhost:8787/api/dev/static
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
-# Cloudflare Turnstile secret key for sign-up captcha.
+# Cloudflare Turnstile secret key for sign-up and password reset captcha.
 # Local dev and E2E use the always-pass test secret key.
 # Production uses the real secret key, set with `wrangler secret put`.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
@@ -37,10 +37,10 @@ OPENCODE_API_KEY=
 # OPENCODE_MODEL=mimo-v2.6-flash
 # OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai/v1
 
-# Sender address for verification emails. It must match
+# Sender address for verification and password reset emails. It must match
 # allowed_sender_addresses in wrangler.jsonc.
 EMAIL_FROM=noreply@icecreambat.com
 
-# Local dev only. Mailpit HTTP API base URL that catches verification emails.
-# Leave it empty to use the Cloudflare Email Sending binding.
+# Local dev only. Mailpit HTTP API base URL that catches verification and
+# password reset emails. Leave it empty to use the Cloudflare Email Sending binding.
 MAILPIT_URL=

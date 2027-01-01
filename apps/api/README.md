@@ -56,6 +56,9 @@ paths. Main endpoints:
 | POST | `/api/auth/sign-in/email` | Sign in with a verified email and password |
 | GET | `/api/auth/verify-email` | Verify an email from the link token, then redirect |
 | POST | `/api/auth/send-verification-email` | Send a new verification email |
+| POST | `/api/auth/request-password-reset` | Send a password reset email |
+| GET | `/api/auth/reset-password/:token` | Redirect to the reset page with the token |
+| POST | `/api/auth/reset-password` | Set a new password with a reset token |
 | POST | `/api/auth/sign-in/social` | Start Google sign-in. Body: `{"provider":"google"}` |
 | GET | `/api/auth/get-session` | Read the current session |
 | POST | `/api/auth/sign-out` | End the session |
@@ -71,11 +74,13 @@ A failed sign-up email removes the new account so the user can retry.
 The `/verify-email` page can request a new link when a link expires.
 Migration `0024` marks existing credential users as verified.
 
-The API sends email through the Cloudflare Email Sending binding `EMAIL`.
-`EMAIL_FROM` sets the sender address. Both are in `wrangler.jsonc`.
-In production, `EMAIL_FROM` must be in `allowed_sender_addresses`.
-Local development can set `MAILPIT_URL` to send to a Mailpit HTTP API instead.
-The API logs delivery failures and returns a safe error to the client.
+The API sends verification and password reset emails through the Cloudflare
+Email Sending binding `EMAIL`. `EMAIL_FROM` sets the sender address. Both are
+in `wrangler.jsonc`. In production, `EMAIL_FROM` must be in
+`allowed_sender_addresses`. Local development can set `MAILPIT_URL` to send to
+a Mailpit HTTP API instead. The API logs delivery failures and returns a safe
+error to the client. Reset links use the Better Auth default expiry of one hour
+and point to the admin `/reset-password` page.
 
 ## Roles and permissions
 
@@ -136,10 +141,12 @@ pnpm exec wrangler secret put TURNSTILE_SECRET_KEY
 ```
 
 `TURNSTILE_SECRET_KEY` is the Cloudflare Turnstile secret key for the sign-up
-captcha. Local dev and E2E use the always-pass test secret key
-`1x0000000000000000000000000000000AA`. Production uses the real secret key for
-`admin.icecreambat.com`. Without this binding, sign-up captcha is off.
-The captcha plugin protects `/api/auth/sign-up/email` only.
+and password reset captcha. Local dev and E2E use the always-pass test secret
+key `1x0000000000000000000000000000000AA`. Production uses the real secret key
+for `admin.icecreambat.com`. Without this binding, captcha is off.
+The captcha plugin protects `/api/auth/sign-up/email` and
+`/api/auth/request-password-reset` on the web auth path.
+The native `/api/xp-auth` path does not use Turnstile.
 
 `OPENCODE_MODEL` and `OPENCODE_BASE_URL` are variables in `wrangler.jsonc`.
 Their defaults are `mimo-v2.6-flash` and `https://opencode.ai/inference/go/openai/v1`.

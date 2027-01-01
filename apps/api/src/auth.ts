@@ -72,6 +72,14 @@ export function createAuth(
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,
+      async sendResetPassword({ user, url }) {
+        await sendEmail(env, {
+          to: user.email,
+          subject: "Reset your password",
+          text: `Reset your password by opening this link: ${url}`,
+          html: `<p>Reset your password by opening this link:</p><p><a href="${url}">${url}</a></p>`,
+        });
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -99,13 +107,18 @@ export function createAuth(
       window: 10,
       max: 100000,
       customRules: {
-        // Apply the sign-up limit only when a client IP header is present.
+        // Apply each limit only when a client IP header is present.
         "/sign-up/email": (request) =>
           request.headers.has("x-forwarded-for") ||
           request.headers.has("cf-connecting-ip")
             ? { window: 10, max: 3 }
             : false,
         "/sign-in/email": (request) =>
+          request.headers.has("x-forwarded-for") ||
+          request.headers.has("cf-connecting-ip")
+            ? { window: 10, max: 3 }
+            : false,
+        "/request-password-reset": (request) =>
           request.headers.has("x-forwarded-for") ||
           request.headers.has("cf-connecting-ip")
             ? { window: 10, max: 3 }
@@ -133,14 +146,14 @@ export function createAuth(
       // The Expo plugin lets the mobile app in apps/xp authenticate.
       // It checks the expo-origin header when React Native sends no Origin.
       expo(),
-      // Protect only sign-up with Cloudflare Turnstile. The test secret
-      // returns hostname example.com, so allow it outside production.
+      // Protect web sign-up and password reset requests with Turnstile.
+      // The test secret returns hostname example.com, so allow it outside production.
       ...(captchaEnabled && env.TURNSTILE_SECRET_KEY
         ? [
             captcha({
               provider: "cloudflare-turnstile",
               secretKey: env.TURNSTILE_SECRET_KEY,
-              endpoints: ["/sign-up/email"],
+              endpoints: ["/sign-up/email", "/request-password-reset"],
               allowedHostnames:
                 env.ENVIRONMENT === "production"
                   ? ["admin.icecreambat.com", "xp.icecreambat.com"]
