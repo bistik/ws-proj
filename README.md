@@ -31,8 +31,8 @@ pnpm install
    Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` if you need Google sign-in.
    `TURNSTILE_SECRET_KEY` defaults to the Cloudflare test secret key. The admin
    app uses the matching test site key in local dev and E2E. Production sets
-   the real Turnstile secret key on the API and `VITE_TURNSTILE_SITE_KEY` for
-   the admin build.
+   the real Turnstile secret key on the API, `VITE_TURNSTILE_SITE_KEY` for
+   the admin build, and `EXPO_PUBLIC_TURNSTILE_SITE_KEY` for the xp web build.
 
    Set the local badge image URL to the machine's LAN IP in `.dev.vars`:
 

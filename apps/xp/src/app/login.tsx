@@ -2,7 +2,7 @@ import { AppButton } from "@/components/AppButton";
 import { AppText } from "@/components/AppText";
 import { AppTextField } from "@/components/AppTextField";
 import { authClient } from "@/lib/auth-client";
-import { router } from "expo-router";
+import { Link, router } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -89,6 +89,9 @@ export default function Login() {
           onPress={handleSocialLogin}
           disabled={isSubmitting}
         />
+        <Link href="/sign-up">
+          <AppText style={styles.link}>Create account</AppText>
+        </Link>
       </View>
     </SafeAreaView>
   );
@@ -110,5 +113,9 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "700",
     textAlign: "center",
+  },
+  link: {
+    textAlign: "center",
+    textDecorationLine: "underline",
   },
 });
