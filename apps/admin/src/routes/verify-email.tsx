@@ -95,7 +95,7 @@ function VerifyEmail() {
               </form>
             </>
           ) : (
-            <p className="text-sm">You can now sign in to the admin panel.</p>
+            <p className="text-sm">You can now sign in.</p>
           )}
           <Link className="text-sm underline" to="/login">
             Sign in

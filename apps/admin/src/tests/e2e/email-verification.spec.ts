@@ -108,3 +108,30 @@ test('resends a verification email from the error page', async ({
   expect(response.status()).toBe(200)
   await expect(page.getByText(/new verification email was sent/i)).toBeVisible()
 })
+
+test('removes admin panel wording from the verification success page', async ({
+  page,
+}) => {
+  await page.goto('/verify-email')
+
+  await expect(page.getByText('Email verified')).toBeVisible()
+  await expect(page.getByText(/admin panel/i)).toHaveCount(0)
+})
+
+test('explains role assignment and verified email access after sign-up', async ({
+  page,
+}) => {
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  await page.goto('/signup')
+  await page.getByLabel('Name').fill('Verify Role Message User')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: /^sign up$/i }).click()
+
+  const message = page.getByText(/your account was created/i).first()
+  await expect(message).toBeVisible()
+  await expect(message).toContainText(/administrator/i)
+  await expect(message).toContainText(/teacher/i)
+  await expect(message).toContainText(/verified/i)
+  await expect(page).not.toHaveURL(/\/dashboard$/)
+})

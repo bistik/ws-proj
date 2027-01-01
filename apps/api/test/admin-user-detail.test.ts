@@ -94,7 +94,7 @@ async function signUp(
   expect(res.status, "sign-up must create the user").toBe(200);
   const body = await res.json<{ token: string; user: { id: string } }>();
   if (role !== "user") {
-    await env.DB.prepare("UPDATE user SET role = ? WHERE id = ?")
+    await env.DB.prepare("UPDATE user SET role = ?, email_verified = 1 WHERE id = ?")
       .bind(role, body.user.id)
       .run();
   }

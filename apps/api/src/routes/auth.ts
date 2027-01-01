@@ -38,7 +38,11 @@ async function blockUnverifiedSignIn(request: Request, env: Bindings) {
   }
 
   const row = await findCredentialUserByEmail(createDb(env.DB), body.email);
-  if (!row?.password || row.emailVerified) {
+  if (
+    !row?.password ||
+    row.emailVerified ||
+    (row.role !== "teacher" && row.role !== "admin")
+  ) {
     return null;
   }
 

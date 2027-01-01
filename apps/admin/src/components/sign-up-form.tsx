@@ -125,6 +125,7 @@ export function SignUpForm() {
             <p className="text-sm">
               Your account was created. Check your email for a verification
               link. An administrator must assign a role before you can sign in.
+              Teacher or admin access needs a verified email address.
             </p>
           ) : (
             <form onSubmit={signUp} className="grid gap-4">
