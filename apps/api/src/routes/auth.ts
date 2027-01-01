@@ -7,6 +7,8 @@ import { verifyPassword } from "better-auth/crypto";
 import { Hono } from "hono";
 import { buildAuth, type EmailState } from "../auth";
 import type { Bindings } from "../bindings";
+import { findCredentialUserByEmail } from "../db/auth/find-credential-user";
+import { createDb } from "../db/db";
 
 const authRoutes = new Hono<{ Bindings: Bindings }>();
 
@@ -22,14 +24,7 @@ async function blockUnverifiedSignIn(request: Request, env: Bindings) {
     return null;
   }
 
-  const row = await env.DB.prepare(
-    `SELECT user.email_verified AS emailVerified, account.password AS password
-     FROM user
-     JOIN account ON account.user_id = user.id
-     WHERE user.email = ? AND account.provider_id = 'credential'`,
-  )
-    .bind(body.email.toLowerCase())
-    .first<{ emailVerified: number; password: string | null }>();
+  const row = await findCredentialUserByEmail(createDb(env.DB), body.email);
   if (!row?.password || row.emailVerified) {
     return null;
   }
