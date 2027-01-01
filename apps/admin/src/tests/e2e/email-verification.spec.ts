@@ -30,7 +30,7 @@ test('asks a new user to verify the email address after sign-up', async ({
   await page.goto('/signup')
   await page.getByLabel('Name').fill('Verify Message User')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: /^sign up$/i }).click()
 
   await expect(page.getByText(/administrator/i).first()).toBeVisible()
@@ -45,7 +45,7 @@ test('blocks an unverified account from signing in and opening the dashboard', a
   const email = await createUnverifiedUser(request, 'E2E Unverified')
   await page.goto('/login')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: /^sign in$/i }).click()
 
   await expect(
@@ -125,7 +125,7 @@ test('explains role assignment and verified email access after sign-up', async (
   await page.goto('/signup')
   await page.getByLabel('Name').fill('Verify Role Message User')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: /^sign up$/i }).click()
 
   const message = page.getByText(/your account was created/i).first()

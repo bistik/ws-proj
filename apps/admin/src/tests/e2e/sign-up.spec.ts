@@ -51,7 +51,7 @@ async function fillSignUpForm(
   const emailInput = page.getByLabel('Email')
   await expect(emailInput).toBeVisible()
   await emailInput.fill(email)
-  const passwordInput = page.getByLabel('Password')
+  const passwordInput = page.getByLabel('Password', { exact: true })
   await expect(passwordInput).toBeVisible()
   await passwordInput.fill(password)
 }
@@ -188,7 +188,7 @@ test('lets teacher and admin accounts sign in', async ({
 
     await page.goto(`${ADMIN_URL}/login`)
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
     await page.getByRole('button', { name: /^sign in$/i }).click()
 
     await expect(page.getByText(`Welcome back, ${name}`)).toBeVisible()

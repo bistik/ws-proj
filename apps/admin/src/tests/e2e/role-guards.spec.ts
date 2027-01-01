@@ -78,7 +78,7 @@ test('denies a pure user after email sign-in and signs the user out', async ({
 
   await page.goto('/login')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill('password123')
+  await page.getByLabel('Password', { exact: true }).fill('password123')
   await page.getByRole('button', { name: /^sign in$/i }).click()
 
   await expect(

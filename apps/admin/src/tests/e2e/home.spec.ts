@@ -8,12 +8,8 @@ test('shows the welcome message and the links on / when signed out', async ({
   await page.goto('/')
 
   await expect(page.getByText(/welcome/i)).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: /^log in$/i }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: /^sign up$/i }),
-  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^log in$/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^sign up$/i })).toBeVisible()
 })
 
 test('navigates to /login from the log-in link', async ({ page }) => {
@@ -34,7 +30,7 @@ test('navigates to /signup from the sign-up link and shows the form', async ({
   await expect(page).toHaveURL(/\/signup$/)
   await expect(page.getByLabel('Name')).toBeVisible()
   await expect(page.getByLabel('Email')).toBeVisible()
-  await expect(page.getByLabel('Password')).toBeVisible()
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
 })
 
 test('redirects a signed-in user from / to /dashboard', async ({
