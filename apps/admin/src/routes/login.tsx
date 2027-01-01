@@ -29,9 +29,10 @@ export const Route = createFileRoute('/login')({
   // Always write the key so an unsafe value cannot stay in the raw search.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { redirect?: string; callback?: boolean } => ({
+  ): { redirect?: string; callback?: boolean; reset?: boolean } => ({
     redirect: safeRedirect(search.redirect),
     callback: isCallback(search.callback) ? true : undefined,
+    reset: isCallback(search.reset) ? true : undefined,
   }),
   component: Login,
 })

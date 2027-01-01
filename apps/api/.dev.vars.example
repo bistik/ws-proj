@@ -37,10 +37,10 @@ OPENCODE_API_KEY=
 # OPENCODE_MODEL=mimo-v2.6-flash
 # OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai/v1
 
-# Sender address for verification emails. It must match
+# Sender address for verification and password reset emails. It must match
 # allowed_sender_addresses in wrangler.jsonc.
 EMAIL_FROM=noreply@icecreambat.com
 
-# Local dev only. Mailpit HTTP API base URL that catches verification emails.
-# Leave it empty to use the Cloudflare Email Sending binding.
+# Local dev only. Mailpit HTTP API base URL that catches verification and
+# password reset emails. Leave it empty to use the Cloudflare Email Sending binding.
 MAILPIT_URL=

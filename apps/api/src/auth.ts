@@ -72,6 +72,14 @@ export function createAuth(
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,
+      async sendResetPassword({ user, url }) {
+        await sendEmail(env, {
+          to: user.email,
+          subject: "Reset your password",
+          text: `Reset your password by opening this link: ${url}`,
+          html: `<p>Reset your password by opening this link:</p><p><a href="${url}">${url}</a></p>`,
+        });
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
