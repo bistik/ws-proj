@@ -66,7 +66,7 @@ jest.mock("../src/components/TurnstileWidget", () => {
       );
     },
   };
-}, { virtual: true });
+});
 
 const originalOS = Platform.OS;
 const originalWindow = (globalThis as { window?: unknown }).window;
@@ -97,10 +97,13 @@ function renderSignUpScreen() {
   return render(<SignUpScreen />);
 }
 
-function fillForm() {
-  fireEvent.changeText(screen.getByLabelText("Name"), "New User");
-  fireEvent.changeText(screen.getByLabelText("Email"), "new@example.com");
-  fireEvent.changeText(screen.getByLabelText("Password"), "password123");
+async function fillForm() {
+  await fireEvent.changeText(screen.getByLabelText("Name"), "New User");
+  await fireEvent.changeText(screen.getByLabelText("Email"), "new@example.com");
+  await fireEvent.changeText(
+    screen.getByLabelText("Password"),
+    "password123",
+  );
 }
 
 beforeEach(() => {
@@ -137,7 +140,7 @@ describe("Sign-up flow", () => {
   test("creates an account with name, email, and password", async () => {
     mockSignUpEmail.mockResolvedValue(makeSuccess());
     await renderSignUpScreen();
-    fillForm();
+    await fillForm();
 
     await fireEvent.press(screen.getByRole("button", { name: "Sign up" }));
 
@@ -160,7 +163,7 @@ describe("Sign-up flow", () => {
       error: { message: "User already exists" },
     });
     await renderSignUpScreen();
-    fillForm();
+    await fillForm();
 
     await fireEvent.press(screen.getByRole("button", { name: "Sign up" }));
 
@@ -171,7 +174,7 @@ describe("Sign-up flow", () => {
   test("opens the protected home screen after sign-up succeeds", async () => {
     mockSignUpEmail.mockResolvedValue(makeSuccess());
     await renderSignUpScreen();
-    fillForm();
+    await fillForm();
 
     await fireEvent.press(screen.getByRole("button", { name: "Sign up" }));
 
@@ -183,7 +186,7 @@ describe("Sign-up flow", () => {
   test("sends no captcha token on native sign-up", async () => {
     mockSignUpEmail.mockResolvedValue(makeSuccess());
     await renderSignUpScreen();
-    fillForm();
+    await fillForm();
 
     expect(screen.queryByTestId("turnstile-widget")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Sign up" }));
@@ -199,7 +202,7 @@ describe("Sign-up flow", () => {
     Platform.OS = "web";
     setWindowOrigin("https://xp.test");
     await renderSignUpScreen();
-    fillForm();
+    await fillForm();
 
     expect(screen.getByTestId("turnstile-widget")).toBeTruthy();
     const button = screen.getByRole("button", { name: "Sign up" });
@@ -213,7 +216,7 @@ describe("Sign-up flow", () => {
     setWindowOrigin("https://xp.test");
     mockSignUpEmail.mockResolvedValue(makeSuccess());
     await renderSignUpScreen();
-    fillForm();
+    await fillForm();
 
     await fireEvent.press(screen.getByTestId("turnstile-widget"));
     const button = screen.getByRole("button", { name: "Sign up" });

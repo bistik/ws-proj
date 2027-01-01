@@ -24,6 +24,12 @@ Requirements: Node.js and pnpm.
    On an Android emulator, use `http://10.0.2.2:8787`. On a physical
    device, use the LAN address of the host machine.
 
+   For web sign-up, set the Turnstile site key in `apps/xp/.env`:
+
+   ```txt
+   EXPO_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
+   ```
+
    For a physical device, start the API with LAN access from the
    repository root:
 

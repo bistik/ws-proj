@@ -57,7 +57,9 @@ export function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!isLoggedIn}>
         <Stack.Screen name="login" options={{ animation: "none" }} />
+        <Stack.Screen name="sign-up" options={{ animation: "none" }} />
       </Stack.Protected>
+      <Stack.Screen name="verify-email" options={{ animation: "none" }} />
     </Stack>
   );
 }
