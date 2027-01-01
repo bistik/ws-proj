@@ -253,7 +253,9 @@ test('shows accepted tracks and highlights the current track', async ({
 
   await page.goto(`/users/${target.id}`)
 
-  await expect(page.getByRole('heading', { name: 'Tracks' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Tracks', exact: true }),
+  ).toBeVisible()
   await expect(trackRow(page, first.title)).toBeVisible()
   await expect(
     trackRow(page, first.title).getByRole('cell', {

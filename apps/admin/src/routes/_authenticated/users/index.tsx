@@ -1,4 +1,5 @@
 import {
+  Link,
   createFileRoute,
   redirect,
   stripSearchParams,
@@ -84,11 +85,19 @@ export const Route = createFileRoute('/_authenticated/users/')({
   component: Users,
 })
 
-// One read-only user table row.
+// One read-only user table row that links to the user detail page.
 function UserRow({ user }: { user: UserOption }) {
   return (
     <tr className="border-b">
-      <td className="px-4 py-2">{user.name}</td>
+      <td className="px-4 py-2">
+        <Link
+          to="/users/$userId"
+          params={{ userId: user.id }}
+          className="hover:underline"
+        >
+          {user.name}
+        </Link>
+      </td>
       <td className="px-4 py-2">{user.email}</td>
       <td className="px-4 py-2">{user.role}</td>
     </tr>
