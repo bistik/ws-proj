@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { installFakeTurnstile } from '../fake-turnstile'
 import { ADMIN_URL } from '../urls'
 
 test('links from the sign-in page to the forgot-password page', async ({
@@ -18,11 +19,13 @@ test('links from the sign-in page to the forgot-password page', async ({
 test('requests a password reset and shows the success message', async ({
   page,
 }) => {
+  await installFakeTurnstile(page)
   const email = `e2e-${crypto.randomUUID()}@example.com`
   await page.goto('/forgot-password')
   const emailInput = page.getByLabel('Email')
   await expect(emailInput).toBeVisible()
   await emailInput.fill(email)
+  await expect(page.locator('iframe[data-turnstile-test]')).toBeVisible()
   const submitButton = page.getByRole('button', { name: /send|reset/i })
   await expect(submitButton).toBeVisible()
 
@@ -35,6 +38,9 @@ test('requests a password reset and shows the success message', async ({
   const response = await responsePromise
 
   expect(response.status()).toBe(200)
+  expect(response.request().headers()['x-captcha-response']).toMatch(
+    /^fake-turnstile-token-/,
+  )
   expect(response.request().postDataJSON()).toMatchObject({
     email,
     redirectTo: `${ADMIN_URL}/reset-password`,
@@ -46,6 +52,42 @@ test('requests a password reset and shows the success message', async ({
       )
       .first(),
   ).toBeVisible()
+})
+
+test('shows an error and resets the widget after a rejected reset request', async ({
+  page,
+}) => {
+  await installFakeTurnstile(page)
+  await page.route('**/api/auth/request-password-reset', async (route) => {
+    const headers = { ...route.request().headers() }
+    for (const key of Object.keys(headers)) {
+      if (key.toLowerCase() === 'x-captcha-response') {
+        delete headers[key]
+      }
+    }
+    await route.continue({ headers })
+  })
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  await page.goto('/forgot-password')
+  await page.getByLabel('Email').fill(email)
+  await expect(page.locator('iframe[data-turnstile-test]')).toBeVisible()
+  await page.getByRole('button', { name: /send reset link/i }).click()
+
+  await expect(
+    page.getByText(/captcha|verification|verify|try again|failed/i).first(),
+  ).toBeVisible()
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const state = (
+          window as unknown as {
+            __turnstileTest?: { renders: number; resets: number }
+          }
+        ).__turnstileTest
+        return state ? state.resets > 0 || state.renders > 1 : false
+      }),
+    )
+    .toBe(true)
 })
 
 test('shows an error when the reset passwords do not match', async ({

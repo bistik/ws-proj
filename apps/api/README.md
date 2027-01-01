@@ -141,10 +141,12 @@ pnpm exec wrangler secret put TURNSTILE_SECRET_KEY
 ```
 
 `TURNSTILE_SECRET_KEY` is the Cloudflare Turnstile secret key for the sign-up
-captcha. Local dev and E2E use the always-pass test secret key
-`1x0000000000000000000000000000000AA`. Production uses the real secret key for
-`admin.icecreambat.com`. Without this binding, sign-up captcha is off.
-The captcha plugin protects `/api/auth/sign-up/email` only.
+and password reset captcha. Local dev and E2E use the always-pass test secret
+key `1x0000000000000000000000000000000AA`. Production uses the real secret key
+for `admin.icecreambat.com`. Without this binding, captcha is off.
+The captcha plugin protects `/api/auth/sign-up/email` and
+`/api/auth/request-password-reset` on the web auth path.
+The native `/api/xp-auth` path does not use Turnstile.
 
 `OPENCODE_MODEL` and `OPENCODE_BASE_URL` are variables in `wrangler.jsonc`.
 Their defaults are `mimo-v2.6-flash` and `https://opencode.ai/inference/go/openai/v1`.

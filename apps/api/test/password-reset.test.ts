@@ -1,9 +1,11 @@
 import { env } from "cloudflare:test";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import app from "../src/index";
 
 // Trusted origin declared in vitest.config.ts.
 const ORIGIN = "http://localhost:3000";
+// Mobile app scheme declared in the test trusted origins.
+const NATIVE_ORIGIN = "xp://";
 // Base URL declared in vitest.config.ts.
 const BASE_URL = "http://localhost:8787";
 // Admin page that receives the user from the reset link.
@@ -12,6 +14,8 @@ const RESET_PAGE = `${ORIGIN}/reset-password`;
 const EMAIL_FROM = "noreply@test.example";
 const PASSWORD = "password123";
 const NEW_PASSWORD = "new-password456";
+const TURNSTILE_SECRET = "turnstile-test-secret";
+const originalFetch = globalThis.fetch;
 
 // One message that the fake email binding captures.
 type CapturedEmail = {
@@ -40,6 +44,14 @@ function withEmail(email: Cloudflare.Env["EMAIL"]) {
     EMAIL: email,
     EMAIL_FROM,
     BETTER_AUTH_URL: BASE_URL,
+  } as Cloudflare.Env;
+}
+
+// Add the Turnstile secret so the web auth path enforces captcha.
+function withCaptcha(email: Cloudflare.Env["EMAIL"]) {
+  return {
+    ...withEmail(email),
+    TURNSTILE_SECRET_KEY: TURNSTILE_SECRET,
   } as Cloudflare.Env;
 }
 
@@ -89,6 +101,75 @@ function jsonRequest(path: string, body: unknown, ip = nextClientIp()) {
     body: JSON.stringify(body),
   });
 }
+
+// Build a JSON request with an optional Turnstile token header.
+function captchaRequest(
+  path: string,
+  body: unknown,
+  token?: string,
+  origin = ORIGIN,
+) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Origin: origin,
+    "x-forwarded-for": nextClientIp(),
+  };
+  if (token !== undefined) {
+    headers["x-captcha-response"] = token;
+  }
+  return new Request(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+async function readRawBody(input: RequestInfo | URL, init?: RequestInit) {
+  if (typeof init?.body === "string") {
+    return init.body;
+  }
+  if (input instanceof Request) {
+    try {
+      return await input.clone().text();
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+// Mock the Turnstile siteverify endpoint and record each call.
+function installTurnstileMock(result: Record<string, unknown>) {
+  const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+  globalThis.fetch = (async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    const rawBody = await readRawBody(input, init);
+    let body: Record<string, unknown> = {};
+    try {
+      body = JSON.parse(rawBody) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    calls.push({ url, body });
+    return new Response(JSON.stringify(result), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  return calls;
+}
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 // Create one verified account through sign-up and mark it verified.
 async function createVerifiedUser(
@@ -242,5 +323,115 @@ describe("password reset", () => {
     expect(statuses).toContain(429);
     // A rejected attempt must not send another email.
     expect(capture.sent.length).toBeLessThan(statuses.length);
+  });
+});
+
+describe("password reset Turnstile", () => {
+  test("a valid token sends the reset email", async () => {
+    const capture = installEmailCapture();
+    const captchaEnv = withCaptcha(capture.email);
+    const email = uniqueEmail();
+    await createVerifiedUser(email, withEmail(capture.email));
+    capture.sent.length = 0;
+    const calls = installTurnstileMock({
+      success: true,
+      hostname: "localhost",
+    });
+
+    const res = await app.request(
+      captchaRequest(
+        "/api/auth/request-password-reset",
+        { email, redirectTo: RESET_PAGE },
+        "valid-turnstile-token",
+      ),
+      undefined,
+      captchaEnv,
+    );
+
+    expect(res.status).toBe(200);
+    expect(capture.sent).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({
+      secret: TURNSTILE_SECRET,
+      response: "valid-turnstile-token",
+    });
+  });
+
+  test("a missing token is rejected and sends no email", async () => {
+    const capture = installEmailCapture();
+    const captchaEnv = withCaptcha(capture.email);
+    const email = uniqueEmail();
+    await createVerifiedUser(email, withEmail(capture.email));
+    capture.sent.length = 0;
+    const calls = installTurnstileMock({
+      success: true,
+      hostname: "localhost",
+    });
+
+    const res = await app.request(
+      captchaRequest("/api/auth/request-password-reset", {
+        email,
+        redirectTo: RESET_PAGE,
+      }),
+      undefined,
+      captchaEnv,
+    );
+
+    expect(res.status).toBe(400);
+    expect(capture.sent).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("an invalid token is rejected and sends no email", async () => {
+    const capture = installEmailCapture();
+    const captchaEnv = withCaptcha(capture.email);
+    const email = uniqueEmail();
+    await createVerifiedUser(email, withEmail(capture.email));
+    capture.sent.length = 0;
+    const calls = installTurnstileMock({
+      success: false,
+      "error-codes": ["invalid-input-response"],
+    });
+
+    const res = await app.request(
+      captchaRequest(
+        "/api/auth/request-password-reset",
+        { email, redirectTo: RESET_PAGE },
+        "invalid-turnstile-token",
+      ),
+      undefined,
+      captchaEnv,
+    );
+
+    expect(res.status).toBe(403);
+    expect(capture.sent).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("the native auth path does not require a token", async () => {
+    const capture = installEmailCapture();
+    const captchaEnv = withCaptcha(capture.email);
+    const email = uniqueEmail();
+    await createVerifiedUser(email, withEmail(capture.email));
+    capture.sent.length = 0;
+    const calls = installTurnstileMock({
+      success: true,
+      hostname: "localhost",
+    });
+
+    const res = await app.request(
+      captchaRequest(
+        "/api/xp-auth/request-password-reset",
+        { email, redirectTo: RESET_PAGE },
+        undefined,
+        NATIVE_ORIGIN,
+      ),
+      undefined,
+      captchaEnv,
+    );
+
+    expect(res.status).toBe(200);
+    expect(capture.sent).toHaveLength(1);
+    expect(calls).toHaveLength(0);
   });
 });

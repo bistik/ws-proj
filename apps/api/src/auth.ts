@@ -146,14 +146,14 @@ export function createAuth(
       // The Expo plugin lets the mobile app in apps/xp authenticate.
       // It checks the expo-origin header when React Native sends no Origin.
       expo(),
-      // Protect only sign-up with Cloudflare Turnstile. The test secret
-      // returns hostname example.com, so allow it outside production.
+      // Protect web sign-up and password reset requests with Turnstile.
+      // The test secret returns hostname example.com, so allow it outside production.
       ...(captchaEnabled && env.TURNSTILE_SECRET_KEY
         ? [
             captcha({
               provider: "cloudflare-turnstile",
               secretKey: env.TURNSTILE_SECRET_KEY,
-              endpoints: ["/sign-up/email"],
+              endpoints: ["/sign-up/email", "/request-password-reset"],
               allowedHostnames:
                 env.ENVIRONMENT === "production"
                   ? ["admin.icecreambat.com", "xp.icecreambat.com"]
