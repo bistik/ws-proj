@@ -4,7 +4,7 @@ import { AppTextField } from "@/components/AppTextField";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { authClient } from "@/lib/auth-client";
 import { Link, router } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -15,9 +15,28 @@ export default function SignUp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | null>(null);
   const [widgetKey, setWidgetKey] = useState<number>(0);
 
   const isWeb = Platform.OS === "web";
+
+  const handleCaptchaToken = useCallback((token: string) => {
+    setCaptchaToken(token);
+    if (token) {
+      setCaptchaError(null);
+    }
+  }, []);
+
+  const handleCaptchaError = useCallback((message?: string) => {
+    setCaptchaToken(null);
+    setCaptchaError(message ?? "Captcha check failed. Try again.");
+  }, []);
+
+  const handleCaptchaRetry = () => {
+    setCaptchaToken(null);
+    setCaptchaError(null);
+    setWidgetKey((key) => key + 1);
+  };
 
   const handleSignUp = async () => {
     if (isWeb && !captchaToken) {
@@ -49,6 +68,7 @@ export default function SignUp() {
       setErrorMsg(error instanceof Error ? error.message : "Sign up failed");
       if (isWeb) {
         setCaptchaToken(null);
+        setCaptchaError(null);
         setWidgetKey((key) => key + 1);
       }
     } finally {
@@ -91,7 +111,17 @@ export default function SignUp() {
           textContentType="newPassword"
         />
         {isWeb ? (
-          <TurnstileWidget key={widgetKey} onToken={setCaptchaToken} />
+          <>
+            <TurnstileWidget
+              key={widgetKey}
+              onToken={handleCaptchaToken}
+              onError={handleCaptchaError}
+            />
+            {captchaError ? <AppText>{captchaError}</AppText> : null}
+            {captchaError ? (
+              <AppButton title="Retry" onPress={handleCaptchaRetry} />
+            ) : null}
+          </>
         ) : null}
         <AppButton
           title="Sign up"

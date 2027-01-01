@@ -1,5 +1,6 @@
 import LoginScreen from "@/app/login";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -11,6 +12,10 @@ import { Platform } from "react-native";
 const mockSignUpEmail = jest.fn();
 const mockReplace = jest.fn();
 const mockLinkHrefs: unknown[] = [];
+const mockTurnstileCallbacks: {
+  onError?: (message: string) => void;
+} = {};
+let mockTurnstileRenderCount = 0;
 
 jest.mock("@/lib/auth-client", () => ({
   authClient: {
@@ -50,12 +55,16 @@ jest.mock("../src/components/TurnstileWidget", () => {
   return {
     TurnstileWidget: ({
       onToken,
+      onError,
     }: {
       onToken: (token: string) => void;
+      onError?: (message: string) => void;
     }) => {
       if (Platform.OS !== "web") {
         return null;
       }
+      mockTurnstileRenderCount += 1;
+      mockTurnstileCallbacks.onError = onError;
       return React.createElement(
         Pressable,
         {
@@ -111,6 +120,8 @@ beforeEach(() => {
   mockSignUpEmail.mockReset();
   mockReplace.mockReset();
   mockLinkHrefs.length = 0;
+  mockTurnstileCallbacks.onError = undefined;
+  mockTurnstileRenderCount = 0;
 });
 
 afterEach(() => {
@@ -196,6 +207,28 @@ describe("Sign-up flow", () => {
     });
     const options = mockSignUpEmail.mock.calls[0][1];
     expect(options?.headers?.["x-captcha-response"]).toBeUndefined();
+  });
+
+  test("shows a captcha error and retry path on web sign-up", async () => {
+    Platform.OS = "web";
+    setWindowOrigin("https://xp.test");
+    await renderSignUpScreen();
+    await fillForm();
+
+    await act(async () => {
+      mockTurnstileCallbacks.onError?.("Captcha check failed. Try again.");
+    });
+
+    expect(
+      await screen.findByText("Captcha check failed. Try again."),
+    ).toBeTruthy();
+    const rendersBeforeRetry = mockTurnstileRenderCount;
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+
+    expect(
+      screen.queryByText("Captcha check failed. Try again."),
+    ).toBeNull();
+    expect(mockTurnstileRenderCount).toBeGreaterThan(rendersBeforeRetry);
   });
 
   test("requires a captcha token on web sign-up", async () => {

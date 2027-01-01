@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 type TurnstileWidgetProps = {
   onToken: (token: string) => void;
+  onError?: (message: string) => void;
 };
 
 type TurnstileWidgetOptions = {
@@ -53,7 +54,7 @@ function loadTurnstile(): Promise<void> {
   return scriptPromise;
 }
 
-export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
+export function TurnstileWidget({ onToken, onError }: TurnstileWidgetProps) {
   const containerRef = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
@@ -70,11 +71,17 @@ export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
           sitekey: SITE_KEY,
           callback: (token) => onToken(token),
           "expired-callback": () => onToken(""),
-          "error-callback": () => onToken(""),
+          "error-callback": () => {
+            onToken("");
+            onError?.("Captcha check failed. Try again.");
+          },
         });
       })
       .catch(() => {
-        if (active) onToken("");
+        if (active) {
+          onToken("");
+          onError?.("Captcha could not load. Try again.");
+        }
       });
 
     return () => {
@@ -83,7 +90,7 @@ export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
         window.turnstile.remove(widgetId);
       }
     };
-  }, [onToken]);
+  }, [onToken, onError]);
 
   return <View ref={containerRef} />;
 }
