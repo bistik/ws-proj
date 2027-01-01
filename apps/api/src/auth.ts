@@ -107,13 +107,18 @@ export function createAuth(
       window: 10,
       max: 100000,
       customRules: {
-        // Apply the sign-up limit only when a client IP header is present.
+        // Apply each limit only when a client IP header is present.
         "/sign-up/email": (request) =>
           request.headers.has("x-forwarded-for") ||
           request.headers.has("cf-connecting-ip")
             ? { window: 10, max: 3 }
             : false,
         "/sign-in/email": (request) =>
+          request.headers.has("x-forwarded-for") ||
+          request.headers.has("cf-connecting-ip")
+            ? { window: 10, max: 3 }
+            : false,
+        "/request-password-reset": (request) =>
           request.headers.has("x-forwarded-for") ||
           request.headers.has("cf-connecting-ip")
             ? { window: 10, max: 3 }

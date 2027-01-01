@@ -212,4 +212,35 @@ describe("password reset", () => {
       "better-auth.session_token",
     );
   });
+
+  test("repeated password reset requests hit the rate limit", async () => {
+    const capture = installEmailCapture();
+    const emailEnv = withEmail(capture.email);
+    const email = uniqueEmail();
+    await createVerifiedUser(email, emailEnv);
+    capture.sent.length = 0;
+    const ip = nextClientIp();
+    const statuses: number[] = [];
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const res = await app.request(
+        jsonRequest(
+          "/api/auth/request-password-reset",
+          { email, redirectTo: RESET_PAGE },
+          ip,
+        ),
+        undefined,
+        emailEnv,
+      );
+      statuses.push(res.status);
+      if (res.status === 429) {
+        break;
+      }
+    }
+
+    expect(statuses).toContain(200);
+    expect(statuses).toContain(429);
+    // A rejected attempt must not send another email.
+    expect(capture.sent.length).toBeLessThan(statuses.length);
+  });
 });

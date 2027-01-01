@@ -68,9 +68,7 @@ test('shows an error when the reset passwords do not match', async ({
   await submitButton.click()
 
   await expect(
-    page
-      .getByText(/do not match|don't match|mismatch|must match/i)
-      .first(),
+    page.getByText(/do not match|don't match|mismatch|must match/i).first(),
   ).toBeVisible()
 })
 
@@ -99,9 +97,22 @@ test('shows an error for an invalid reset token', async ({ page }) => {
 
   expect(response.ok()).toBe(false)
   await expect(
+    page.getByText(/invalid|expired|reset failed|could not reset/i).first(),
+  ).toBeVisible()
+})
+
+test('shows an error for an expired reset link', async ({ page }) => {
+  await page.goto('/reset-password?error=INVALID_TOKEN')
+
+  await expect(
     page
-      .getByText(/invalid|expired|reset failed|could not reset/i)
+      .getByText(/invalid|expired/i)
+      .filter({ visible: true })
       .first(),
+  ).toBeVisible()
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: /request a new reset link/i }),
   ).toBeVisible()
 })
 
@@ -137,8 +148,6 @@ test('sends the user to login with a success message after a password reset', as
 
   await expect(page).toHaveURL(/\/login(\?.*)?$/)
   await expect(
-    page
-      .getByText(/password.*(reset|updated|changed)|new password/i)
-      .first(),
+    page.getByText(/password.*(reset|updated|changed)|new password/i).first(),
   ).toBeVisible()
 })

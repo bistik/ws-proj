@@ -17,9 +17,13 @@ import { authClient } from '@/lib/auth'
 
 type ResetPasswordFormProps = {
   token?: string
+  error?: string
 }
 
-export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
+export function ResetPasswordForm({
+  token,
+  error: linkError,
+}: ResetPasswordFormProps) {
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   // Starts disabled so a click before hydration cannot submit the
@@ -75,39 +79,54 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
     <div className="bg-muted flex min-h-svh items-center justify-center p-8">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-2xl">Reset password</CardTitle>
+          <CardTitle className="text-2xl">
+            {linkError ? 'Reset link invalid' : 'Reset password'}
+          </CardTitle>
           <CardDescription>
-            Enter a new password for your account.
+            {linkError
+              ? 'This reset link is invalid or expired.'
+              : 'Enter a new password for your account.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <form onSubmit={resetPassword} className="grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="new-password">New password</Label>
-              <Input
-                id="new-password"
-                name="newPassword"
-                type="password"
-                autoComplete="new-password"
-                required
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="confirm-password">Confirm password</Label>
-              <Input
-                id="confirm-password"
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                required
-              />
-            </div>
-            {error ? <p className="text-destructive text-sm">{error}</p> : null}
-            <Button type="submit" disabled={pending || submitting}>
-              {submitting ? <Loader2Icon className="animate-spin" /> : null}
-              Reset password
-            </Button>
-          </form>
+          {linkError ? (
+            <>
+              <p className="text-sm">Request a new reset link below.</p>
+              <Link className="text-sm underline" to="/forgot-password">
+                Request a new reset link
+              </Link>
+            </>
+          ) : (
+            <form onSubmit={resetPassword} className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="new-password">New password</Label>
+                <Input
+                  id="new-password"
+                  name="newPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="confirm-password">Confirm password</Label>
+                <Input
+                  id="confirm-password"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              {error ? (
+                <p className="text-destructive text-sm">{error}</p>
+              ) : null}
+              <Button type="submit" disabled={pending || submitting}>
+                {submitting ? <Loader2Icon className="animate-spin" /> : null}
+                Reset password
+              </Button>
+            </form>
+          )}
           <Link className="text-sm underline" to="/login">
             Back to sign in
           </Link>
