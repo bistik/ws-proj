@@ -322,6 +322,28 @@ describe("native auth path", () => {
     expect(sessionBody.user.role).toBe("user");
   });
 
+  test("keeps the Google callback on the web auth path for native sign-in", async () => {
+    const googleEnv = {
+      ...env,
+      GOOGLE_CLIENT_ID: "google-client-id",
+      GOOGLE_CLIENT_SECRET: "google-client-secret",
+    } as Cloudflare.Env;
+
+    const res = await app.request(
+      authRequest("/api/xp-auth/sign-in/social", "POST", NATIVE_ORIGIN, {
+        provider: "google",
+        callbackURL: "/",
+      }),
+      undefined,
+      googleEnv,
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ url: string }>();
+    const redirectURI = new URL(body.url).searchParams.get("redirect_uri");
+    expect(redirectURI).toBe(`${BASE_URL}/api/auth/callback/google`);
+  });
+
   test("applies the sign-up rate limit on the native auth path", async () => {
     const capture = installEmailCapture();
     const emailEnv = withEmail(capture.email);

@@ -43,13 +43,19 @@ export function createAuth(
   const db = drizzle(env.DB, { schema });
   const captchaEnabled = options.captcha !== false;
 
-  // Add Google only when both credentials are present.
+  // Add Google only when both credentials are present. Keep its callback
+  // on /api/auth for both auth paths, because the Google console registers
+  // only that redirect URI.
   const socialProviders =
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? {
           google: {
             clientId: env.GOOGLE_CLIENT_ID,
             clientSecret: env.GOOGLE_CLIENT_SECRET,
+            redirectURI: new URL(
+              "/api/auth/callback/google",
+              baseURL,
+            ).toString(),
           },
         }
       : {};
