@@ -1,4 +1,4 @@
-import { Loader2Icon } from 'lucide-react'
+import { EyeIcon, EyeOffIcon, Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
@@ -24,6 +24,7 @@ export function LoginForm() {
   const [pending, setPending] = useState(true)
   // Which sign-in request is in flight. Drives the button spinners.
   const [submitting, setSubmitting] = useState<'email' | 'google' | null>(null)
+  const [showPassword, setShowPassword] = useState(false)
 
   const target = redirect ?? '/dashboard'
   const busy = pending || submitting !== null
@@ -131,7 +132,32 @@ export function LoginForm() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" name="password" type="password" required />
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  className="pr-9"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-0.5 right-0.5"
+                  disabled={pending}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? (
+                    <EyeOffIcon aria-hidden="true" />
+                  ) : (
+                    <EyeIcon aria-hidden="true" />
+                  )}
+                  <span className="sr-only">
+                    {showPassword ? 'Hide password' : 'Show password'}
+                  </span>
+                </Button>
+              </div>
             </div>
             {error ? <p className="text-destructive text-sm">{error}</p> : null}
             <Button type="submit" disabled={busy}>
