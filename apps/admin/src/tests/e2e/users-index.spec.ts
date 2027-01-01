@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { TURNSTILE_TEST_TOKEN } from '../captcha'
+import { waitForHydration } from '../hydration'
 import { signUp } from '../sign-up'
 import { ADMIN_URL, API_URL } from '../urls'
 
@@ -106,6 +107,7 @@ test('lists users with their name, email, and role', async ({
     .getByRole('banner')
     .getByRole('link', { name: 'Users', exact: true })
   await expect(link).toBeVisible()
+  await waitForHydration(page, link)
   await link.click()
 
   await expect(page).toHaveURL(/\/users$/)
@@ -164,6 +166,7 @@ test('shows an error state when the user list request fails', async ({
     .getByRole('banner')
     .getByRole('link', { name: 'Users', exact: true })
   await expect(link).toBeVisible()
+  await waitForHydration(page, link)
   await link.click()
 
   await expect(

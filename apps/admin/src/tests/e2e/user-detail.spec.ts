@@ -98,11 +98,11 @@ test('links a Users page row to the user detail page', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Link Admin', 'admin')
+  await signUp(context, 'User Detail Link Admin', 'admin')
   const target = await createUser(
     browser,
     context,
-    '!! User Detail Link Target',
+    'User Detail Link Target',
     'teacher',
   )
 
@@ -129,11 +129,11 @@ test('shows name, email, and role on the user detail page', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Info Admin', 'admin')
+  await signUp(context, 'User Detail Info Admin', 'admin')
   const target = await createUser(
     browser,
     context,
-    '!! User Detail Info Teacher',
+    'User Detail Info Teacher',
     'teacher',
   )
 
@@ -152,29 +152,29 @@ test('shows accepted peers in the Followers and Following sections', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Follows Admin', 'admin')
+  await signUp(context, 'User Detail Follows Admin', 'admin')
   const target = await createUser(
     browser,
     context,
-    '!! User Detail Follows Target',
+    'User Detail Follows Target',
     'teacher',
   )
   const firstPeer = await createUser(
     browser,
     context,
-    '!! User Detail Peer One',
+    'User Detail Peer One',
     'teacher',
   )
   const secondPeer = await createUser(
     browser,
     context,
-    '!! User Detail Peer Two',
+    'User Detail Peer Two',
     'teacher',
   )
   const pendingPeer = await createUser(
     browser,
     context,
-    '!! User Detail Peer Pending',
+    'User Detail Peer Pending',
     'teacher',
   )
 
@@ -206,17 +206,17 @@ test('opens a peer detail page from a follows link', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Peer Link Admin', 'admin')
+  await signUp(context, 'User Detail Peer Link Admin', 'admin')
   const target = await createUser(
     browser,
     context,
-    '!! User Detail Peer Link Target',
+    'User Detail Peer Link Target',
     'teacher',
   )
   const peer = await createUser(
     browser,
     context,
-    '!! User Detail Peer Link Peer',
+    'User Detail Peer Link Peer',
     'teacher',
   )
   await acceptFollow(target.context, peer.context, peer.id)
@@ -239,11 +239,11 @@ test('shows accepted tracks and highlights the current track', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Tracks Admin', 'admin')
+  await signUp(context, 'User Detail Tracks Admin', 'admin')
   const target = await createUser(
     browser,
     context,
-    '!! User Detail Tracks Target',
+    'User Detail Tracks Target',
     'teacher',
   )
   const first = await createTrack(target.context, '!! Detail Track First')
@@ -278,11 +278,11 @@ test('shows empty states when the user has no follows or tracks', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Empty Admin', 'admin')
+  await signUp(context, 'User Detail Empty Admin', 'admin')
   const target = await createUser(
     browser,
     context,
-    '!! User Detail Empty Target',
+    'User Detail Empty Target',
     'teacher',
   )
 
@@ -306,7 +306,7 @@ test('shows a not-found state for an unknown user', async ({
   context,
   page,
 }) => {
-  await signUp(context, '!! User Detail Unknown Admin', 'admin')
+  await signUp(context, 'User Detail Unknown Admin', 'admin')
   const userId = crypto.randomUUID()
 
   await page.goto(`/users/${userId}`)
