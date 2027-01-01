@@ -74,7 +74,8 @@ export function createAuth(
       },
     },
     rateLimit: {
-      enabled: true,
+      // Local E2E tests create many users from one address.
+      enabled: env.ENVIRONMENT !== "development",
       window: 10,
       max: 100000,
       customRules: {
