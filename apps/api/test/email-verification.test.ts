@@ -134,7 +134,7 @@ describe("email verification on sign-up", () => {
     expect(link!.searchParams.get("callbackURL")).toBe(VERIFY_PAGE);
   });
 
-  test("an unverified user cannot sign in", async () => {
+  test("an unverified teacher cannot sign in", async () => {
     const capture = installEmailCapture();
     const email = uniqueEmail();
     const emailEnv = withEmail(capture.email);
@@ -145,6 +145,9 @@ describe("email verification on sign-up", () => {
       emailEnv,
     );
     expect(signUpRes.status).toBe(200);
+    await env.DB.prepare("UPDATE user SET role = ? WHERE email = ?")
+      .bind("teacher", email)
+      .run();
 
     const res = await app.request(
       jsonRequest(

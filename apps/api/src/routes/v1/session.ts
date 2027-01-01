@@ -38,6 +38,11 @@ export const requireSession: MiddlewareHandler<Env> = async (c, next) => {
     throw httpError(401, "Unauthorized");
   }
   const role = (session.user as { role?: string }).role ?? "user";
+  const emailVerified = (session.user as { emailVerified?: boolean })
+    .emailVerified;
+  if (!emailVerified && (role === "teacher" || role === "admin")) {
+    throw httpError(403, "Email not verified");
+  }
   c.set("userId", session.user.id);
   c.set("role", role);
   c.set("isAdmin", role === "admin");

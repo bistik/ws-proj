@@ -252,6 +252,9 @@ describe("native auth path", () => {
       emailEnv,
     );
     expect(signUpRes.status).toBe(200);
+    await env.DB.prepare("UPDATE user SET role = ? WHERE email = ?")
+      .bind("teacher", email)
+      .run();
 
     const res = await app.request(
       authRequest("/api/xp-auth/sign-in/email", "POST", NATIVE_ORIGIN, {

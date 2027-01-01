@@ -41,6 +41,16 @@ export function LoginForm() {
     )
   }
 
+  // Signs out a user who must verify the email before access.
+  async function denyUnverified() {
+    try {
+      await authClient.signOut()
+    } catch (signOutError) {
+      console.error('sign-out failed: the request threw', signOutError)
+    }
+    setError('Email not verified. Verify your email before you sign in.')
+  }
+
   // Checks the session only when the page opens from an OAuth callback.
   useEffect(() => {
     setPending(false)
@@ -51,6 +61,10 @@ export function LoginForm() {
     async function checkSession() {
       const { data } = await authClient.getSession()
       if (cancelled || !data) {
+        return
+      }
+      if (!data.user.emailVerified) {
+        await denyUnverified()
         return
       }
       if (isAllowedRole(data.user.role)) {
@@ -84,6 +98,10 @@ export function LoginForm() {
         return
       }
       const { data } = await authClient.getSession()
+      if (data?.user && !data.user.emailVerified) {
+        await denyUnverified()
+        return
+      }
       if (!isAllowedRole(data?.user.role)) {
         await denyAccess()
         return
