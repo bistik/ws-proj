@@ -30,6 +30,12 @@ export type TrackAssignmentWithUser = TrackAssignmentRow & {
   userEmail: string;
 };
 
+// One pending outgoing share with the track title and the target name.
+export type OutgoingTrackShare = TrackAssignmentRow & {
+  trackTitle: string;
+  userName: string;
+};
+
 // Load one active assignment inside the actor scope with its track title.
 export async function findActiveAssignment(
   db: Db,
@@ -323,6 +329,57 @@ export async function listTrackAssignments(
     trackTitle: group.trackTitle,
     userName: group.userName,
     userEmail: group.userEmail,
+  }));
+  return { rows, total: Number(countRow?.count ?? 0) };
+}
+
+// List one page of pending outgoing shares on active owned tracks, with
+// the track title and the target user name. Also count the same rows.
+export async function listOutgoingPendingAssignments(
+  db: Db,
+  ownerId: string,
+  options: TrackAssignmentListOptions,
+): Promise<{ rows: OutgoingTrackShare[]; total: number }> {
+  const filter = and(
+    eq(track.userId, ownerId),
+    isNull(track.deletedAt),
+    isNull(trackAssignment.deletedAt),
+    isNull(trackAssignment.acceptedAt),
+  );
+
+  // created_at has second precision. Add rowid as a tiebreaker so rows
+  // created in the same second keep their insertion order.
+  const orderBy =
+    options.order === "asc"
+      ? [asc(trackAssignment.createdAt), sql`track_assignment.rowid asc`]
+      : [desc(trackAssignment.createdAt), sql`track_assignment.rowid desc`];
+
+  const [groups, [countRow]] = await Promise.all([
+    db
+      .select({
+        assignment: trackAssignment,
+        trackTitle: track.title,
+        userName: user.name,
+      })
+      .from(trackAssignment)
+      .innerJoin(track, eq(track.id, trackAssignment.trackId))
+      .innerJoin(user, eq(user.id, trackAssignment.userId))
+      .where(filter)
+      .orderBy(...orderBy)
+      .limit(options.limit)
+      .offset((options.page - 1) * options.limit),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(trackAssignment)
+      .innerJoin(track, eq(track.id, trackAssignment.trackId))
+      .innerJoin(user, eq(user.id, trackAssignment.userId))
+      .where(filter),
+  ]);
+
+  const rows = groups.map((group) => ({
+    ...group.assignment,
+    trackTitle: group.trackTitle,
+    userName: group.userName,
   }));
   return { rows, total: Number(countRow?.count ?? 0) };
 }
