@@ -449,6 +449,46 @@ test('marks unread notifications read when the dashboard loads', async ({
   await requester.context.close()
 })
 
+test('does not mark notifications read when the dashboard link is preloaded', async ({
+  browser,
+  context,
+  page,
+}) => {
+  await signUp(context, 'Preload Dashboard Card User')
+  const user = await sessionUser(context)
+  const requester = await createUser(browser, 'Preload Dashboard Requester')
+  const followId = await requestFollow(requester.context, user.id)
+
+  const before = await notifications(context)
+  const unread = before.find(
+    (row) => row.type === 'follow_request' && row.entityId === followId,
+  )
+  expect(unread?.readAt).toBeNull()
+
+  await page.goto('/profile')
+  const link = page.getByRole('link', { name: 'Admin' })
+  await expect(link).toBeVisible()
+  await waitForHydration(page, link)
+  await link.hover()
+  await page.waitForLoadState('networkidle')
+
+  const afterPreload = await notifications(context)
+  expect(afterPreload.find((row) => row.id === unread?.id)?.readAt).toBeNull()
+
+  await link.click()
+  await expect(
+    page.getByRole('heading', { name: 'Notifications' }),
+  ).toBeVisible()
+  await expect
+    .poll(async () => {
+      const rows = await notifications(context)
+      return rows.find((row) => row.id === unread?.id)?.readAt ?? null
+    })
+    .not.toBeNull()
+
+  await requester.context.close()
+})
+
 test('shows the empty state when there are no cards', async ({
   context,
   page,

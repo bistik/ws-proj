@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { pageTitle } from '@/lib/page-title'
@@ -38,7 +38,7 @@ type DashboardCard =
   | { key: string; kind: 'notification'; message: string }
 
 type DashboardData =
-  | { status: 'ok'; cards: DashboardCard[] }
+  | { status: 'ok'; cards: DashboardCard[]; unreadNotificationIds: string[] }
   | { status: 'error' }
 
 const RESULT_NOTIFICATION_TYPES = new Set<Notification['type']>([
@@ -151,13 +151,6 @@ export const Route = createFileRoute('/_authenticated/dashboard')({
     ) {
       return { status: 'error' }
     }
-    for (const item of notifications.notifications) {
-      if (item.readAt === null) {
-        await markNotificationRead({
-          data: { notificationId: item.id },
-        })
-      }
-    }
     return {
       status: 'ok',
       cards: buildCards(
@@ -167,14 +160,16 @@ export const Route = createFileRoute('/_authenticated/dashboard')({
         incomingShares.shares,
         outgoingShares.shares,
       ),
+      unreadNotificationIds: notifications.notifications
+        .filter((item) => item.readAt === null)
+        .map((item) => item.id),
     }
   },
   component: Dashboard,
 })
 
 type ActionOutcome =
-  | { status: 'ok' }
-  | { status: 'error'; message?: string | null }
+  { status: 'ok' } | { status: 'error'; message?: string | null }
 
 // The _authenticated layout supplies the session through the route context.
 function Dashboard() {
@@ -182,6 +177,36 @@ function Dashboard() {
   const data = Route.useLoaderData()
   const router = useRouter()
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const markingIds = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (data.status !== 'ok') return
+    const ids = data.unreadNotificationIds.filter(
+      (id) => !markingIds.current.has(id),
+    )
+    if (ids.length === 0) return
+    for (const id of ids) {
+      markingIds.current.add(id)
+    }
+    void Promise.all(
+      ids.map(async (notificationId) => {
+        try {
+          const result = await markNotificationRead({
+            data: { notificationId },
+          })
+          if (result.status === 'ok') return
+          markingIds.current.delete(notificationId)
+          console.error(`mark notification read failed: ${notificationId}`)
+        } catch (error) {
+          markingIds.current.delete(notificationId)
+          console.error(
+            'mark notification read failed: the request threw',
+            error,
+          )
+        }
+      }),
+    )
+  }, [data])
 
   async function runAction(
     key: string,
@@ -311,7 +336,10 @@ function Dashboard() {
             card.key,
             () =>
               cancelTrackShare({
-                data: { trackId: card.trackId, assignmentId: card.assignmentId },
+                data: {
+                  trackId: card.trackId,
+                  assignmentId: card.assignmentId,
+                },
               }),
             'Could not cancel track share. Try again.',
           )
