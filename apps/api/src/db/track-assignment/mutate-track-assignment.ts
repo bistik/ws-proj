@@ -142,11 +142,14 @@ export async function updateTrackAssignment(
 type AcceptTrackAssignmentInput = {
   id: string;
   userId: string;
+  trackOwnerId: string;
+  notificationId: string;
   acceptedAt: Date;
 };
 
 // Accept one pending assignment of one target user. Set accepted_at,
-// make it current, and clear the previous current row in one batch.
+// make it current, and mark the request notification read. Create one
+// result notification for the track owner.
 export async function acceptTrackAssignment(
   db: Db,
   input: AcceptTrackAssignmentInput,
@@ -191,15 +194,43 @@ export async function acceptTrackAssignment(
     update,
   ] as unknown as [typeof unset, typeof update, ...BatchItem<"sqlite">[]];
   const [, rows] = await db.batch(statements);
-  return rows[0];
+  const row = rows[0];
+  if (!row) {
+    return undefined;
+  }
+  await db.batch([
+    db
+      .update(notification)
+      .set({ readAt: input.acceptedAt })
+      .where(
+        and(
+          eq(notification.userId, input.userId),
+          eq(notification.entityId, input.id),
+          eq(notification.type, "track_share_request"),
+          isNull(notification.readAt),
+        ),
+      ),
+    db.insert(notification).values({
+      id: input.notificationId,
+      userId: input.trackOwnerId,
+      actorId: input.userId,
+      type: "track_share_request_accepted",
+      entityId: input.id,
+    }),
+  ]);
+  return row;
 }
 
 type DeclineTrackAssignmentInput = {
   id: string;
   userId: string;
+  trackOwnerId: string;
+  notificationId: string;
 };
 
-// Soft delete one pending assignment of one target user.
+// Soft delete one pending assignment of one target user. Mark the
+// request notification read and create one result notification for the
+// track owner.
 export async function declineTrackAssignment(
   db: Db,
   input: DeclineTrackAssignmentInput,
@@ -217,6 +248,29 @@ export async function declineTrackAssignment(
       ),
     )
     .returning();
+  if (!row) {
+    return undefined;
+  }
+  await db.batch([
+    db
+      .update(notification)
+      .set({ readAt: now })
+      .where(
+        and(
+          eq(notification.userId, input.userId),
+          eq(notification.entityId, input.id),
+          eq(notification.type, "track_share_request"),
+          isNull(notification.readAt),
+        ),
+      ),
+    db.insert(notification).values({
+      id: input.notificationId,
+      userId: input.trackOwnerId,
+      actorId: input.userId,
+      type: "track_share_request_declined",
+      entityId: input.id,
+    }),
+  ]);
   return row;
 }
 
@@ -225,7 +279,8 @@ type SoftDeleteTrackAssignmentFromTrackInput = {
   trackId: string;
 };
 
-// Soft delete one non-deleted assignment of one track.
+// Soft delete one non-deleted assignment of one track. Mark the request
+// notification of the target user read and create no result notification.
 export async function softDeleteTrackAssignmentFromTrack(
   db: Db,
   input: SoftDeleteTrackAssignmentFromTrackInput,
@@ -242,6 +297,20 @@ export async function softDeleteTrackAssignmentFromTrack(
       ),
     )
     .returning();
+  if (!row) {
+    return undefined;
+  }
+  await db
+    .update(notification)
+    .set({ readAt: now })
+    .where(
+      and(
+        eq(notification.userId, row.userId),
+        eq(notification.entityId, row.id),
+        eq(notification.type, "track_share_request"),
+        isNull(notification.readAt),
+      ),
+    );
   return row;
 }
 
@@ -250,7 +319,8 @@ type SoftDeleteTrackAssignmentInput = {
   userId: string;
 };
 
-// Soft delete one non-deleted assignment of one owner.
+// Soft delete one non-deleted assignment of one owner. Mark the request
+// notification read and create no result notification.
 export async function softDeleteTrackAssignment(
   db: Db,
   input: SoftDeleteTrackAssignmentInput,
@@ -267,5 +337,19 @@ export async function softDeleteTrackAssignment(
       ),
     )
     .returning();
+  if (!row) {
+    return undefined;
+  }
+  await db
+    .update(notification)
+    .set({ readAt: now })
+    .where(
+      and(
+        eq(notification.userId, row.userId),
+        eq(notification.entityId, row.id),
+        eq(notification.type, "track_share_request"),
+        isNull(notification.readAt),
+      ),
+    );
   return row;
 }

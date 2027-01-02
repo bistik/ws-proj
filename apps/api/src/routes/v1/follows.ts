@@ -218,7 +218,8 @@ const updateRoute = createRoute({
   summary: "Accept a pending follow request",
   description:
     "Only the addressee can accept a pending follow. The server sets " +
-    "acceptedAt.",
+    "acceptedAt, marks the follow_request notification read, and " +
+    "creates one follow_request_accepted notification for the requester.",
   security,
   request: {
     params: IdParamsSchema,
@@ -259,6 +260,7 @@ follows.openapi(updateRoute, async (c) => {
     id,
     addresseeId: c.get("userId"),
     acceptedAt: new Date(),
+    notificationId: crypto.randomUUID(),
   });
   if (!row) {
     throw notFound();
@@ -274,7 +276,10 @@ const deleteRoute = createRoute({
   description:
     "The requester cancels a pending follow, the addressee declines " +
     "it, and either participant unfollows an accepted follow. An " +
-    "admin can delete any follow.",
+    "admin can delete any follow. A decline creates one " +
+    "follow_request_declined notification for the requester. Cancel, " +
+    "unfollow, and admin delete create no result notification. The " +
+    "follow_request notification is marked read.",
   security,
   request: { params: IdParamsSchema },
   responses: {

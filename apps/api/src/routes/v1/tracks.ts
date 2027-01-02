@@ -726,7 +726,10 @@ const unassignUserRoute = createRoute({
   path: "/{id}/assignments/{assignmentId}",
   tags: ["tracks"],
   summary: "Un-assign a user from the track",
-  description: "Requires the teacher or admin role on an owned track.",
+  description:
+    "Requires the teacher or admin role on an owned track. Marks the " +
+    "track_share_request notification read and creates no result " +
+    "notification.",
   security,
   request: { params: TrackAssignmentParamsSchema },
   responses: {

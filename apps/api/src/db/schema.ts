@@ -669,7 +669,7 @@ export const notification = sqliteTable(
     ),
     check(
       "notification_type_check",
-      sql`${table.type} in ('follow_request', 'track_share_request')`,
+      sql`${table.type} in ('follow_request', 'track_share_request', 'follow_request_accepted', 'follow_request_declined', 'track_share_request_accepted', 'track_share_request_declined')`,
     ),
   ],
 );

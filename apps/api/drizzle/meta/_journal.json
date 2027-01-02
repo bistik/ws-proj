@@ -176,6 +176,13 @@
       "when": 1798766438868,
       "tag": "0024_mark_existing_credential_users_verified",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798864889677,
+      "tag": "0025_add_notification_result_types",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import {
   listNotifications,
-  type NotificationRow,
+  type NotificationWithActor,
 } from "../../db/notification/get-notification";
 import { markNotificationRead } from "../../db/notification/mutate-notification";
 import { httpError } from "../../http-error";
@@ -30,12 +30,19 @@ const security: Array<Record<string, string[]>> = [
 ];
 
 // Convert one notification row to JSON.
-function toNotificationJson(row: NotificationRow) {
+function toNotificationJson(row: NotificationWithActor) {
   return {
     id: row.id,
-    type: row.type as "follow_request" | "track_share_request",
+    type: row.type as
+      | "follow_request"
+      | "track_share_request"
+      | "follow_request_accepted"
+      | "follow_request_declined"
+      | "track_share_request_accepted"
+      | "track_share_request_declined",
     entityId: row.entityId,
     actorId: row.actorId,
+    actor: row.actor,
     readAt: row.readAt ? row.readAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -46,10 +53,15 @@ const listRoute = createRoute({
   path: "/",
   tags: ["notifications"],
   summary: "List the notifications of the authenticated user",
+  description:
+    "Includes request and result notification types with the actor " +
+    "summary. Newest first.",
   security,
   responses: {
     200: {
-      description: "The notifications of the caller, newest first.",
+      description:
+        "The notifications of the caller with the actor summary, " +
+        "newest first.",
       content: { "application/json": { schema: NotificationListSchema } },
     },
     401: {
