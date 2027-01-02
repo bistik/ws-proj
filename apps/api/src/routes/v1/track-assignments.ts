@@ -8,7 +8,7 @@
  */
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
-import { findActiveTrack } from "../../db/track/get-track";
+import { findActiveTrack, findTrackOwnerId } from "../../db/track/get-track";
 import {
   findActiveAssignment,
   findAssignmentByTrack,
@@ -280,8 +280,11 @@ const patchRoute = createRoute({
     "Setting isActive to true selects this accepted row as the current " +
     "track of the user and clears the previous current row. A pending " +
     "share is rejected. False clears the current flag. A status of " +
-    "accepted accepts a pending share as current. A status of declined " +
-    "soft-deletes a pending share and returns 204.",
+    "accepted accepts a pending share as current and creates one " +
+    "track_share_request_accepted notification for the track owner. A " +
+    "status of declined soft-deletes a pending share, returns 204, and " +
+    "creates one track_share_request_declined notification for the " +
+    "track owner. Both mark the track_share_request notification read.",
   security,
   request: {
     params: IdParamsSchema,
@@ -329,8 +332,17 @@ assignments.openapi(patchRoute, async (c) => {
     if (!current || current.acceptedAt) {
       throw notFound();
     }
+    const trackOwnerId = await findTrackOwnerId(db, current.trackId);
+    if (!trackOwnerId) {
+      throw notFound();
+    }
     if (body.status === "declined") {
-      const row = await declineTrackAssignment(db, { id, userId });
+      const row = await declineTrackAssignment(db, {
+        id,
+        userId,
+        trackOwnerId,
+        notificationId: crypto.randomUUID(),
+      });
       if (!row) {
         throw notFound();
       }
@@ -339,6 +351,8 @@ assignments.openapi(patchRoute, async (c) => {
     const row = await acceptTrackAssignment(db, {
       id,
       userId,
+      trackOwnerId,
+      notificationId: crypto.randomUUID(),
       acceptedAt: new Date(),
     });
     if (!row) {

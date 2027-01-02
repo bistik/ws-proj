@@ -5,6 +5,7 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import { follow, notification } from "../schema";
 import type { Db } from "../db";
+import { markRequestNotificationRead } from "../notification/mutate-notification";
 import type { FollowRow } from "./get-follow";
 
 type InsertFollowRequestInput = {
@@ -42,9 +43,11 @@ type AcceptFollowRequestInput = {
   id: string;
   addresseeId: string;
   acceptedAt: Date;
+  notificationId: string;
 };
 
-// Accept one pending request of one addressee.
+// Accept one pending request of one addressee. Mark the request
+// notification read and create one result notification for the requester.
 export async function acceptFollowRequest(
   db: Db,
   input: AcceptFollowRequestInput,
@@ -60,6 +63,24 @@ export async function acceptFollowRequest(
       ),
     )
     .returning();
+  if (!row) {
+    return undefined;
+  }
+  await db.batch([
+    markRequestNotificationRead(db, {
+      userId: input.addresseeId,
+      entityId: row.id,
+      type: "follow_request",
+      readAt: input.acceptedAt,
+    }),
+    db.insert(notification).values({
+      id: input.notificationId,
+      userId: row.requesterId,
+      actorId: input.addresseeId,
+      type: "follow_request_accepted",
+      entityId: row.id,
+    }),
+  ]);
   return row;
 }
 
@@ -68,7 +89,8 @@ type DeleteFollowForParticipantInput = {
   userId: string;
 };
 
-// Delete one pending or accepted follow as one of its two users.
+// Delete one pending or accepted follow as one of its two users. Mark
+// the request notification read and notify the requester on a decline.
 export async function deleteFollowForParticipant(
   db: Db,
   input: DeleteFollowForParticipantInput,
@@ -85,10 +107,35 @@ export async function deleteFollowForParticipant(
       ),
     )
     .returning();
+  if (!row) {
+    return undefined;
+  }
+  const now = new Date();
+  const markRead = markRequestNotificationRead(db, {
+    userId: row.addresseeId,
+    entityId: row.id,
+    type: "follow_request",
+    readAt: now,
+  });
+  if (!row.acceptedAt && row.addresseeId === input.userId) {
+    await db.batch([
+      markRead,
+      db.insert(notification).values({
+        id: crypto.randomUUID(),
+        userId: row.requesterId,
+        actorId: row.addresseeId,
+        type: "follow_request_declined",
+        entityId: row.id,
+      }),
+    ]);
+  } else {
+    await markRead;
+  }
   return row;
 }
 
-// Delete any follow row, whatever its status or owner. Admin only.
+// Delete any follow row, whatever its status or owner. Admin only. Mark
+// the request notification read and create no result notification.
 export async function deleteAnyFollow(
   db: Db,
   id: string,
@@ -97,5 +144,14 @@ export async function deleteAnyFollow(
     .delete(follow)
     .where(eq(follow.id, id))
     .returning();
+  if (!row) {
+    return undefined;
+  }
+  await markRequestNotificationRead(db, {
+    userId: row.addresseeId,
+    entityId: row.id,
+    type: "follow_request",
+    readAt: new Date(),
+  });
   return row;
 }

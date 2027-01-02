@@ -32,6 +32,19 @@ export async function findActiveTrack(
   return row;
 }
 
+// Load the owner id of one active track, whatever the actor scope.
+export async function findTrackOwnerId(
+  db: Db,
+  id: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ userId: track.userId })
+    .from(track)
+    .where(and(eq(track.id, id), isNull(track.deletedAt)))
+    .limit(1);
+  return row?.userId;
+}
+
 export type ListOptions = {
   page: number;
   limit: number;
