@@ -62,6 +62,20 @@ function userRow(page: Page, email: string) {
   return page.getByRole('table').getByRole('row').filter({ hasText: email })
 }
 
+// Selects one role in a user row, saves it, and waits for the list refresh.
+async function saveUserRole(page: Page, email: string, role: Role) {
+  const row = userRow(page, email)
+  const select = row.getByRole('combobox')
+  await expect(select).toBeVisible()
+  await select.selectOption(role)
+  const refresh = page.waitForRequest(
+    (request) =>
+      request.method() === 'GET' && isListUsersRequest(request.url()),
+  )
+  await row.getByRole('button', { name: /^save/i }).click()
+  await refresh
+}
+
 // Waits for a redirect away from the path or a forbidden state there.
 async function expectLeftPathOrForbidden(page: Page, path: string) {
   await expect
@@ -244,4 +258,130 @@ test('hides the Users link and blocks the page for a non-admin', async ({
 
   await page.goto('/users')
   await expectLeftPathOrForbidden(page, '/users')
+})
+
+test('changes a user role and shows the new role in the Users list', async ({
+  context,
+  page,
+  request,
+}) => {
+  await signUp(context, '!! Users Role Change Admin', 'admin')
+  const target = await createUser(
+    request,
+    '!! Users Role Change Target',
+    'user',
+  )
+
+  await page.goto(
+    `/users?search=${encodeURIComponent(target.email)}&searchField=email`,
+  )
+  const select = userRow(page, target.email).getByRole('combobox')
+  await expect(select).toBeVisible()
+  const values = await select
+    .locator('option')
+    .evaluateAll((options) =>
+      options.map((option) => (option as HTMLOptionElement).value),
+    )
+  expect(values).toEqual(expect.arrayContaining(['user', 'teacher', 'admin']))
+  await expect(select).toHaveValue('user')
+
+  await saveUserRole(page, target.email, 'teacher')
+
+  await expect(userRow(page, target.email).getByRole('combobox')).toHaveValue(
+    'teacher',
+  )
+  await page.reload()
+  await expect(userRow(page, target.email).getByRole('combobox')).toHaveValue(
+    'teacher',
+  )
+})
+
+test('lets a user with a changed role open the admin app', async ({
+  browser,
+  context,
+  page,
+}) => {
+  await signUp(context, '!! Users Role Access Admin', 'admin')
+  const target = await browser.newContext()
+  const targetEmail = await signUp(
+    target,
+    '!! Users Role Access Target',
+    'user',
+  )
+
+  await page.goto(
+    `/users?search=${encodeURIComponent(targetEmail)}&searchField=email`,
+  )
+  await expect(userRow(page, targetEmail).getByRole('combobox')).toBeVisible()
+  await saveUserRole(page, targetEmail, 'teacher')
+
+  const targetPage = await target.newPage()
+  await targetPage.goto(`${ADMIN_URL}/dashboard`)
+  await expect(
+    targetPage.getByRole('heading', { name: /welcome back/i }),
+  ).toBeVisible()
+  await target.close()
+})
+
+test("hides the role control on the signed-in admin's own row", async ({
+  context,
+  page,
+  request,
+}) => {
+  const suffix = crypto.randomUUID().slice(0, 8)
+  const adminEmail = await signUp(
+    context,
+    `!! Users Own Role ${suffix} Admin`,
+    'admin',
+  )
+  const target = await createUser(
+    request,
+    `!! Users Own Role ${suffix} Target`,
+    'user',
+  )
+
+  await page.goto(
+    `/users?search=${encodeURIComponent(suffix)}&searchField=name`,
+  )
+  await expect(userRow(page, target.email).getByRole('combobox')).toBeVisible()
+  const ownRow = userRow(page, adminEmail)
+  await expect(ownRow).toBeVisible()
+  await expect(ownRow.getByRole('combobox')).toHaveCount(0)
+  await expect(ownRow.getByRole('button', { name: /^save/i })).toHaveCount(0)
+})
+
+test('shows an error when a role change fails', async ({
+  context,
+  page,
+  request,
+}) => {
+  await signUp(context, '!! Users Role Error Admin', 'admin')
+  const target = await createUser(request, '!! Users Role Error Target', 'user')
+
+  await page.route('**/api/auth/admin/set-role*', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+    await route.fulfill({
+      status: 500,
+      headers: {
+        'content-type': 'application/json',
+        'access-control-allow-origin': ADMIN_URL,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ message: 'Could not change role' }),
+    })
+  })
+
+  await page.goto(
+    `/users?search=${encodeURIComponent(target.email)}&searchField=email`,
+  )
+  const row = userRow(page, target.email)
+  const select = row.getByRole('combobox')
+  await expect(select).toBeVisible()
+  await select.selectOption('teacher')
+  await row.getByRole('button', { name: /^save/i }).click()
+
+  await expect(page.getByText(/could not|failed|error/i).first()).toBeVisible()
 })

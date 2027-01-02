@@ -78,6 +78,9 @@ for (const { basePath, captcha } of AUTH_PATHS) {
     const isSendVerification =
       c.req.method === "POST" &&
       pathname === `${basePath}/send-verification-email`;
+    const isSetRole =
+      c.req.method === "POST" &&
+      pathname === `${basePath}/admin/set-role`;
 
     if (isEmailSignIn) {
       const blocked = await blockUnverifiedSignIn(c.req.raw, c.env);
@@ -92,6 +95,26 @@ for (const { basePath, captcha } of AUTH_PATHS) {
       basePath,
       captcha,
     });
+    // Reject a request from an admin to change their own role.
+    if (isSetRole) {
+      let body: { userId?: unknown } = {};
+      try {
+        body = await c.req.raw.clone().json();
+      } catch {
+        body = {};
+      }
+      if (body.userId !== undefined && typeof body.userId !== "string") {
+        return c.json({ message: "Invalid user id." }, 400);
+      }
+      if (typeof body.userId === "string") {
+        const session = await auth.api.getSession({
+          headers: c.req.raw.headers,
+        });
+        if (session?.user.id === body.userId) {
+          return c.json({ message: "You cannot change your own role." }, 403);
+        }
+      }
+    }
     const response = await auth.handler(c.req.raw);
     if (isSignUp && emailState.failed) {
       // Remove the new account so the user can retry with the same email.
