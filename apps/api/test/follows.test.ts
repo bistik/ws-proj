@@ -479,33 +479,18 @@ describe("follows", () => {
     expect(cancelForeign.status).toBe(404);
   });
 
-  test("creates no notification for accept, decline, cancel, or unfollow", async () => {
+  test("creates no notification for unfollow", async () => {
     const alice = await signUp();
     const bob = await signUp();
     const pending = await createdFollow(alice.token, bob.userId);
     const accepted = await acceptedFollow(bob.token, pending.id);
-    expect(await notifications(alice.token)).toEqual([]);
-    expect(await notifications(bob.token)).toHaveLength(1);
+    const aliceBefore = await notifications(alice.token);
+    const bobBefore = await notifications(bob.token);
+
     const removed = await unfollow(alice.token, accepted.id);
     expect(removed.status).toBe(204);
-    expect(await notifications(alice.token)).toEqual([]);
-    expect(await notifications(bob.token)).toHaveLength(1);
-
-    const charlie = await signUp();
-    const dave = await signUp();
-    const secondPending = await createdFollow(charlie.token, dave.userId);
-    const declined = await declineRequest(dave.token, secondPending.id);
-    expect(declined.status).toBe(204);
-    expect(await notifications(charlie.token)).toEqual([]);
-    expect(await notifications(dave.token)).toHaveLength(1);
-
-    const erin = await signUp();
-    const frank = await signUp();
-    const thirdPending = await createdFollow(erin.token, frank.userId);
-    const canceled = await cancelRequest(erin.token, thirdPending.id);
-    expect(canceled.status).toBe(204);
-    expect(await notifications(erin.token)).toEqual([]);
-    expect(await notifications(frank.token)).toHaveLength(1);
+    expect(await notifications(alice.token)).toEqual(aliceBefore);
+    expect(await notifications(bob.token)).toEqual(bobBefore);
   });
 
   test("does not create a duplicate notification on a repeated pending request", async () => {

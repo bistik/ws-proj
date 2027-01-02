@@ -615,7 +615,7 @@ describe("shared track acceptance", () => {
     }
   });
 
-  test("creates a notification for the share request only", async () => {
+  test("creates request and result notifications for track shares", async () => {
     const alice = await signUp("teacher", "Alice Owner");
     const bob = await signUp("user", "Bob Learner");
     await mutualFollow(alice, bob);
@@ -637,8 +637,16 @@ describe("shared track acceptance", () => {
 
     const accepted = await acceptedShare(bob.token, first.id);
     expect(accepted.status).toBe("accepted");
-    expect(await notifications(bob.token)).toHaveLength(1);
-    expect(await notifications(alice.token)).toEqual([]);
+    const bobAfterAccept = await notifications(bob.token);
+    expect(bobAfterAccept).toHaveLength(1);
+    expect(bobAfterAccept[0].readAt).not.toBeNull();
+    const aliceAfterAccept = await notifications(alice.token);
+    expect(aliceAfterAccept).toHaveLength(1);
+    expect(aliceAfterAccept[0]).toMatchObject({
+      type: "track_share_request_accepted",
+      entityId: first.id,
+      actorId: bob.userId,
+    });
 
     const second = await sharedTrack(alice.token, secondTrack.id, bob.userId);
     expect(second.status).toBe("pending");
@@ -650,8 +658,12 @@ describe("shared track acceptance", () => {
     expect(removed.status).toBe(204);
     const afterRemoval = await notifications(bob.token);
     expect(afterRemoval).toHaveLength(2);
-    expect(afterRemoval.map((row) => row.entityId)).toContain(second.id);
-    expect(await notifications(alice.token)).toEqual([]);
+    const secondRequest = afterRemoval.find((row) => row.entityId === second.id);
+    expect(secondRequest).toBeDefined();
+    expect(secondRequest?.readAt).not.toBeNull();
+    const aliceAfterRemoval = await notifications(alice.token);
+    expect(aliceAfterRemoval).toHaveLength(1);
+    expect(aliceAfterRemoval[0].type).toBe("track_share_request_accepted");
   });
 
   test("documents assignment status updates and state in OpenAPI", async () => {
