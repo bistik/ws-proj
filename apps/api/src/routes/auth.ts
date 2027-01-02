@@ -103,6 +103,9 @@ for (const { basePath, captcha } of AUTH_PATHS) {
       } catch {
         body = {};
       }
+      if (body.userId !== undefined && typeof body.userId !== "string") {
+        return c.json({ message: "Invalid user id." }, 400);
+      }
       if (typeof body.userId === "string") {
         const session = await auth.api.getSession({
           headers: c.req.raw.headers,

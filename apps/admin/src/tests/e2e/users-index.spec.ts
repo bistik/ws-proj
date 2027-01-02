@@ -312,13 +312,11 @@ test('lets a user with a changed role open the admin app', async ({
   await page.goto(
     `/users?search=${encodeURIComponent(targetEmail)}&searchField=email`,
   )
-  await expect(
-    userRow(page, targetEmail).getByRole('combobox'),
-  ).toBeVisible()
+  await expect(userRow(page, targetEmail).getByRole('combobox')).toBeVisible()
   await saveUserRole(page, targetEmail, 'teacher')
 
   const targetPage = await target.newPage()
-  await targetPage.goto('/dashboard')
+  await targetPage.goto(`${ADMIN_URL}/dashboard`)
   await expect(
     targetPage.getByRole('heading', { name: /welcome back/i }),
   ).toBeVisible()

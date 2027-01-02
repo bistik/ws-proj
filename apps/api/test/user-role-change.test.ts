@@ -70,7 +70,7 @@ async function signUp(
 }
 
 // Call the admin plugin set-role endpoint as one signed-in user.
-function setRole(token: string, userId: string, role: unknown) {
+function setRole(token: string, userId: unknown, role: unknown) {
   return app.request(
     authRequest("/api/auth/admin/set-role", "POST", token, { userId, role }),
     undefined,
@@ -125,6 +125,15 @@ describe("admin user role change", () => {
     const admin = await signUp("admin", "Role Admin");
 
     const res = await setRole(admin.token, admin.userId, "user");
+
+    expect([400, 403]).toContain(res.status);
+    expect(await storedRole(admin.userId)).toBe("admin");
+  });
+
+  test("rejects an array user id for the signed-in admin's own role", async () => {
+    const admin = await signUp("admin", "Role Admin");
+
+    const res = await setRole(admin.token, [admin.userId], "user");
 
     expect([400, 403]).toContain(res.status);
     expect(await storedRole(admin.userId)).toBe("admin");
