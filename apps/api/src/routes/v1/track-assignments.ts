@@ -14,6 +14,8 @@ import {
   findAssignmentByTrack,
   findLatestTrackOutline,
   listActiveAssignments,
+  listOutgoingPendingAssignments,
+  type OutgoingTrackShare,
   type TrackAssignmentRow,
   type TrackAssignmentWithTitle,
 } from "../../db/track-assignment/get-track-assignment";
@@ -25,12 +27,14 @@ import {
   updateTrackAssignment,
 } from "../../db/track-assignment/mutate-track-assignment";
 import { httpError } from "../../http-error";
-import { ownerScope, type Env } from "./session";
+import { assertPermission, ownerScope, type Env } from "./session";
 import { ErrorSchema, IdParamsSchema } from "../../schemas/v1/worksheet";
 import {
   CreateTrackAssignmentInputSchema,
+  OutgoingTrackShareListSchema,
   TrackAssignmentListQuerySchema,
   TrackAssignmentListSchema,
+  TrackAssignmentTrackListQuerySchema,
   TrackAssignmentSchema,
   TrackOutlineSchema,
   UpdateTrackAssignmentInputSchema,
@@ -116,6 +120,71 @@ assignments.openapi(listRoute, async (c) => {
   return c.json(
     {
       assignments: rows.map(toAssignmentJson),
+      page,
+      limit,
+      total,
+    },
+    200,
+  );
+});
+
+// Convert one outgoing pending share row to JSON. Do not expose deleted_at.
+function toOutgoingShareJson(row: OutgoingTrackShare) {
+  return {
+    id: row.id,
+    trackId: row.trackId,
+    trackTitle: row.trackTitle,
+    userId: row.userId,
+    userName: row.userName,
+    status: "pending" as const,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+const outgoingRoute = createRoute({
+  method: "get",
+  path: "/outgoing",
+  tags: ["tracks"],
+  summary: "List the outgoing pending shares of the authenticated teacher",
+  description:
+    "Requires the teacher or admin role. Returns pending non-deleted " +
+    "assignments on active non-deleted tracks owned by the caller.",
+  security,
+  request: { query: TrackAssignmentTrackListQuerySchema },
+  responses: {
+    200: {
+      description: "One page of outgoing pending shares.",
+      content: {
+        "application/json": { schema: OutgoingTrackShareListSchema },
+      },
+    },
+    400: {
+      description: "The query values are invalid.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    401: {
+      description: "No authenticated session.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    403: {
+      description: "The role is not teacher or admin.",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+assignments.openapi(outgoingRoute, async (c) => {
+  assertPermission(c, { track: ["read"] });
+  const { page, limit, order } = c.req.valid("query");
+  const db = c.get("db");
+  const { rows, total } = await listOutgoingPendingAssignments(
+    db,
+    c.get("userId"),
+    { page, limit, order },
+  );
+  return c.json(
+    {
+      assignments: rows.map(toOutgoingShareJson),
       page,
       limit,
       total,

@@ -212,6 +212,29 @@ export const TrackOutlineSchema = z
   })
   .openapi("TrackOutline");
 
+// One pending outgoing share of a track owner.
+export const OutgoingTrackShareSchema = z
+  .object({
+    id: z.string().openapi({ example: "e7a1c4b2-3d56-4f8e-9a0b-1c2d3e4f5a6b" }),
+    trackId: z.string().openapi({ example: "b3f9c2e0-8c11-7a2d-9e4f-1a2b3c4d5e6f" }),
+    trackTitle: z.string().openapi({ example: "Math" }),
+    userId: z.string().openapi({ example: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d" }),
+    userName: z.string().openapi({ example: "Bob Learner" }),
+    status: z.enum(["pending"]).openapi({ example: "pending" }),
+    createdAt: z.string().openapi({ format: "date-time" }),
+  })
+  .openapi("OutgoingTrackShare");
+
+// Body of the outgoing pending share list response.
+export const OutgoingTrackShareListSchema = z
+  .object({
+    assignments: z.array(OutgoingTrackShareSchema),
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(100),
+    total: z.number().int().min(0),
+  })
+  .openapi("OutgoingTrackShareList");
+
 // Body of the assignment list response of one track.
 export const TrackAssignmentWithUserListSchema = z
   .object({
