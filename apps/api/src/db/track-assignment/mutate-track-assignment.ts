@@ -7,6 +7,7 @@ import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { notification, trackAssignment } from "../schema";
 import type { Db } from "../db";
+import { markRequestNotificationRead } from "../notification/mutate-notification";
 import type { TrackAssignmentRow } from "./get-track-assignment";
 
 type InsertTrackAssignmentInput = {
@@ -199,17 +200,12 @@ export async function acceptTrackAssignment(
     return undefined;
   }
   await db.batch([
-    db
-      .update(notification)
-      .set({ readAt: input.acceptedAt })
-      .where(
-        and(
-          eq(notification.userId, input.userId),
-          eq(notification.entityId, input.id),
-          eq(notification.type, "track_share_request"),
-          isNull(notification.readAt),
-        ),
-      ),
+    markRequestNotificationRead(db, {
+      userId: input.userId,
+      entityId: input.id,
+      type: "track_share_request",
+      readAt: input.acceptedAt,
+    }),
     db.insert(notification).values({
       id: input.notificationId,
       userId: input.trackOwnerId,
@@ -252,17 +248,12 @@ export async function declineTrackAssignment(
     return undefined;
   }
   await db.batch([
-    db
-      .update(notification)
-      .set({ readAt: now })
-      .where(
-        and(
-          eq(notification.userId, input.userId),
-          eq(notification.entityId, input.id),
-          eq(notification.type, "track_share_request"),
-          isNull(notification.readAt),
-        ),
-      ),
+    markRequestNotificationRead(db, {
+      userId: input.userId,
+      entityId: input.id,
+      type: "track_share_request",
+      readAt: now,
+    }),
     db.insert(notification).values({
       id: input.notificationId,
       userId: input.trackOwnerId,
@@ -300,17 +291,12 @@ export async function softDeleteTrackAssignmentFromTrack(
   if (!row) {
     return undefined;
   }
-  await db
-    .update(notification)
-    .set({ readAt: now })
-    .where(
-      and(
-        eq(notification.userId, row.userId),
-        eq(notification.entityId, row.id),
-        eq(notification.type, "track_share_request"),
-        isNull(notification.readAt),
-      ),
-    );
+  await markRequestNotificationRead(db, {
+    userId: row.userId,
+    entityId: row.id,
+    type: "track_share_request",
+    readAt: now,
+  });
   return row;
 }
 
@@ -340,16 +326,11 @@ export async function softDeleteTrackAssignment(
   if (!row) {
     return undefined;
   }
-  await db
-    .update(notification)
-    .set({ readAt: now })
-    .where(
-      and(
-        eq(notification.userId, row.userId),
-        eq(notification.entityId, row.id),
-        eq(notification.type, "track_share_request"),
-        isNull(notification.readAt),
-      ),
-    );
+  await markRequestNotificationRead(db, {
+    userId: row.userId,
+    entityId: row.id,
+    type: "track_share_request",
+    readAt: now,
+  });
   return row;
 }

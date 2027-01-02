@@ -5,6 +5,7 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import { follow, notification } from "../schema";
 import type { Db } from "../db";
+import { markRequestNotificationRead } from "../notification/mutate-notification";
 import type { FollowRow } from "./get-follow";
 
 type InsertFollowRequestInput = {
@@ -66,17 +67,12 @@ export async function acceptFollowRequest(
     return undefined;
   }
   await db.batch([
-    db
-      .update(notification)
-      .set({ readAt: input.acceptedAt })
-      .where(
-        and(
-          eq(notification.userId, input.addresseeId),
-          eq(notification.entityId, row.id),
-          eq(notification.type, "follow_request"),
-          isNull(notification.readAt),
-        ),
-      ),
+    markRequestNotificationRead(db, {
+      userId: input.addresseeId,
+      entityId: row.id,
+      type: "follow_request",
+      readAt: input.acceptedAt,
+    }),
     db.insert(notification).values({
       id: input.notificationId,
       userId: row.requesterId,
@@ -115,17 +111,12 @@ export async function deleteFollowForParticipant(
     return undefined;
   }
   const now = new Date();
-  const markRead = db
-    .update(notification)
-    .set({ readAt: now })
-    .where(
-      and(
-        eq(notification.userId, row.addresseeId),
-        eq(notification.entityId, row.id),
-        eq(notification.type, "follow_request"),
-        isNull(notification.readAt),
-      ),
-    );
+  const markRead = markRequestNotificationRead(db, {
+    userId: row.addresseeId,
+    entityId: row.id,
+    type: "follow_request",
+    readAt: now,
+  });
   if (!row.acceptedAt && row.addresseeId === input.userId) {
     await db.batch([
       markRead,
@@ -156,16 +147,11 @@ export async function deleteAnyFollow(
   if (!row) {
     return undefined;
   }
-  await db
-    .update(notification)
-    .set({ readAt: new Date() })
-    .where(
-      and(
-        eq(notification.userId, row.addresseeId),
-        eq(notification.entityId, row.id),
-        eq(notification.type, "follow_request"),
-        isNull(notification.readAt),
-      ),
-    );
+  await markRequestNotificationRead(db, {
+    userId: row.addresseeId,
+    entityId: row.id,
+    type: "follow_request",
+    readAt: new Date(),
+  });
   return row;
 }

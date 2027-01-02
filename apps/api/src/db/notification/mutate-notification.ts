@@ -65,12 +65,13 @@ type MarkRequestNotificationReadInput = {
   readAt: Date;
 };
 
-// Mark the original request notification of one recipient as read.
-export async function markRequestNotificationRead(
+// Build the update query that marks the original request notification
+// of one recipient as read.
+export function markRequestNotificationRead(
   db: Db,
   input: MarkRequestNotificationReadInput,
-): Promise<void> {
-  await db
+) {
+  return db
     .update(notification)
     .set({ readAt: input.readAt })
     .where(
