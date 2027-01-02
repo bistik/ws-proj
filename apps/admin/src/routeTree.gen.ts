@@ -18,6 +18,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedBadgesIndexRouteImport } from './routes/_authenticated/badges/index'
 import { Route as AuthenticatedBadgesNewRouteImport } from './routes/_authenticated/badges/new'
 import { Route as AuthenticatedLlmCallsIndexRouteImport } from './routes/_authenticated/llm-calls/index'
@@ -89,6 +90,11 @@ const VerifyEmailRoute = VerifyEmailRouteImport.update({
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedBadgesIndexRoute =
@@ -264,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/verify-email': typeof VerifyEmailRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/profile': typeof AuthenticatedProfileRoute
   '/badges/new': typeof AuthenticatedBadgesNewRoute
   '/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
   '/tracks/new': typeof AuthenticatedTracksNewRoute
@@ -302,6 +309,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/verify-email': typeof VerifyEmailRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/profile': typeof AuthenticatedProfileRoute
   '/badges/new': typeof AuthenticatedBadgesNewRoute
   '/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
   '/tracks/new': typeof AuthenticatedTracksNewRoute
@@ -342,6 +350,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/verify-email': typeof VerifyEmailRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/badges/new': typeof AuthenticatedBadgesNewRoute
   '/_authenticated/submissions/$worksheetId': typeof AuthenticatedSubmissionsWorksheetIdRoute
   '/_authenticated/tracks/new': typeof AuthenticatedTracksNewRoute
@@ -382,6 +391,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verify-email'
     | '/dashboard'
+    | '/profile'
     | '/badges/new'
     | '/submissions/$worksheetId'
     | '/tracks/new'
@@ -420,6 +430,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verify-email'
     | '/dashboard'
+    | '/profile'
     | '/badges/new'
     | '/submissions/$worksheetId'
     | '/tracks/new'
@@ -459,6 +470,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verify-email'
     | '/_authenticated/dashboard'
+    | '/_authenticated/profile'
     | '/_authenticated/badges/new'
     | '/_authenticated/submissions/$worksheetId'
     | '/_authenticated/tracks/new'
@@ -563,6 +575,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/badges/': {
@@ -766,6 +785,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedBadgesNewRoute: typeof AuthenticatedBadgesNewRoute
   AuthenticatedSubmissionsWorksheetIdRoute: typeof AuthenticatedSubmissionsWorksheetIdRoute
   AuthenticatedTracksNewRoute: typeof AuthenticatedTracksNewRoute
@@ -798,6 +818,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedBadgesNewRoute: AuthenticatedBadgesNewRoute,
   AuthenticatedSubmissionsWorksheetIdRoute:
     AuthenticatedSubmissionsWorksheetIdRoute,

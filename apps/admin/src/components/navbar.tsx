@@ -18,7 +18,9 @@ type User = Session['user']
 export function Navbar({ user }: { user: User }) {
   return (
     <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b bg-white px-4 py-2">
-      <span className="text-lg font-semibold">Admin</span>
+      <Link to="/" className="text-lg font-semibold">
+        Admin
+      </Link>
       <nav className="flex gap-6">
         <Link
           to="/tracks"
@@ -81,6 +83,9 @@ export function Navbar({ user }: { user: User }) {
             {user.email}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/profile">Profile</Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <a href="/logout">Logout</a>
           </DropdownMenuItem>
